@@ -2,7 +2,7 @@
 
 A free system design course, from your first server to a billion users. Simple language, moving diagrams, simulators you can break, and a quiz in every lesson.
 
-The course has 16 parts and 178 lessons, all of them written, and 40 interactive simulators.
+The course has 16 parts and 182 lessons, all of them written, and 42 interactive simulators.
 
 ## Run it
 

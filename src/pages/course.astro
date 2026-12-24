@@ -3,6 +3,7 @@ import Base from '../layouts/Base.astro';
 import Scene from '../components/Scene.astro';
 import { PARTS, ALL } from '../lib/syllabus.ts';
 import { cssVars, PALETTES } from '../lib/palette.ts';
+import { must } from '../lib/interview.ts';
 import { written } from '../lib/content.ts';
 const w = await written();
 ---
@@ -11,6 +12,7 @@ const w = await written();
     <h1>The complete syllabus</h1>
     <p>{PARTS.length} parts and {ALL.length} lessons, in the order that makes each one easy. {w.size < ALL.length ? `${w.size} lessons are ready to read now, and the rest are on their way. ` : ''}Everything here is free.</p>
     <p class="where" id="where" hidden><span class="track"><i id="fill"></i></span><span id="told"></span></p>
+    <p class="focus"><button class="btn quiet" id="focus" aria-pressed="false">Show only the {must.size} interview must-knows</button> <a href="/interview">Interview plans and practice</a></p>
     <nav aria-label="Parts" class="jump">{PARTS.map((p, i) => <a href={`#${p.slug}`} style={`background:${PALETTES[i].sky1};color:${PALETTES[i].ink}`}>{p.title}</a>)}</nav>
   </header>
   {PARTS.map((p, i) => (
@@ -26,8 +28,8 @@ const w = await written();
           {p.lessons.map((l) => {
             const id = `${p.slug}/${l.slug}`, e = w.get(id);
             return (
-              <li data-id={id}>
-                {e ? <a href={`/learn/${id}`}><b>{l.title}</b><span>{l.covers}</span><em class="state">{e.data.minutes} min</em></a>
+              <li data-id={id} data-must={must.has(id) ? '' : undefined}>
+                {e ? <a href={`/learn/${id}`}><b>{l.title}</b><span>{l.covers}</span><em class="state">{e.data.minutes} min</em>{must.has(id) && <i class="must">Interview must-know</i>}</a>
                    : <div><b>{l.title}</b><span>{l.covers}</span><em>Coming soon</em></div>}
               </li>
             );
@@ -40,6 +42,13 @@ const w = await written();
 <script define:vars={{ ready: w.size }}>window.__ready = ready;</script>
 <script>
   import { read } from '../lib/progress.ts';
+  const focus = document.getElementById('focus')!;
+  focus.addEventListener('click', () => {
+    const on = document.documentElement.classList.toggle('only-must');
+    focus.setAttribute('aria-pressed', String(on)); focus.textContent = on ? 'Show all lessons' : focus.dataset.label!;
+    document.querySelectorAll<HTMLElement>('section[id]').forEach((s) => { s.hidden = on && !s.querySelector('[data-must]'); });
+  });
+  focus.dataset.label = focus.textContent!;
   const p = read(), ids = Object.keys(p.done);
   document.querySelectorAll<HTMLElement>('li[data-id]').forEach((li) => { if (p.done[li.dataset.id!]) { li.classList.add('done'); const s = li.querySelector('.state'); if (s) s.textContent = 'Done'; } });
   if (ids.length) {
@@ -61,6 +70,8 @@ const w = await written();
   li > * { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 18px; padding: 13px 18px; border-radius: 14px; text-decoration: none; line-height: 1.4; }
   li a { background: color-mix(in srgb, #fff 88%, var(--sky1)); color: #14303a; margin-bottom: 7px; transition: transform 0.18s; } li a:hover { transform: translateX(6px); }
   li b { font-size: 1.1rem; font-weight: 650; } li span { grid-column: 1; font-size: 0.98rem; } li em { font-style: normal; grid-column: 2; grid-row: 1; font-size: 0.95rem; }
+  .focus { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; } :global(.only-must) li:not([data-must]) { display: none; }
+  li .must { grid-column: 1; justify-self: start; font-style: normal; font-size: 0.88rem; font-weight: 650; margin-top: 5px; padding: 1px 9px; border-radius: 7px; background: #14303a; color: #fff; }
   li.done em { color: #0b6153; font-weight: 700; }
   @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } .lead { position: static; } li > * { padding-inline: 14px; } }
 </style>

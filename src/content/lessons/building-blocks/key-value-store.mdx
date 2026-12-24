@@ -78,7 +78,7 @@ Let the user choose for each request.
 
 ## 4. When a machine is down
 
-**For minutes: hinted handoff.** A neighbour takes the write, with a note: "for C". When C returns, it is delivered.
+**For minutes: hinted handoff.** A neighbour takes the write, with a note: "for C". Because this neighbour does not really belong to the group, such a count is called a **sloppy quorum**. When C returns, it is delivered.
 
 **For ever: rebuild.** The copies on the others are used to fill a new machine. Because of the virtual nodes, many help at once, and it goes quickly.
 

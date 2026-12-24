@@ -96,6 +96,12 @@ A reader that has fallen behind wants old data, which has to come from disk. Thi
 
 If one reader manages 20 MB a second, and you need 2 GB, then you need at least 100. Plan twice that for growth. But not 10,000: each has open files, and when a machine fails, a new leader is needed for each of them.
 
+## Two extras that people ask for
+
+**Deliver later.** "Remind this person in 30 minutes." A log can only be read in order, so nothing in it can wait. Put such messages into a **separate store**, sorted by their time, and let a small job move each one into the real topic when it is due. Some brokers offer a few fixed steps instead, such as 1 minute, 10 minutes and 1 hour, with a topic for each. Within one step, everything becomes due in the order in which it arrived, and the log is right again.
+
+**Only some of the messages.** A reader wants only orders from France. Do not let the broker open each message, because then it is no longer fast. Write a small **tag** on the outside of the envelope, and let the broker compare only that. Or simply make a topic of its own.
+
 ## The other kind of broker
 
 RabbitMQ and SQS work differently. They keep track of **each message**: delivered, confirmed, try again in 30 seconds. This is more comfortable for [jobs](/learn/async/message-queues), and costs more per message. The log is dull and fast. Choose by the task.

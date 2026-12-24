@@ -94,6 +94,8 @@ A [saga](/learn/distributed/sagas), and each step is a small, local transaction:
 
 If the service crashes after step 1, another continues. The key `t-91` makes sure that step 2 happens only once. If Ben's account is closed, the money goes back to Ana.
 
+**What else could you do?** Interviewers like to compare. [Two-phase commit](/learn/distributed/two-phase-commit) locks both shards until everyone agrees, and if the coordinator dies, they stay locked. **Try, Confirm, Cancel (TCC)** first reserves on both sides, and then confirms or cancels each with a call of its own. It is quicker, because both reservations run side by side, but every service has to offer three operations. The saga is the simplest, step by step, and the money in transit is visible to everyone.
+
 **The sum over all accounts is zero at every moment.** A job checks this constantly. If it is not, stop everything and call someone.
 
 Do not begin with Ben: he might spend the 20 before you find out that Ana does not have them.

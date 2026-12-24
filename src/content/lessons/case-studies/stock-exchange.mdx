@@ -123,6 +123,8 @@ So people look at p99.99, and not at the average. And in the data centre, some e
 
 Prices are sent by **multicast**: one packet that the network copies to all at the same moment. If you connected 1,000 listeners one after another, the last would always be the last.
 
+**The chart with the candles.** Traders want to see, for each minute, the first, the highest, the lowest and the last price, and the number of shares. This is a [window over a stream](/learn/async/stream-processing), with five numbers in it. Keep the current minute in memory, and write finished ones into a [time series store](/learn/building-blocks/metrics-platform). Longer candles are made from shorter ones.
+
 ## 8. Protection
 
 - **Limits before the gate**: maximum size, maximum deviation from the present price. A mistyped zero has already cost companies millions.

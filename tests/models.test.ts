@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALPHABETS, BOOK, CAFES, CART, MEANINGS, RETRIES, SHARD_KEYS, assign, backlog, blast, bloomBits, breakerCall, bundle, burn, bytes, cardMemory, crack, estimate, fanout, forecast, fraudLine, lookup, lookupUser, nines, overload, owner, phaseAt, placeOrder, play, probeSearch, project, quadtree, quorum, raftFlip, raftStart, raftTick, raftWrite, release, rent, ring, scanCost, snowflake, span, stageAt, storm, suggest, touches, type Breaker, type Slot } from '../src/lib/models.ts';
+import { ALPHABETS, BOOK, CAFES, CART, MEANINGS, RETRIES, SHARD_KEYS, assign, backlog, blast, bloomBits, breakerCall, bundle, burn, bytes, cardMemory, crack, estimate, fanout, forecast, fraudLine, lookup, lookupUser, nines, overload, owner, phaseAt, placeOrder, play, probeSearch, project, quadtree, quorum, raftFlip, raftStart, raftTick, raftWrite, release, rent, ring, scanCost, snowflake, span, stageAt, storm, suggest, touches, type Breaker, type Slot, findRoute, noShows, ROUTERS, stay } from '../src/lib/models.ts';
 import { PARTS, ALL } from '../src/lib/syllabus.ts';
+import { MOCKS, MUST, PATTERNS, PLANS } from '../src/lib/interview.ts';
 import { TERMS } from '../src/lib/glossary.ts';
 import { parse, draw, route } from '../src/lib/scene.ts';
 
@@ -159,6 +160,22 @@ test('interview phases and growth stages', () => {
   assert.deepEqual([0, 6, 19.9, 20, 45].map(phaseAt), [0, 1, 2, 3, 4]); assert.deepEqual([10, 1e4, 5e5, 1e7, 1e8, 1e9].map(stageAt), [0, 1, 2, 3, 4, 5]);
 });
 test('six percent a month doubles in a year', () => { const f = forecast(1000, 6, 2000); assert.ok(f.load[12] > 2000 && f.full > 11 && f.full < 12); assert.equal(forecast(1000, 0, 2000).full, Infinity); });
+test('aiming finds the same route with less work, and main roads come close', () => {
+  for (const jam of [false, true]) for (const x of [9, 16, 28]) {
+    const [a, b, c] = ROUTERS.map((h) => findRoute(h, [x, 6], jam));
+    assert.equal(a.seconds, b.seconds); assert.ok(c.seconds >= a.seconds && c.seconds < a.seconds * 1.1); assert.ok(b.seen.length <= a.seen.length && c.seen.length < a.seen.length);
+  }
+  assert.ok(findRoute('Look everywhere', [28, 6], true).seconds > findRoute('Look everywhere', [28, 6], false).seconds);
+});
+test('the fullest night decides, and overbooking trades empty rooms for risk', () => {
+  assert.equal(stay(3, 3, 0).free, 1); assert.equal(stay(10, 3, 0).free, 0); assert.equal(stay(10, 3, 5).free, 5);
+  const a = noShows(100), b = noShows(105), c = noShows(112); assert.ok(Math.abs(a.empty - 8) < 1e-6 && a.turned === 0); assert.ok(b.empty < a.empty && b.turned < 0.1 && c.turned > b.turned);
+});
+test('interview data points only to real lessons, and the year covers the whole course', () => {
+  const ids = new Set(ALL.map((l) => l.id)), used = [...MUST, ...MOCKS].map((x) => x.id).concat(PLANS.flatMap((p) => p.steps.flatMap((s) => s.ids)), PATTERNS.flatMap((p) => p.ids));
+  assert.deepEqual(used.filter((id) => !ids.has(id)), []); assert.equal(new Set(MUST.map((m) => m.id)).size, MUST.length);
+  assert.equal(new Set(PLANS[0].steps.flatMap((s) => s.ids)).size, ALL.length); assert.equal(new Set(PLANS[1].steps.flatMap((s) => s.ids)).size, MUST.length);
+});
 test('scene roads are the same in both directions', () => { const a = { x: 0, y: 3 }, b = { x: 3, y: 0 }; assert.deepEqual(route(a, b), route(b, a).reverse()); });
 test('roads avoid other buildings', () => { const r = route({ x: 0, y: 0 }, { x: 3, y: 3 }, [{ x: 3, y: 0 }]); assert.deepEqual(r[1], [0, 3]); assert.throws(() => route({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]), /run through/); });
 test('scene mistakes are reported', () => { assert.throws(() => parse('a: castle 0,0'), /unknown kind/); assert.throws(() => parse('a: db 0,0\na > b'), /no node/); });

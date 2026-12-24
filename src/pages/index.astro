@@ -5,6 +5,7 @@ import Scene from '../components/Scene.astro';
 import Sim from '../components/Sim.astro';
 import { PARTS, ALL } from '../lib/syllabus.ts';
 import { cssVars, PALETTES } from '../lib/palette.ts';
+import { MOCKS, MUST } from '../lib/interview.ts';
 import { written } from '../lib/content.ts';
 const w = await written();
 const first = ALL.find((l) => w.has(l.id))!;
@@ -65,6 +66,14 @@ const story = [
         </a></li>
       ))}
     </ol>
+  </section>
+
+  <section class="sample">
+    <div class="wrap">
+      <h2>Ready for the interview</h2>
+      <p class="intro">{MUST.length} lessons are marked as must-know, each with a question that interviewers like and a strong answer. Follow a plan for a year, a month or a week, and practise with {MOCKS.length} mock interviews against the clock.</p>
+      <p><a class="btn" href="/interview">Prepare for interviews</a></p>
+    </div>
   </section>
 
   <section class="end" style={cssVars(15)}>

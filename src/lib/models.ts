@@ -384,3 +384,47 @@ export const STAGES = [
   { to: Infinity, name: 'Many small worlds', adds: 'cells and regions, each a complete copy for some of the people', next: 'Something, somewhere, every minute. The system must live with it.' },
 ] as const;
 export const stageAt = (people: number) => STAGES.findIndex((s) => people < s.to);
+
+/** A town of 31 × 17 crossings. Two motorways run across it and two down it. A piece of street takes 60 seconds, a piece of motorway 20. */
+export const TOWN = { w: 31, h: 17, across: [3, 13], down: [6, 24], from: [2, 9] as const };
+export const ROUTERS = ['Look everywhere', 'Aim at the goal', 'Main roads first'] as const;
+const main = (x: number, y: number) => TOWN.across.includes(y) || TOWN.down.includes(x);
+/** Seconds between two neighbouring crossings. A jam blocks the middle of the upper motorway. */
+export function street(x: number, y: number, x2: number, y2: number, jam: boolean) {
+  const road = (y === y2 && TOWN.across.includes(y)) || (x === x2 && TOWN.down.includes(x));
+  return !road ? 60 : jam && y === 3 && y2 === 3 && Math.min(x, x2) >= 10 && Math.max(x, x2) <= 20 ? 180 : 20;
+}
+export function findRoute(how: (typeof ROUTERS)[number], to: readonly [number, number], jam: boolean) {
+  const { w, h, from } = TOWN, id = (x: number, y: number) => y * w + x, goal = id(to[0], to[1]);
+  const near = (x: number, y: number, p: readonly [number, number]) => Math.abs(x - p[0]) + Math.abs(y - p[1]) <= 6;
+  const guess = (x: number, y: number) => (how === 'Look everywhere' ? 0 : 20 * (Math.abs(x - to[0]) + Math.abs(y - to[1])));
+  const best = new Map([[id(...from), 0]]), back = new Map<number, number>(), done = new Set<number>(), open = new Set([id(...from)]);
+  while (open.size) {
+    let now = -1, low = Infinity;
+    for (const n of open) { const f = best.get(n)! + guess(n % w, Math.floor(n / w)); if (f < low) { low = f; now = n; } }
+    open.delete(now); done.add(now);
+    if (now === goal) break;
+    const x = now % w, y = Math.floor(now / w);
+    for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+      if (a < 0 || b < 0 || a >= w || b >= h || done.has(id(a, b))) continue;
+      if (how === 'Main roads first' && !main(a, b) && !near(a, b, from) && !near(a, b, to)) continue;
+      const t = best.get(now)! + street(x, y, a, b, jam);
+      if (t < (best.get(id(a, b)) ?? Infinity)) { best.set(id(a, b), t); back.set(id(a, b), now); open.add(id(a, b)); }
+    }
+  }
+  const path = [goal]; while (back.has(path[0])) path.unshift(back.get(path[0])!);
+  return { seen: [...done].map((n) => [n % w, Math.floor(n / w)] as const), path: path.map((n) => [n % w, Math.floor(n / w)] as const), seconds: best.get(goal)! };
+}
+
+/** Rooms already reserved on 14 nights, in a hotel with 100 rooms. The first night is a Monday. */
+export const NIGHTS = [71, 74, 78, 88, 97, 99, 82, 70, 76, 83, 91, 100, 100, 85];
+export function stay(arrive: number, nights: number, extra: number) {
+  const sell = 100 + extra, rows = NIGHTS.slice(arrive, arrive + nights).map((r) => sell - r);
+  return { sell, free: Math.max(0, Math.min(...rows)), full: rows.filter((f) => f <= 0).length };
+}
+/** One full night: everybody who booked comes with a chance of 92%. */
+export function noShows(sold: number, rooms = 100, come = 0.92) {
+  let p = (1 - come) ** sold, turned = 0, empty = 0;
+  for (let k = 0; k <= sold; k++) { if (k > rooms) turned += p; else empty += p * (rooms - k); p *= ((sold - k) / (k + 1)) * (come / (1 - come)); }
+  return { turned, empty };
+}
