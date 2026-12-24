@@ -1,0 +1,98 @@
+---
+minutes: 11
+idea: "A database is a careful librarian. It keeps rows in pages, works in memory, and writes a diary first so that nothing is lost."
+recap:
+  - "Rows live in fixed-size pages, and the database always reads and writes whole pages."
+  - "A buffer pool keeps busy pages in memory. A good hit rate there matters enormously."
+  - "The write-ahead log is saved before the data pages, so a crash can be repaired."
+  - "Row stores suit everyday apps. Column stores suit reports over many rows."
+quiz:
+  - q: "The power fails one second after your order was confirmed, and the data page had not been written yet. Why is the order safe?"
+    options:
+      - "The change was already saved in the write-ahead log and is replayed at restart"
+      - "The page is always written before the confirmation"
+      - "The browser sends the order again"
+    why: "The confirmation waits only for the log. After a crash, the database reads its diary and repeats whatever is missing."
+  - q: "You need one 200-byte row that is not in memory. How much does the database read?"
+    options:
+      - "The whole page that holds it, often 8 or 16 KB"
+      - "Exactly 200 bytes"
+      - "The whole table"
+    why: "Pages are the smallest unit. This is why it helps when rows that are used together sit close together."
+  - q: "A report adds up one column over 500 million rows. Which layout suits it best?"
+    options:
+      - "A column store, because it reads only that column"
+      - "A row store, because rows are kept together"
+      - "Neither makes a difference"
+    why: "A row store must read every column of every row. A column store skips the rest and compresses similar values very well."
+---
+
+Imagine a library where books are never handed out one at a time. You may borrow only a whole **shelf**. The librarian keeps popular shelves on a trolley near the desk. And before moving any book, they write the move in a diary.
+
+That is a surprisingly exact picture of a database.
+
+## Shelves are called pages
+
+A table looks like a neat grid, but on disk it is a file cut into **pages** of a fixed size. PostgreSQL uses 8 KB, and MySQL's InnoDB uses 16 KB. Each page holds as many rows as fit.
+
+The database never reads one row. It reads the page around it. If your rows are 200 bytes, one page brings about 40 of them, whether you wanted them or not.
+
+This explains many performance mysteries. A thousand rows sitting together might need 25 page reads. The same thousand scattered around could need 1,000.
+
+## The trolley is called the buffer pool
+
+Reading from disk is about a thousand times slower than reading from memory, so the database keeps recently used pages in a large area of memory: the **buffer pool**. It is a cache, with hits, misses and eviction, just like those in [part four](/learn/caching/why-caching).
+
+When the pages you use often all fit in memory, the database feels instant. When they stop fitting, it can become many times slower within a week, although no code has changed. That sudden cliff surprises a lot of growing companies.
+
+## The diary is called the write-ahead log
+
+You change a row. The page changes **in memory only**. Writing the page to disk immediately would be slow, because busy pages are scattered everywhere. But if the power fails now, the change is gone.
+
+So the database first adds a short line to a log: "page 812, row 3, balance is now 150".
+
+<Scene d={`
+app: server 0,0 "Your app"
+m: cache 4,0 "Pages in memory"
+l: queue 4,4.4 "Log on disk"
+d: db 8.4,0 "Data files"
+app > m "set balance to 150"
+m > l "write it in the diary"
+m > app "saved"
+m > d "later, in bulk"
+`} caption="The confirmation waits only for the diary. The data files are updated later, many changes at a time." />
+
+Adding to the end of a file is one of the quickest things a disk can do. After a crash, the database reads the diary from its last checkpoint and repeats anything the data files missed.
+
+This idea is called the **write-ahead log**, or WAL. It is also how copies of a database stay up to date, and how other systems can follow its changes. You will meet it again and again.
+
+<Note title="What 'saved' really means">
+The log line must reach the actual disk, not just the operating system's memory. That step is called **fsync**, and it takes real time. Databases often gather several transactions into one fsync. Some let you switch it off to go faster. Then a power cut can lose changes that you were told were safe.
+</Note>
+
+## Rows together or columns together
+
+Think of a table of orders with 30 columns.
+
+A **row store** keeps each order in one piece. Reading or changing one order is quick. PostgreSQL and MySQL work like this.
+
+A **column store** keeps all the dates together, all the totals together, and so on. Adding up a billion totals reads only that one column. Similar values also compress very well. BigQuery, ClickHouse and Redshift work like this.
+
+| | Row store | Column store |
+|---|---|---|
+| Fetch one order | Quick | Slow |
+| Add up one column for a year | Slow | Quick |
+| Change a single value | Quick | Awkward |
+| Typical job | Running the app | Reports |
+
+These two jobs have names. **OLTP** is many small reads and writes, and **OLAP** is a few enormous questions. Many companies run one database of each kind and copy data across.
+
+<Note kind="trap" title="Running reports on the live database">
+A single large report can push all of the useful pages off the trolley. Every customer then waits for the disk. Run heavy reports on a copy.
+</Note>
+
+<Fold title="Go deeper: what happens to the old version of a row?">
+In PostgreSQL, updating a row does not overwrite it. A **new version** is written, and the old one stays until nobody needs it. This lets readers work without waiting for writers.
+
+The price is rubbish. A background process called **vacuum** clears dead versions away. If a transaction is left open for hours, vacuum cannot remove anything newer than it, and tables swell. When a database grows although the number of rows does not, look for a forgotten open transaction.
+</Fold>

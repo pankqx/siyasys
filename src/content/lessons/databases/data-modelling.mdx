@@ -1,0 +1,124 @@
+---
+minutes: 11
+idea: "Decide what things exist, how they relate, and keep each fact in exactly one place until you have a good reason not to."
+recap:
+  - "Entities become tables, and relationships become keys that point between them."
+  - "Normalising means that each fact lives in one place, so it cannot disagree with itself."
+  - "Denormalising copies a fact to make reading quicker, and you must then keep the copies in step."
+  - "Let the database enforce the rules. It is the last guard that never sleeps."
+quiz:
+  - q: "A student can take many courses, and a course has many students. How do you store that?"
+    options:
+      - "A third table, with one row for each student in each course"
+      - "A list of course names inside the student row"
+      - "A column in courses for each student"
+    why: "Many-to-many needs a table in the middle. It is also a natural home for facts about the pair, such as the grade."
+  - q: "Why does an order line keep its own copy of the price?"
+    options:
+      - "It records what was paid, and that must not change when the product's price does"
+      - "It makes the table larger"
+      - "Prices cannot be joined"
+    why: "It looks like duplication, but it is a different fact. \"The price today\" and \"the price on the day it was sold\" are not the same thing."
+  - q: "Your code already checks that emails are unique. Why add a unique rule in the database?"
+    options:
+      - "Two sign-ups at the same instant can both pass the check in your code"
+      - "It makes the code run faster"
+      - "Databases require one on each table"
+    why: "Only the database sees every writer. Checks in code have a gap between looking and saving."
+---
+
+You move house. You tell your bank, your doctor and your employer. You forget your old library card, and for years letters go to the wrong address.
+
+The trouble is not that you moved. The trouble is that your address was written down in **many places**. Data modelling is mostly the art of avoiding that.
+
+## Find the things and their relationships
+
+Read a description of the product and underline the nouns. For a shop: customers, orders, products. Each becomes a table. Then ask how they relate.
+
+| Relationship | Example | How to store it |
+|---|---|---|
+| One to many | A customer has many orders | `orders.customer_id` points to the customer |
+| Many to many | An order has many products, and a product is in many orders | A table in the middle |
+| One to one | A user has one set of settings | Same table, or a second one sharing the key |
+
+```sql
+CREATE TABLE customers (
+  id    bigint PRIMARY KEY,
+  email text NOT NULL UNIQUE
+);
+
+CREATE TABLE orders (
+  id          bigint PRIMARY KEY,
+  customer_id bigint NOT NULL REFERENCES customers(id),
+  placed_at   timestamptz NOT NULL
+);
+
+CREATE TABLE order_items (
+  order_id   bigint NOT NULL REFERENCES orders(id),
+  product_id bigint NOT NULL REFERENCES products(id),
+  quantity   int    NOT NULL CHECK (quantity > 0),
+  unit_cents int    NOT NULL,
+  PRIMARY KEY (order_id, product_id)
+);
+```
+
+## One fact, one place
+
+Suppose each order also stored the customer's email. When Mia changes her address, you must update 40 orders. Miss one, and the database contains two different truths.
+
+**Normalising** means arranging tables so that this cannot happen. The formal steps are called first, second and third normal form. A handy summary is: each column should depend on **the key, the whole key, and nothing but the key**.
+
+Look at `unit_cents`, though. Is it a mistake to copy the price from the product? No. It is a different fact: what Mia **paid that day**. If the product's price rises tomorrow, her old receipt must not change.
+
+## When to repeat yourself
+
+Normalised data is safe, but reading may need to join five tables. Sometimes you copy a fact on purpose, which is called **denormalising**.
+
+<Scene d={`
+p: store 0,0 "Posts"
+u: store 0,4.4 "Likes, one row each"
+f: cache 5,0 "Post with a like count"
+u ~ p "counted each time"
+p ~ f "or kept ready"
+`} caption="Counting 2 million likes on each view is slow. Keeping the count next to the post is quick, but someone must now keep it correct." />
+
+Good reasons to copy:
+
+- The page is read a thousand times for each change.
+- You have measured, and the join really is the slow part.
+- You know exactly who will update the copy, and how you would repair it.
+
+Start normalised. Add copies later, one at a time, for a reason you can state.
+
+## Let the database hold the line
+
+Your code has bugs. Colleagues run scripts. Old versions keep running. The database sees everything, so give it the rules:
+
+- `NOT NULL`: this must exist
+- `UNIQUE`: no two the same
+- `REFERENCES`: no orders for customers who do not exist
+- `CHECK`: no negative quantities
+
+Bad data that gets in will be found months later, and by then nobody will know what it should have been.
+
+## Choosing keys
+
+Give each row an ID that has no meaning. An email or phone number looks tempting, but people change them.
+
+A plain counter is small and quick. A **UUID** can be created anywhere without asking the database, but random ones scatter new rows all over the index. **UUIDv7** starts with the time, so new rows stay together. It is a good modern choice.
+
+<Note kind="trap" title="A column called 'data'">
+Modern databases store JSON well, and it suits details that truly vary. But when everything goes into one JSON column, you still have a model. It is simply hidden in your code, unchecked, and different in each version. If you filter or join by a field, give it a real column.
+</Note>
+
+<Fold title="Practice: model a cinema booking">
+Think about it before reading on. You might have `films`, `screens`, `seats` (each belongs to a screen), `showings` (a film, a screen and a time), and `tickets`.
+
+The interesting rule is that no seat is sold twice for the same showing. You could check it in code, but two people may click at the same moment. This one line settles it for ever:
+
+```sql
+UNIQUE (showing_id, seat_id)
+```
+
+A good model does not only store data. It makes the wrong thing **impossible**.
+</Fold>

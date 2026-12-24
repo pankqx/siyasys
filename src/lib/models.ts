@@ -72,3 +72,31 @@ export function ring(nodes: string[], vnodes: number) {
   return nodes.flatMap((n) => Array.from({ length: vnodes }, (_, i) => ({ n, at: hash(`${n}#${i}`) }))).sort((a, b) => a.at - b.at);
 }
 export const owner = (r: { n: string; at: number }[], key: string) => { const h = hash(key); return (r.find((x) => x.at >= h) ?? r[0]).n; };
+
+/** Pages read to find one row, with 100 rows to a page and 300 keys to an index page. */
+export function scanCost(rows: number) {
+  return { scan: Math.ceil(rows / 100), index: Math.max(1, Math.ceil(Math.log(rows) / Math.log(300) - 1e-9)) + 1 };
+}
+
+export const LEVELS = ['Read committed', 'Repeatable read', 'Serializable'] as const;
+export const STORIES = ['Lost update', 'Changing read', 'Write skew'] as const;
+export type Step = { who: 'A' | 'B'; text: string; bad?: boolean };
+/** Two transactions, interleaved, with the results PostgreSQL gives at each level. */
+export function play(story: (typeof STORIES)[number], level: (typeof LEVELS)[number]): { steps: Step[]; end: string; broken: boolean } {
+  const rc = level === 'Read committed', ser = level === 'Serializable';
+  if (story === 'Lost update') return {
+    steps: [{ who: 'A', text: 'Reads the balance: 100' }, { who: 'B', text: 'Reads the balance: 100' }, { who: 'A', text: 'Adds 50 and saves 150' }, { who: 'A', text: 'Commits' },
+      rc ? { who: 'B', text: 'Adds 20 and saves 120', bad: true } : { who: 'B', text: 'Tries to save 120. Refused, because the row changed since it looked' },
+      rc ? { who: 'B', text: 'Commits', bad: true } : { who: 'B', text: 'Starts again, reads 150, saves 170' }],
+    end: rc ? 'The balance is 120. It should be 170, so A’s 50 has vanished.' : 'The balance is 170. B had to try once more, and nothing was lost.', broken: rc,
+  };
+  if (story === 'Changing read') return {
+    steps: [{ who: 'A', text: 'Counts the stock: 10' }, { who: 'B', text: 'Sells 4 and commits' }, rc ? { who: 'A', text: 'Counts the stock again: 6', bad: true } : { who: 'A', text: 'Counts the stock again: 10' }],
+    end: rc ? 'One report contains two different counts, so its totals do not add up.' : 'A works from one frozen picture, so its report agrees with itself. It is slightly old, and that is fine.', broken: rc,
+  };
+  return {
+    steps: [{ who: 'A', text: 'Counts doctors on call: 2' }, { who: 'B', text: 'Counts doctors on call: 2' }, { who: 'A', text: 'Takes Dr Ada off call' }, { who: 'B', text: 'Takes Dr Bo off call', bad: !ser }, { who: 'A', text: 'Commits' },
+      ser ? { who: 'B', text: 'Tries to commit. Refused, and must start again' } : { who: 'B', text: 'Commits', bad: true }],
+    end: ser ? 'B tries again, now counts 1 doctor, and stops. Somebody is still on call.' : 'Nobody is on call. Each change was fine alone, and they touched different rows, so nothing noticed.', broken: !ser,
+  };
+}

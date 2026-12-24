@@ -1,0 +1,117 @@
+---
+minutes: 11
+idea: "You say what you want, and the database decides how to get it. The plan shows you its decision."
+recap:
+  - "EXPLAIN shows the plan. EXPLAIN ANALYZE runs the query and shows what really happened."
+  - "Look for large gaps between estimated and actual rows."
+  - "Three joins matter, which are nested loop, hash and merge. Each suits a different size."
+  - "The N+1 problem is many tiny queries, and it hides from slow-query lists."
+quiz:
+  - q: "The plan expected 10 rows and got 900,000. What is the most likely problem?"
+    options:
+      - "The database's statistics are out of date or misleading, so it chose a poor plan"
+      - "The disk is full"
+      - "The query has a spelling mistake"
+    why: "The planner chooses according to its guesses. With a wrong guess, a method that suits 10 rows is used for nearly a million."
+  - q: "Why is EXPLAIN ANALYZE risky in front of a DELETE?"
+    options:
+      - "It really runs the statement, so the rows are deleted"
+      - "It locks the planner"
+      - "It shows the wrong plan"
+    why: "ANALYZE executes the query to measure it. Wrap it in a transaction and roll back."
+  - q: "A page shows 50 orders and runs 51 queries. What is the best first fix?"
+    options:
+      - "Fetch the details of all 50 in one query"
+      - "Add more web servers"
+      - "Increase the connection pool"
+    why: "Each trip costs time, however quick the query. Two queries instead of 51 removes almost all of the waiting."
+---
+
+You ask a taxi driver to take you to the airport. You do not say which streets. The driver knows the roads and guesses the traffic. Usually it goes well. Sometimes they sit in a jam that you could have warned them about.
+
+SQL works like this. You name the destination, and the **query planner** chooses the route. When a query is slow, ask to see the route.
+
+## Asking for the plan
+
+```sql
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT * FROM orders WHERE customer_id = 7;
+```
+
+```text
+Seq Scan on orders  (cost=0.00..18334.00 rows=52 width=97)
+                    (actual time=0.03..142.8 rows=48 loops=1)
+  Filter: (customer_id = 7)
+  Rows Removed by Filter: 999952
+  Buffers: shared hit=1204 read=7130
+Execution Time: 142.9 ms
+```
+
+In plain words: it read the whole table, threw away 999,952 rows to keep 48, and took 143 ms. After adding an index:
+
+```text
+Index Scan using orders_customer_idx on orders
+                    (actual time=0.03..0.11 rows=48 loops=1)
+Execution Time: 0.14 ms
+```
+
+A thousand times quicker, from one line of SQL.
+
+## Words you will see
+
+| Word | What it does | A good sign? |
+|---|---|---|
+| Seq Scan | Reads the whole table | Fine for small tables, or when most rows are needed |
+| Index Scan | Walks the index, then fetches rows | Good for a few rows |
+| Index Only Scan | The index has everything | Excellent |
+| Bitmap Heap Scan | Collects pointers first, then reads pages in order | Good for a middling number of rows |
+| Sort | Sorts in memory, or on disk if too large | An index may avoid it |
+
+## Three ways to join
+
+**Nested loop.** For each row on one side, look up the other. Superb when the first side is small and the second has an index. Terrible when both are large.
+
+**Hash join.** Load the smaller side into a table in memory, then stream the larger past it. Great for big joins.
+
+**Merge join.** If both sides are already sorted, walk down them together like closing a zip.
+
+You rarely choose by hand. But when you see a nested loop running 900,000 times, you have found your problem.
+
+## How it guesses
+
+The planner keeps **statistics**: how many rows there are, how many different values, and which are the most common. From these it guesses how many rows each step will produce.
+
+Compare the guess (`rows=`) with the truth (`actual ... rows=`). A small difference is normal. When it is off by a hundred times, the plan is built on sand. Refresh with `ANALYZE orders;` and look again.
+
+## The problem that no single query shows
+
+```js
+const orders = await db.query('SELECT * FROM orders LIMIT 50');
+for (const o of orders) {
+  o.customer = await db.query('SELECT * FROM customers WHERE id = $1', [o.customer_id]);
+}
+```
+
+Each query takes 0.3 ms, so none appears in the list of slow queries. But there are 51 of them, each with its own trip across the network. This is the **N+1 problem**, and tools that turn objects into SQL create it silently.
+
+```sql
+SELECT o.*, c.name
+FROM orders o JOIN customers c ON c.id = o.customer_id
+LIMIT 50;
+```
+
+<Scene d={`
+a: server 0,-2.4 "N+1"
+b: server 0,2.4 "One join"
+d: db 6,0 "Database"
+a ~ d "51 trips"
+b ~ d "1 trip"
+`} caption="The database does about the same work in both cases. The difference is the walking." />
+
+<Note title="A calm way to fix slow queries">
+Sort by **total** time, not by the slowest one. A 5 ms query that runs a million times a day costs more than a 10-second report that runs once. In PostgreSQL, `pg_stat_statements` gives you that list.
+</Note>
+
+<Note kind="trap" title="Testing with tiny data">
+With 100 rows on your laptop, everything is instant, and the planner may even choose a different plan. Test with a realistic amount of data before trusting any plan.
+</Note>

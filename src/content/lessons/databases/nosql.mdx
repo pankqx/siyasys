@@ -1,0 +1,124 @@
+---
+minutes: 11
+idea: "NoSQL is not one thing. It is several families, each giving up some flexibility to be excellent at one kind of question."
+recap:
+  - "Key-value finds one thing by its name, extremely quickly."
+  - "Document stores keep a whole object together."
+  - "Wide-column stores take in enormous amounts of writing, if you know your questions in advance."
+  - "Graph databases follow relationships, and time-series databases handle measurements."
+quiz:
+  - q: "What must you know before designing tables for a wide-column store such as Cassandra?"
+    options:
+      - "The exact questions the app will ask"
+      - "The number of columns for the next ten years"
+      - "The names of all users"
+    why: "You arrange data for each question, often one table per question. A new question later may need a new table and a copy of the data."
+  - q: "You want people within three friendships of Mia who also like jazz. Which family fits best?"
+    options:
+      - "Graph"
+      - "Key-value"
+      - "Time series"
+    why: "The question is about following connections step by step. In a relational database, each step is another join."
+  - q: "What is the hidden cost of a database with no fixed schema?"
+    options:
+      - "The code must handle every shape the data has ever had"
+      - "It cannot store text"
+      - "It is always slower"
+    why: "The schema does not vanish. It moves from the database into your program, where nothing checks it."
+---
+
+A Swiss army knife can do almost anything. But a chef slicing two hundred onions reaches for a chef's knife.
+
+Relational databases are the Swiss army knife, and a remarkably good one. **NoSQL** databases are the special knives. Each family is excellent at one kind of cut because it gave up the others.
+
+## Key-value: the cloakroom
+
+Hand over a ticket and get your coat. You can store, fetch and delete by key, and that is nearly all.
+
+- **Superb at:** sessions, carts, settings, caches
+- **Poor at:** "show me all red coats"
+- **Examples:** Redis, DynamoDB, etcd
+
+Because each key is independent, spreading them over many machines is easy.
+
+## Document: the folder
+
+Each record is a complete object, usually in a form like JSON. Everything about one thing sits together.
+
+```json
+{
+  "_id": "recipe:42",
+  "title": "Lemon rice",
+  "ingredients": [{ "name": "rice", "grams": 200 }, { "name": "lemon", "count": 1 }],
+  "tags": ["quick", "vegan"]
+}
+```
+
+- **Superb at:** things that are read and saved as a whole, such as recipes, profiles and product pages
+- **Poor at:** data with many cross-links, where the same fact would sit in many documents
+- **Examples:** MongoDB, Firestore, Couchbase
+
+## Wide-column: the giant ledger
+
+Rows are grouped by a **partition key**, which decides the machine, and sorted inside each group by a **clustering key**.
+
+```sql
+CREATE TABLE messages_by_chat (
+  chat_id   uuid,
+  sent_at   timeuuid,
+  author    text,
+  body      text,
+  PRIMARY KEY (chat_id, sent_at)
+) WITH CLUSTERING ORDER BY (sent_at DESC);
+```
+
+"The latest 50 messages in this chat" touches one machine and reads one sorted run. It stays quick with a trillion messages.
+
+- **Superb at:** very heavy writing, known questions, enormous size
+- **Poor at:** any question you did not plan for. There are no joins
+- **Examples:** Cassandra, ScyllaDB, Bigtable, HBase
+
+## Graph: the web of string
+
+Data is made of **nodes** and the **links** between them, and following a link is cheap.
+
+- **Superb at:** friends of friends, fraud rings, recommendations, "how is A connected to B?"
+- **Poor at:** simple lists and large totals
+- **Examples:** Neo4j, Amazon Neptune
+
+## Time series: the logbook
+
+Measurements with a time: temperatures, prices, processor use. Data arrives in order, is almost never changed, and is read by time range. These stores compress extremely well and can shrink old data into hourly averages automatically.
+
+- **Examples:** InfluxDB, Prometheus, and TimescaleDB, which is an extension of PostgreSQL
+
+## What you give up
+
+| You usually lose | So you must |
+|---|---|
+| Joins | Store data already joined, and keep copies in step |
+| Transactions across any rows | Design so that one record is enough, or check what your database offers |
+| Asking anything at any time | Know your questions early |
+| Rules enforced by the database | Enforce them in code |
+
+The lines are blurring. MongoDB and DynamoDB have multi-record transactions, and PostgreSQL stores JSON very well. Do not choose by the label. Choose by the questions.
+
+<Scene d={`
+a: server 0,0 "One product"
+p: db 5,-4 "Orders in PostgreSQL"
+r: cache 5,-0.4 "Sessions in Redis"
+c: store 5,3.4 "Messages in Cassandra"
+a ~ p
+a ~ r
+a ~ c
+`} caption="Large products often use several, each for what it does best. This is called polyglot persistence, and each extra one is another system to run." />
+
+<Note kind="trap" title="Choosing NoSQL 'because it scales'">
+A single PostgreSQL server can handle thousands of transactions a second and several terabytes. Most products never outgrow that. If you give up joins and transactions on day one, you pay the price of scale without having it.
+</Note>
+
+<Fold title="Go deeper: SQL that spreads across machines">
+There is a middle road, often called **NewSQL** or distributed SQL. Google Spanner, CockroachDB, YugabyteDB and TiDB offer SQL, joins and transactions while spreading data over many machines.
+
+The price is distance. To agree safely, machines must talk to each other on each write, so a single small write is slower than on one PostgreSQL server. They make sense when one machine truly is not enough and you cannot do without transactions.
+</Fold>

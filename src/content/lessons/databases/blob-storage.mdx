@@ -1,0 +1,110 @@
+---
+minutes: 9
+idea: "Photos, videos and backups do not belong in your database. Give them a home made for large, simple, long-lived things."
+recap:
+  - "Object storage keeps whole files under a key, cheaply and very safely."
+  - "Keep the file in storage and its details in the database."
+  - "Let browsers upload directly with a presigned URL, so your servers never carry the file."
+  - "Move old files to colder, cheaper classes automatically."
+quiz:
+  - q: "Users upload 2 GB videos through your web servers. What is the better design?"
+    options:
+      - "Give the browser a short-lived signed address and let it upload straight to storage"
+      - "Buy servers with more memory"
+      - "Store the videos in a database column"
+    why: "Your server only signs a permission. The heavy traffic goes directly to a service built to receive it."
+  - q: "What does \"eleven nines of durability\" describe?"
+    options:
+      - "How unlikely it is that a stored file is lost"
+      - "How often the service answers"
+      - "How quickly files download"
+    why: "Durability is about not losing data. Availability is about being able to reach it right now, and that figure is much lower."
+  - q: "You need to change one line in the middle of a 5 GB object. What happens?"
+    options:
+      - "You must write the object again, because objects are replaced as a whole"
+      - "Only that line is sent"
+      - "It is impossible to change an object"
+    why: "Object storage trades small edits for scale and simplicity. If you need many small changes, use a disk or a database."
+---
+
+You would not keep your sofa in your wallet. The wallet is for small, important things that you need quickly. Large things go to a warehouse, and the wallet holds the ticket.
+
+Your database is the wallet. **Object storage** is the warehouse.
+
+## Three ways to keep files
+
+| | Block storage | File storage | Object storage |
+|---|---|---|---|
+| Feels like | A raw disk | A shared folder | A giant key-value store |
+| You can | Change any byte | Open, edit, lock files | Put, get and delete whole objects |
+| Reached by | One machine, usually | Several machines | Anyone allowed, over HTTP |
+| Cost | High | High | Low |
+| Good for | Databases | Older apps that share files | Photos, videos, backups, logs |
+
+Amazon S3, Google Cloud Storage, Azure Blob Storage and Cloudflare R2 are object stores. They grow without limit and look after the disks for you.
+
+## Why not the database?
+
+You can put a photo in a database column, and for a few small files it is fine. At scale it hurts: backups become enormous, copies take longer, and large files push useful rows out of memory. Storage in a database also costs many times more.
+
+The usual pattern is simple. **The file goes to object storage, and its description goes to the database.**
+
+```sql
+CREATE TABLE photos (
+  id         uuid PRIMARY KEY,
+  owner_id   bigint NOT NULL,
+  object_key text   NOT NULL,   -- 'photos/2026/05/7f3c.jpg'
+  bytes      bigint NOT NULL,
+  status     text   NOT NULL    -- 'uploading', 'ready', 'failed'
+);
+```
+
+## Let the browser carry it
+
+If each upload passes through your servers, they spend their lives moving bytes. Instead, hand out a **presigned URL**: an address that allows one specific upload for a few minutes.
+
+<Scene d={`
+u: phone 0,0 "Browser"
+s: server 5,0 "Your server"
+o: store 0,5.6 "Object storage"
+w: worker 5,5.6 "Thumbnail maker"
+u > s "I want to upload a photo"
+s > u "use this address, 5 minutes"
+u > o "the 8 MB photo"
+o > w "a new file arrived"
+w > o "small versions"
+`} caption="Your server sees two tiny messages. The heavy file goes straight to storage, which then announces its arrival." />
+
+Large files should be sent in **parts**, which is called multipart upload. If the train enters a tunnel at 90%, only the last part is repeated.
+
+Two safety rules. Limit the size and type when you sign. And do not trust the file just because it arrived: check it before showing it to others.
+
+## Durable is not the same as available
+
+S3 is **designed for** 99.999999999% durability. If you store ten million objects, you could expect to lose one about every ten thousand years. It manages this by spreading each object over several buildings.
+
+Availability is a separate promise, around 99.9% for most classes. Your file is safe, but for a few minutes a year you may not be able to reach it.
+
+And neither protects you from **yourself**. If your code deletes the wrong folder, it is durably deleted. Switch on **versioning** for anything precious.
+
+## Hot, cool, frozen
+
+Most files are looked at in their first week and almost never again.
+
+| Class | Storage price | Reading | Good for |
+|---|---|---|---|
+| Standard | Highest | Cheap, instant | This month's photos |
+| Infrequent access | About half | A fee for each read | Last year's photos |
+| Archive | A small fraction | Minutes to hours to wake up | Records you must keep by law |
+
+Set a **lifecycle rule** and it happens by itself: after 90 days, move it; after 7 years, delete it.
+
+<Note kind="trap" title="The bill you did not expect">
+Storing data is cheap. **Sending it out** often is not. On many clouds, serving a popular video straight from storage costs far more than keeping it for a year. Put a [CDN](/learn/caching/cdn) in front, and compare the egress prices of providers.
+</Note>
+
+<Fold title="Think first: a person uploads a photo, and your server crashes before saving the row. What is left behind?">
+An orphan: a file that nobody knows about. Over time, orphans cost real money.
+
+Create the row **first**, with the status `uploading`. When storage announces that the file arrived, change it to `ready`. A nightly job then removes rows, and their files, that have been stuck in `uploading` for a day. The order matters: a row without a file is easy to find, but a file without a row is not.
+</Fold>
