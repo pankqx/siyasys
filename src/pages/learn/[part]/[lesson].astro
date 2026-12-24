@@ -53,7 +53,7 @@ const pal = PALETTES[l.pi];
         <section class="recap"><h2>Remember this</h2><ul>{d.recap.map((r) => <li>{r}</li>)}</ul></section>
         <Quiz client:visible id={l.id} items={items} />
         <div class="done"><button class="btn" id="mark" aria-pressed="false">Mark as finished</button>{next && <a class="btn quiet" href={`/learn/${next.id}`}>Next: {next.title}</a>}</div>
-        {!next && <Note title="You have reached the end"><p>From one server at dawn to a billion people at night. If you skipped lessons, <a href="/course">the syllabus</a> shows you which ones, and <a href="/lab">the lab</a> is always open.</p></Note>}
+        {!next && <Note title="You have reached the end"><p>From one server to a billion people. If you skipped lessons, <a href="/course">the syllabus</a> shows you which ones, and <a href="/lab">the lab</a> is always open.</p></Note>}
         {prev && <p class="prev"><a href={`/learn/${prev.id}`}>Go back to {prev.title}</a></p>}
       </div>
     </div>
@@ -84,6 +84,6 @@ const pal = PALETTES[l.pi];
   nav ol { margin: 6px 0 0; padding-left: 1.7em; } nav li { padding: 5px 0; line-height: 1.35; } nav a { text-decoration: none; } nav a:hover { text-decoration: underline; } nav a[aria-current] { font-weight: 700; text-decoration: underline; text-decoration-color: var(--go); text-decoration-thickness: 3px; } nav span { color: var(--soft); } nav a.ok::after { content: ' ✓'; color: var(--yes); font-weight: 700; }
   .recap { margin-top: 3em; } .recap ul { margin-top: 0.7em; }
   .done { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 3em; } .prev { font-size: 1rem; }
-  @media (max-width: 1020px) { .body { grid-template-columns: minmax(0, 1fr); gap: 20px; } nav details { position: static; max-height: none; } }
+  @media (max-width: 1020px) { .body { grid-template-columns: minmax(0, 1fr); gap: 20px; } nav details { position: static; max-height: none; } nav summary { padding: 10px 0; } nav li { padding: 0; } nav li > * { display: block; padding: 9px 0; } nav a.ok::after { content: ' ✓'; } }
   @media (max-width: 700px) { header .wrap { grid-template-columns: minmax(0, 1fr); } .mark { display: none; } .idea { font-size: 1.16rem; } }
 </style>

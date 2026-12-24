@@ -11,7 +11,7 @@ const w = await written();
     <h1>The complete syllabus</h1>
     <p>{PARTS.length} parts and {ALL.length} lessons, in the order that makes each one easy. {w.size < ALL.length ? `${w.size} lessons are ready to read now, and the rest are on their way. ` : ''}Everything here is free.</p>
     <p class="where" id="where" hidden><span class="track"><i id="fill"></i></span><span id="told"></span></p>
-    <nav aria-label="Parts" class="jump">{PARTS.map((p, i) => <a href={`#${p.slug}`} style={`background:${PALETTES[i].sky1};color:${PALETTES[i].ink}`}>{p.title}</a>)}</nav>
+    <nav aria-label="Parts" class="jump">{PARTS.map((p, i) => <a href={`#${p.slug}`} style={`background:${PALETTES[i]['gnd-t']};color:${PALETTES[i].ink}`}>{p.title}</a>)}</nav>
   </header>
   {PARTS.map((p, i) => (
     <section id={p.slug} style={`${cssVars(i)};color:${PALETTES[i].ink}`}>
@@ -59,8 +59,12 @@ const w = await written();
   .lead :global(.scene) { margin: 0 0 18px; } .lead :global(.sky) { background: none; padding: 0; overflow: visible; } .lead :global(.stage) { max-width: 300px !important; margin-right: auto; }
   ol { list-style: none; margin: 0; padding: 0; }
   li > * { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 18px; padding: 13px 18px; border-radius: 14px; text-decoration: none; line-height: 1.4; }
-  li a { background: color-mix(in srgb, #fff 88%, var(--sky1)); color: #14303a; margin-bottom: 7px; transition: transform 0.18s; } li a:hover { transform: translateX(6px); }
+  li a { background: var(--card); color: var(--ink); margin-bottom: 7px; transition: transform 0.18s; } li a:hover { transform: translateX(6px); }
   li b { font-size: 1.1rem; font-weight: 650; } li span { grid-column: 1; font-size: 0.98rem; } li em { font-style: normal; grid-column: 2; grid-row: 1; font-size: 0.95rem; }
-  li.done em { color: #0b6153; font-weight: 700; }
+  li.done em { color: var(--yes); font-weight: 700; }
+  @media (max-width: 600px) {
+    .jump { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(var(--gut) * -1); padding: 4px var(--gut) 10px; scroll-snap-type: x proximity; scroll-padding-inline: var(--gut); } .jump a { flex: none; padding-block: 11px; scroll-snap-align: start; }
+    .lead :global(.stage) { max-width: 210px !important; }
+  }
   @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } .lead { position: static; } li > * { padding-inline: 14px; } }
 </style>

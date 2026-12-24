@@ -48,7 +48,7 @@ const r = (v: number) => Math.min(1, Math.max(0, v)).toFixed(4);
         <span class:list={['tag', l.state]} style={`left:${pct(l.x, vx, vw)};top:${pct(l.y, vy, vh)}`}>{l.text}</span>
       ))}
       {g.notes.map((l) => (
-        <span class:list={['tag edge', l.left && 'down-left']} aria-hidden="true" style={`left:${pct(l.x, vx, vw)};--card:${pct(l.y, vy, vh)};--road:${pct(l.road, vy, vh)}`}>
+        <span class:list={['tag edge', l.left && 'down-left']} aria-hidden="true" style={`left:${pct(l.x, vx, vw)};--card:${pct(l.y, vy, vh)};--road:${pct(l.road, vy, vh)}`} data-leg={l.leg.flatMap(([x, y]) => [((x - vx) / vw).toFixed(4), ((y - vy) / vh).toFixed(4)]).join(' ')}>
           {l.lines.map((k) => k.step ? <span class="num"><b>{k.step}</b><span>{k.text}</span></span> : <span class="plain">{k.text}</span>)}
         </span>
       ))}
@@ -57,3 +57,7 @@ const r = (v: number) => Math.min(1, Math.max(0, v)).toFixed(4);
   {steps.length > 0 && <ol class="steps">{steps.map((s) => s.step ? <li value={s.step}>{s.text}</li> : <li class="plain">{s.from} to {s.to}: {s.text}</li>)}</ol>}
   {caption && <figcaption>{caption}</figcaption>}
 </figure>
+<script>
+  import { tidy } from '../lib/tidy.ts';
+  tidy();
+</script>
