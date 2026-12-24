@@ -1,0 +1,105 @@
+---
+minutes: 13
+idea: "When transactions overlap, strange things can happen. The isolation level decides which of them you accept."
+recap:
+  - "Stricter levels prevent more surprises, but cause more waiting or more retries."
+  - "The default in PostgreSQL is read committed, and it allows lost updates."
+  - "MVCC gives each reader a snapshot, so readers and writers do not block each other."
+  - "Only serializable stops write skew. Be ready to retry."
+quiz:
+  - q: "Two people read a counter showing 10, each adds 1 in code, and both save 11. What is this called?"
+    options:
+      - "A lost update"
+      - "A dirty read"
+      - "A deadlock"
+    why: "One of the two additions vanished. Letting the database do the sum, with \"counter = counter + 1\", avoids it."
+  - q: "What does MVCC make possible?"
+    options:
+      - "A long report can read a steady picture while others keep writing"
+      - "Two leaders can accept writes at once"
+      - "Transactions never need to be retried"
+    why: "Old versions of rows are kept, so each reader sees the data as it was at one moment."
+  - q: "You switch to serializable. What must your code now do?"
+    options:
+      - "Retry transactions that the database refuses"
+      - "Lock each table by hand"
+      - "Avoid all reads"
+    why: "The database keeps its promise by cancelling transactions that could cause trouble. That is normal behaviour, not a bug."
+---
+
+Two people edit the same shopping list on paper. You read "2 apples" and decide to write 3. Your friend also reads "2 apples" and writes 4. Whoever writes last wins, and the other's idea is gone. Neither of you did anything wrong.
+
+Databases run hundreds of transactions at once. **Isolation** decides how much they can disturb each other.
+
+## See it happen
+
+Choose a problem and step through it. Then raise the level.
+
+<Sim name="isolation" />
+
+## The things that can go wrong
+
+- **Dirty read.** You see a change that has not been committed and may be undone.
+- **Changing read**, properly called a non-repeatable read. You read a row twice and get two answers.
+- **Phantom.** You run the same search twice, and new rows have appeared.
+- **Lost update.** Two people read, both calculate, both save. One result vanishes.
+- **Write skew.** Two people check a rule, each changes a **different** row, and together they break the rule.
+
+## The four levels
+
+The SQL standard names four levels. Here is what PostgreSQL really does:
+
+| Level | Dirty read | Changing read | Lost update | Write skew |
+|---|---|---|---|---|
+| Read uncommitted | No, it behaves like the next one | Possible | Possible | Possible |
+| Read committed (the default) | No | Possible | Possible | Possible |
+| Repeatable read | No | No | No, the second is refused | Possible |
+| Serializable | No | No | No | No |
+
+Other databases use the **same names for different behaviour**. In MySQL, repeatable read is the default, and a plain read followed by a write can still lose an update. Always check the manual for the one you use.
+
+## How snapshots work
+
+Old databases made readers wait for writers. Modern ones use **MVCC**, which stands for multi-version concurrency control. A changed row becomes a new version, and the old one is kept for a while. Each transaction sees the versions that were current at its moment.
+
+It is like handing each reader a photograph. The room may change, but your photograph does not. That is why a ten-minute report can run while customers keep buying.
+
+## Fixing a lost update
+
+From simplest to strongest:
+
+**1. Let the database do the sum.**
+
+```sql
+UPDATE accounts SET balance = balance + 50 WHERE id = 7;
+```
+
+**2. Lock when you read.** `SELECT ... FOR UPDATE` makes others wait their turn. This is **pessimistic** locking, and it suits rows that people often fight over.
+
+**3. Check a version when you save.** This is **optimistic** locking. It suits cases where conflicts are rare, such as two people editing a document.
+
+```sql
+UPDATE pages SET body = $1, version = version + 1
+WHERE id = 7 AND version = 12;
+-- zero rows changed? somebody was faster, so load it again
+```
+
+## Why write skew is sneaky
+
+A hospital needs at least one doctor on call. Two are on call, and both feel ill at the same moment. Each transaction counts two doctors, decides that leaving is fine, and changes **its own** row. No row was changed twice, so no lock and no version check notices. Now nobody is on call.
+
+Cures: use **serializable**, or lock the rows that you based your decision on, or turn the rule into something the database can enforce directly.
+
+<Note title="What to choose">
+Stay on the default and use simple updates for most work. When a decision depends on **reading several rows first**, such as booking, stock or money, use serializable or explicit locks for that transaction. You can choose for each transaction separately.
+</Note>
+
+<Note kind="trap" title="Forgetting to retry">
+At the stricter levels, the database will sometimes refuse a transaction with a "serialization failure". It is telling you to start again from the beginning, including the reads. Write one small helper that retries a few times, and use it everywhere.
+</Note>
+
+<Fold title="Practice: two people book the last hotel room">
+Each transaction counts the free rooms, sees 1, and inserts a booking. Under read committed, both succeed.
+
+Good answers include: serializable with a retry; locking the hotel's row with `FOR UPDATE` before counting; or, best of all, a rule in the model. If every booking names an exact room, PostgreSQL can refuse overlapping dates for the same room with an **exclusion constraint**. When the rule lives in the database, no isolation level can weaken it.
+</Fold>

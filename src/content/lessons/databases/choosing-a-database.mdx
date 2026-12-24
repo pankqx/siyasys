@@ -1,0 +1,119 @@
+---
+minutes: 11
+idea: "Do not start from the products. Start from the questions your app will ask, and the answer usually becomes obvious."
+recap:
+  - "List the main questions with how often, how much, and how fresh."
+  - "Begin with a relational database unless you can name what it cannot do."
+  - "Prefer the one your team can run at three in the morning."
+  - "Each extra database is another thing to back up, watch, secure and keep in step."
+quiz:
+  - q: "A new product, three developers, and features that change weekly. What is a sensible first choice?"
+    options:
+      - "PostgreSQL, because it answers new questions easily and is well understood"
+      - "Cassandra, to be ready for growth"
+      - "Five specialised databases, one for each feature"
+    why: "You do not know your questions yet, so flexibility is worth the most. You can move single parts later when the numbers demand it."
+  - q: "Which fact about the workload matters most in choosing?"
+    options:
+      - "The access patterns, meaning what is read and written, how often and by which key"
+      - "The programming language of the app"
+      - "Which database is in the news"
+    why: "Databases are shaped around kinds of questions. Match the shape first, and everything else is secondary."
+  - q: "You already run PostgreSQL and need a simple job queue for 50 jobs a second. What should you consider first?"
+    options:
+      - "A table in PostgreSQL, using SKIP LOCKED"
+      - "A new Kafka cluster"
+      - "A graph database"
+    why: "Your existing database can handle this easily, and jobs can be saved in the same transaction as your data. Add a system when you outgrow this one."
+---
+
+Nobody buys a vehicle by comparing engines. First you ask: how many people, how far, over what kind of road? A family, a farmer and a courier arrive at different answers, and each is right.
+
+You have now met the main families of databases. Here is how to choose without falling in love with a logo.
+
+## Step 1: Write down the questions
+
+Take the main screens and actions, and write what they ask of the data.
+
+| Question | How often | How fresh | Size |
+|---|---|---|---|
+| Show an order by its number | 2,000 a second | Exact | 1 row |
+| A customer's last 20 orders | 500 a second | Exact | 20 rows |
+| Place an order | 40 a second | Must be all or nothing | 5 rows |
+| Search products by text | 300 a second | A minute old is fine | 20 results |
+| Monthly sales by region | 10 a day | An hour old is fine | Millions of rows |
+
+This table does most of the work. The first three belong together in a transactional database. The fourth is a search problem. The fifth is a reporting problem.
+
+## Step 2: Look for the hard one
+
+- **Money, stock, bookings?** You need transactions. Relational.
+- **More writing than one machine can take?** Wide-column, or a relational database that you split.
+- **One lookup by key, a million times a second?** Key-value.
+- **Following relationships many steps deep?** Graph.
+- **Text that people type?** Search engine.
+- **Totals over billions of rows?** Column store.
+- **Large files?** Object storage.
+- **None of these?** Relational. This is the most common answer.
+
+## Step 3: Check the numbers
+
+Do the [sums](/learn/foundations/estimation). As a rough guide, one good server running PostgreSQL can hold several terabytes and serve tens of thousands of simple reads a second, and thousands of writes. With copies for reading, it goes much further. Many well-known products run on exactly this for years.
+
+If your five-year estimate fits there, you can stop looking.
+
+## Step 4: Ask the dull questions
+
+These decide how happy you will be next year:
+
+- Does someone on the team know it well?
+- Can you rent it ready-made, with backups?
+- How do you restore it? Have you tried?
+- What does it cost at ten times the size?
+- How would you leave it?
+
+A familiar, well-run database beats a perfect one that nobody understands at three in the morning.
+
+## Start with one, add when it hurts
+
+<Scene d={`
+a: server 0,0 "Your app"
+d: db 5,0 "PostgreSQL, the truth"
+c: cache 10,-4 "Redis, for hot reads"
+s: store 10,0 "Search index"
+w: big 7,6.4 "Column store, for reports"
+a ~ d
+d ~ c
+d ~ s
+d ~ w
+`} caption="A healthy way to grow. One source of truth, and special copies added one at a time, each for a reason. Any copy can be rebuilt from the truth." />
+
+Notice the arrows. There is **one** source of truth, and everything else is a copy made from it. When two systems both think they are in charge, you will spend your weekends finding out which one is right.
+
+## Defending your choice
+
+Use this sentence, in a meeting or in an interview:
+
+> "I choose **PostgreSQL** because orders need **transactions** and the load is about **2,500 reads a second**, which one server handles. The cost is that **very heavy write growth** would mean splitting it later. We would notice when **write load passes 60%**, and by then we would split by customer."
+
+It has a choice, a reason, a number, a cost and a trigger for changing your mind. That is what a senior answer sounds like.
+
+<Note title="PostgreSQL stretches a long way">
+It stores JSON, searches text, handles maps with PostGIS, compares vectors with pgvector, and can act as a modest queue. None of these is the best in the world, but each may be good enough, and you have only one system to look after.
+</Note>
+
+<Note kind="trap" title="Choosing for the company you want to be">
+"Netflix uses Cassandra" is true, and it solves a problem that Netflix has. Copy how large companies **think**, not what they installed.
+</Note>
+
+<Fold title="Practice: choose storage for a fitness app">
+It records a heart rate every second during a workout, shows workout history, and has weekly leaderboards among friends.
+
+One reasonable answer:
+
+- **Users, friends, workouts:** PostgreSQL. Small, connected data.
+- **Heart rate points:** do the sum first. 100,000 workouts a day × 3,600 seconds = 360 million points a day. Few people look at single points later. Store each workout's points as one compressed file in **object storage**, and keep the summary (average, maximum) in PostgreSQL.
+- **Leaderboards:** a sorted set in **Redis**, which can be rebuilt from PostgreSQL.
+
+A time-series database is a tempting choice for heart rates. But the only real question is "show me this one workout", so a file is simpler and far cheaper. The question chose the storage, not the kind of data.
+</Fold>

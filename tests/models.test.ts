@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
+import { play, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
 import { PARTS, ALL } from '../src/lib/syllabus.ts';
 import { TERMS } from '../src/lib/glossary.ts';
 import { parse, draw, route } from '../src/lib/scene.ts';
@@ -33,6 +33,15 @@ test('syllabus ids are unique and glossary links point at real lessons', () => {
   const ids = new Set(ALL.map((l) => l.id)); assert.equal(ids.size, ALL.length);
   for (const [t, , l] of TERMS) if (l) assert.ok(ids.has(l), `${t} -> ${l}`);
   for (const p of PARTS) draw(parse(p.landmark));
+});
+test('an index reads a handful of pages where a scan reads them all', () => {
+  assert.deepEqual(scanCost(1_000_000), { scan: 10_000, index: 4 }); assert.equal(scanCost(100).index, 2);
+});
+test('isolation levels stop the problems they promise to stop', () => {
+  const bad = (s: 'Lost update' | 'Changing read' | 'Write skew', l: 'Read committed' | 'Repeatable read' | 'Serializable') => play(s, l).broken;
+  assert.deepEqual([bad('Lost update', 'Read committed'), bad('Lost update', 'Repeatable read'), bad('Lost update', 'Serializable')], [true, false, false]);
+  assert.deepEqual([bad('Changing read', 'Read committed'), bad('Changing read', 'Repeatable read'), bad('Changing read', 'Serializable')], [true, false, false]);
+  assert.deepEqual([bad('Write skew', 'Read committed'), bad('Write skew', 'Repeatable read'), bad('Write skew', 'Serializable')], [true, true, false]);
 });
 test('scene roads are the same in both directions', () => { const a = { x: 0, y: 3 }, b = { x: 3, y: 0 }; assert.deepEqual(route(a, b), route(b, a).reverse()); });
 test('roads avoid other buildings', () => { const r = route({ x: 0, y: 0 }, { x: 3, y: 3 }, [{ x: 3, y: 0 }]); assert.deepEqual(r[1], [0, 3]); assert.throws(() => route({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]), /run through/); });

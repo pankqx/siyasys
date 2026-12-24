@@ -1,0 +1,116 @@
+---
+minutes: 12
+idea: "An index is a sorted copy of a few columns with pointers to the rows, so that the database can jump instead of search."
+recap:
+  - "A B-tree finds one row among billions in about five page reads."
+  - "In an index on several columns, order matters. It works from the left."
+  - "Each index makes reading quicker and writing slower."
+  - "Index what you filter, join and sort by. Remove those that nobody uses."
+quiz:
+  - q: "You have an index on (country, city). Which search can it not help much?"
+    options:
+      - "City is Paris, with no country given"
+      - "Country is France"
+      - "Country is France and city is Paris"
+    why: "Entries are sorted by country first. Without a country, the cities named Paris are scattered through the whole index, like searching a phone book by first name."
+  - q: "Why not simply index every column?"
+    options:
+      - "Each insert and update must maintain every index, and they fill memory"
+      - "Databases allow only one index"
+      - "Indexes make reading slower"
+    why: "Ten indexes mean that one insert becomes eleven writes. They also compete with your data for space in memory."
+  - q: "A query filters on a column where 95% of rows share the value searched for. Will an index on it help?"
+    options:
+      - "Hardly. The database will probably read the whole table instead"
+      - "Yes, a great deal"
+      - "It will cause an error"
+    why: "Jumping back and forth for nearly every row is slower than reading straight through. Indexes shine when they rule out most rows."
+---
+
+Find the word "zebra" in a dictionary. You open it near the end, look, and adjust. It takes a few seconds. Now find it in a novel. You must read every page.
+
+The dictionary is not smaller. It is **sorted**. An index brings that gift to a table.
+
+## The tree inside
+
+Most indexes are a **B-tree**. The top page says which page to read next, that one narrows it further, and the bottom level holds the sorted keys with pointers to the rows.
+
+<Sim name="index-tree" />
+
+Real pages hold hundreds of keys, so the tree stays very flat. With 300 keys to a page, three levels cover 27 million rows and four cover 8 billion. The top levels are nearly always in memory. This is why finding one row among a billion can take less than a millisecond.
+
+Since the keys are in order, a B-tree is also good at **ranges** ("orders from last week"), at **sorting** and at finding the smallest or largest.
+
+## Several columns: the order matters
+
+```sql
+CREATE INDEX ON orders (customer_id, placed_at);
+```
+
+Think of a phone book, sorted by last name and then first name.
+
+| Question | Does the index help? |
+|---|---|
+| `customer_id = 7` | Yes |
+| `customer_id = 7 AND placed_at > '2026-01-01'` | Yes, perfectly |
+| `customer_id = 7 ORDER BY placed_at DESC` | Yes, and no sorting is needed |
+| `placed_at > '2026-01-01'` alone | Barely |
+
+A useful habit is to put columns you compare with `=` first, and the one you use for a range or for sorting last.
+
+## Covering indexes
+
+Normally the index gives a pointer, and the database then fetches the row. If the index already contains everything the query asks for, that last trip disappears.
+
+```sql
+CREATE INDEX ON orders (customer_id, placed_at) INCLUDE (total_cents);
+```
+
+This is called a **covering index**. For a query that runs thousands of times a second, it can make a dramatic difference.
+
+## Nothing is free
+
+<Scene d={`
+a: server 0,0 "Insert one order"
+t: db 4.4,0 "The table"
+i: cache 9,-3.4 "Index by customer"
+j: cache 9,0 "Index by date"
+k: cache 7.6,5.4 "Index by status"
+a > t "one write"
+t > i "another"
+t > j "another"
+t > k "another"
+`} caption="Each index must be updated with the table. Four places change for a single order." />
+
+So look for indexes that are never used and drop them. The database keeps statistics about this.
+
+## Why is my index ignored?
+
+- **You changed the column.** `WHERE lower(email) = 'a@b.com'` cannot use an index on `email`. Create one on `lower(email)`.
+- **You search in the middle.** `LIKE '%phone%'` has no beginning to look up. `LIKE 'phone%'` may work. For the first kind, you want [a search engine](/learn/databases/search-engines) or a trigram index.
+- **Too many rows match.** Reading everything in order is honestly quicker.
+- **The types differ.** Comparing text with a number may force a conversion on each row.
+
+<Note title="Other kinds you will hear about">
+**Hash** indexes do only exact matches. **GIN** suits text, arrays and JSON. **GiST** suits maps and overlapping times. **Partial** indexes cover only some rows, such as `WHERE status = 'unpaid'`, and stay wonderfully small.
+</Note>
+
+<Note kind="trap" title="Adding an index on a busy table">
+Creating an ordinary index can block writes until it finishes, and on a large table that may take many minutes. PostgreSQL offers `CREATE INDEX CONCURRENTLY`, which is slower but lets people keep working.
+</Note>
+
+<Fold title="Think first: what single index serves this query best?">
+```sql
+SELECT id, title FROM posts
+WHERE author_id = 9 AND deleted = false
+ORDER BY created_at DESC LIMIT 20;
+```
+
+A strong answer is:
+
+```sql
+CREATE INDEX ON posts (author_id, created_at DESC) WHERE deleted = false;
+```
+
+The equality comes first, then the sort. The partial condition leaves deleted posts out completely. The database jumps to author 9, reads the first 20 entries in order, and stops. It does not matter whether the author has 50 posts or 5 million.
+</Fold>

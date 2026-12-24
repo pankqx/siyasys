@@ -1,0 +1,109 @@
+---
+minutes: 10
+idea: "A transaction groups several changes so that they all happen or none do, even if the power fails halfway."
+recap:
+  - "Atomic means all or nothing. Durable means that saved stays saved."
+  - "Isolated means that others do not trip over your half-finished work."
+  - "Consistent means that the rules you declared still hold afterwards."
+  - "Keep transactions short, and never wait for the outside world inside one."
+quiz:
+  - q: "The server crashes after taking 50 from Ann and before giving it to Ben. Both steps were in one transaction. What is in the database afterwards?"
+    options:
+      - "Ann still has her 50, as if nothing had happened"
+      - "The 50 is gone"
+      - "Ben has the 50 and Ann does too"
+    why: "That transaction was never committed. At restart, the database discards its unfinished changes."
+  - q: "Why should you not call a payment company in the middle of a transaction?"
+    options:
+      - "You hold locks while waiting for a slow network, and their action cannot be rolled back"
+      - "Payment companies block databases"
+      - "The transaction would commit twice"
+    why: "Others wait for your locks, and if you roll back, the card stays charged. The database can undo only its own work."
+  - q: "Two transactions each hold a lock that the other needs. What does the database do?"
+    options:
+      - "It notices the deadlock and cancels one, which should try again"
+      - "It waits for ever"
+      - "It restarts"
+    why: "A cycle can never solve itself. One must give way, so your code should be ready to retry."
+---
+
+At a market stall, you hold out the money, and the seller holds out the fruit. Neither lets go until both have a grip. There is never a moment when you have paid and received nothing.
+
+A **transaction** gives your data the same handshake.
+
+```sql
+BEGIN;
+UPDATE accounts SET balance = balance - 50 WHERE id = 'ann';
+UPDATE accounts SET balance = balance + 50 WHERE id = 'ben';
+COMMIT;
+```
+
+If anything goes wrong before `COMMIT`, it is as if you had never started. No money disappears between two lines of code.
+
+## The four letters
+
+People describe good transactions as **ACID**.
+
+**Atomic: all or nothing.** It has nothing to do with speed. It means that the group cannot be split. A failure halfway undoes everything.
+
+**Consistent: the rules still hold.** If you declared that balances cannot be negative, a transaction that would break the rule is refused. The database guards only the rules you gave it, so this letter is partly your job.
+
+**Isolated: no tripping over each other.** Many transactions run at once, and each should feel alone. In practice there are several strengths, and [the next lesson](/learn/databases/isolation) is about that surprise.
+
+**Durable: saved means saved.** After `COMMIT`, the change survives a crash, thanks to the [write-ahead log](/learn/databases/how-databases-store-data). It does not survive the building burning down unless you also have a copy elsewhere.
+
+## Locks, briefly
+
+When you change a row, the database locks it until you finish. Someone else who wants to change it must wait.
+
+You can also ask for a lock in advance:
+
+```sql
+BEGIN;
+SELECT quantity FROM stock WHERE product_id = 42 FOR UPDATE;
+-- nobody else can change this row now
+UPDATE stock SET quantity = quantity - 1 WHERE product_id = 42;
+COMMIT;
+```
+
+Better still, do it in one step that checks and changes together:
+
+```sql
+UPDATE stock SET quantity = quantity - 1
+WHERE product_id = 42 AND quantity > 0;
+```
+
+If it changed zero rows, the product was sold out. No separate look, no gap.
+
+## Deadlock
+
+<Scene d={`
+a: person 0,0 "Transaction 1"
+r1: store 4.4,-2.6 "Ann's row"
+r2: store 4.4,2.6 "Ben's row"
+b: person 8.8,0 "Transaction 2"
+a ~ r1 "holds"
+b ~ r2 "holds"
+a x r2
+b x r1
+`} caption="Each holds what the other wants. Neither can move, so the database cancels one of them." />
+
+One transfer goes from Ann to Ben while another goes from Ben to Ann. Each locks its first row and waits for the second, for ever. The database detects the circle and cancels one.
+
+You can avoid most deadlocks by always locking rows **in the same order**, for example by smallest ID first. And always be ready to try again.
+
+<Note kind="trap" title="Long transactions">
+While a transaction is open, it holds locks, keeps a connection busy and prevents old row versions from being cleaned up. Never wait inside one for a person, an email or another company's server. Do the slow part before or after.
+</Note>
+
+## What a transaction cannot do
+
+It protects **one** database. It cannot take back an email, a card charge or a message in a queue. If you save an order and then crash before sending the event, the two disagree.
+
+Solving that needs other patterns: the **outbox**, for sending events reliably, and **sagas**, for long processes across services. Both have lessons later. For now, notice where the edge of the protection lies.
+
+<Fold title="Think first: is a single UPDATE already a transaction?">
+Yes. In most databases, every statement on its own runs as a small transaction. If an `UPDATE` touching a million rows fails at row 900,000, none of the changes remain.
+
+You need `BEGIN` and `COMMIT` when **several** statements must succeed or fail together.
+</Fold>
