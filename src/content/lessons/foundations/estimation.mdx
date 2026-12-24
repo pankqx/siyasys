@@ -1,0 +1,110 @@
+---
+minutes: 13
+idea: "A few simple sums, done in two minutes, tell you whether you need one server or a thousand."
+recap:
+  - "A day has 86,400 seconds. Round it to 100,000 when working in your head."
+  - "Average per second = daily users × actions each ÷ 86,400. Then multiply for the peak."
+  - "Storage = items per day × size × days kept × copies."
+  - "You are looking for the right power of ten, not the right digit."
+quiz:
+  - q: "An app has 10 million daily users, and each opens 20 pages. About how many page views is that per second on average?"
+    options:
+      - "About 2,000"
+      - "About 200"
+      - "About 200,000"
+    why: "10 million × 20 = 200 million a day. Divided by about 100,000 seconds, that is 2,000 per second. The exact figure is 2,315."
+  - q: "Why multiply the average by a peak factor?"
+    options:
+      - "People are not spread evenly through the day, and systems break at the busiest moment"
+      - "It makes the estimate look more impressive"
+      - "Servers run at half speed at night"
+    why: "Nobody complains that your site was up on average. You must survive the lunch rush."
+  - q: "You save 1 million photos a day at 500 KB each, with 3 copies. About how much storage is that per year?"
+    options:
+      - "About 550 TB"
+      - "About 5 TB"
+      - "About 50 PB"
+    why: "1 million × 500 KB = 500 GB a day. Times 3 copies is 1.5 TB, and times 365 is about 550 TB."
+---
+
+Someone asks how many buses a city of a million people needs. You do not know, but you can reason: perhaps one person in ten rides at rush hour, a bus holds fifty, and each makes four trips. That is about 500 buses. The true number may be 350 or 800, but it is certainly not 20 or 20,000.
+
+This is **back-of-the-envelope estimation**. Its goal is the right number of zeros.
+
+## Why bother?
+
+Because the zeros choose the design.
+
+| Load | What it suggests |
+|---|---|
+| 10 requests per second | One small server is plenty |
+| 1,000 per second | A few servers, one good database, a cache |
+| 100,000 per second | Many servers, heavy caching, split databases |
+| 1 GB of data | Fits in memory |
+| 100 TB of data | Needs many machines |
+
+Two minutes of sums can save six months of building the wrong thing.
+
+## The four sums
+
+Let us size a photo sharing app with **10 million daily users**. Each uploads 1 photo every 5 days and views 40 photos a day.
+
+**1. Writes per second**
+
+```text
+10,000,000 users × 0.2 photos  =  2,000,000 photos a day
+2,000,000 ÷ 86,400 seconds     ≈  23 a second
+```
+
+**2. Reads per second**
+
+```text
+10,000,000 × 40 views  =  400,000,000 views a day
+400,000,000 ÷ 86,400   ≈  4,600 a second
+peak at 3 times        ≈  14,000 a second
+```
+
+Notice the ratio: about 200 reads for each write. **This app is a reading problem.** That one discovery points straight at caches and a CDN.
+
+**3. Storage**
+
+```text
+2,000,000 photos × 500 KB  =  1 TB a day
+× 365 days                 =  365 TB a year
+× 3 copies                 ≈  1.1 PB a year
+```
+
+That will not fit in a normal database. Photos belong in object storage, with only their details in the database.
+
+**4. Bandwidth**
+
+```text
+14,000 views a second × 500 KB  =  7 GB a second at peak
+```
+
+That is about 56 gigabits per second. No single server can send that much, so a CDN is not a luxury here.
+
+## Try your own
+
+<Sim name="estimator" />
+
+## Tricks for doing it in your head
+
+- **Round hard.** Use 100,000 seconds for a day. You will be off by 14%, which does not matter.
+- **Remember one pair:** 1 million a day is about 12 a second. So 100 million a day is about 1,200.
+- **Count zeros.** A thousand times a KB is a MB. A thousand times that is a GB, then a TB, then a PB.
+- **Say your assumptions aloud.** "I will assume that people view 40 photos a day." If someone knows better, they can correct you.
+
+<Note kind="trap" title="Confusing bits and bytes">
+Networks are sold in **bits** per second, and files are measured in **bytes**. There are 8 bits in a byte. A 1 gigabit connection moves about 125 megabytes per second, not 1,000.
+</Note>
+
+<Fold title="Practice: size a messaging app">
+Suppose 50 million daily users each send 40 messages of 100 bytes.
+
+- Messages per day: 50 million × 40 = 2 billion.
+- Per second: 2 billion ÷ 86,400 ≈ 23,000. At a peak of 3 times, about 70,000.
+- Storage: 2 billion × 100 bytes = 200 GB a day, which is 73 TB a year, or about 220 TB with 3 copies.
+
+This app writes far more than the photo app, so its difficult part is taking in messages quickly and keeping millions of connections open.
+</Fold>

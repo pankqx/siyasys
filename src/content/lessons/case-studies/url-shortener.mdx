@@ -1,0 +1,188 @@
+---
+minutes: 18
+idea: "A tiny product that touches almost everything, from estimates and IDs to caching and databases."
+recap:
+  - "Reads outnumber writes by about a hundred to one, so the design is built around the redirect."
+  - "A counter turned into base 62 gives short codes that never collide."
+  - "301 is remembered by browsers and hides later clicks. 302 lets you count and change."
+  - "Count clicks through a queue, so that analytics can never slow a redirect."
+quiz:
+  - q: "You want to count every click. Which redirect should you use?"
+    options:
+      - "302, because browsers come back to you each time"
+      - "301, because it is permanent"
+      - "404, because it is quicker"
+    why: "A 301 may be cached by the browser, so later clicks skip your server and are never counted."
+  - q: "Why seven characters of base 62?"
+    options:
+      - "It gives about 3.5 trillion codes, far more than the plan needs"
+      - "Browsers accept only seven characters"
+      - "Base 62 is encrypted"
+    why: "62 to the power 7 is about 3.5 trillion. At 100 million new links a month, that lasts for thousands of years. Six characters would still give 57 billion."
+  - q: "The queue for click counting is down. What should a redirect do?"
+    options:
+      - "Redirect anyway, and accept losing or delaying some counts"
+      - "Show an error until counting works"
+      - "Wait for the queue to return"
+    why: "The redirect is the promise. Analytics is an extra, and an extra must never break the promise."
+---
+
+You paste a very long address and get back something like `siya.link/k3Xp9Qa`. Someone opens it and lands in the right place. That is the whole product.
+
+It is a favourite interview question because it is small enough to finish, and it still touches almost every idea in this course. We will design it the way you would in a real conversation.
+
+## 1. Ask first
+
+**It must:**
+
+- Turn a long URL into a short one
+- Send visitors to the original
+- Allow an optional custom name and an expiry date
+- Show how many clicks a link received
+
+**How well?**
+
+- A redirect takes under 50 ms for 99% of people, on our side
+- 99.99% availability for redirects. A broken redirect breaks other people's posters and emails
+- A link never points to the wrong place
+
+**Not now:** user accounts, editing links, detailed reports.
+
+The most important requirement is clear: **redirects must be quick and must always work**. Creating links can be a little slower.
+
+## 2. Do the sums
+
+Assume 100 million new links each month, and 100 clicks for every link created.
+
+```text
+writes   100,000,000 ÷ 2,600,000 seconds   ≈      40 a second
+reads    40 × 100                          ≈   4,000 a second
+peak     × 5                               ≈  20,000 a second
+
+storage  100 million × 12 months × 5 years =  6 billion links
+         × 500 bytes                       =  3 TB
+```
+
+What do these numbers say? Writing is trivial. Reading is busy but very cacheable. And 3 TB is comfortable for one good database with copies. **We do not need anything exotic.**
+
+## 3. The API
+
+```http
+POST /links
+{ "url": "https://example.com/a/very/long/path", "alias": null, "expires_at": null }
+
+201 Created
+{ "short_url": "https://siya.link/k3Xp9Qa" }
+```
+
+```http
+GET /k3Xp9Qa
+
+302 Found
+Location: https://example.com/a/very/long/path
+```
+
+**301 or 302?** A `301` means "moved for good", and browsers may remember it. That saves you traffic, but you never see the later clicks, and you cannot change the link. A `302` brings the visitor back to you every time. We want to count clicks, so we choose `302`. Say this choice aloud in an interview, because it shows that you understand both sides.
+
+## 4. Making the short code
+
+Seven characters from `a-z`, `A-Z` and `0-9` give 62⁷, which is about 3.5 trillion codes. There are three ways to choose one.
+
+| Method | Good | Bad |
+|---|---|---|
+| Hash the URL and keep 7 characters | Same URL gives the same code | Different URLs can collide, so you must check and retry |
+| Pick at random | Cannot be guessed | Must check for a collision each time |
+| Count up, and write the number in base 62 | Never collides | Easy to guess the next link, and the counter must be shared |
+
+We choose the **counter**, because "never collides" removes a whole class of problems.
+
+```js
+const ABC = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+function base62(n) {
+  let s = '';
+  do { s = ABC[n % 62] + s; n = Math.floor(n / 62); } while (n > 0);
+  return s;
+}
+base62(125);  // "21"
+```
+
+**Is the counter a bottleneck?** No, if each server takes a **block** of 1,000 numbers at a time. It then hands them out from its own memory and returns to the counter only once per thousand links. If a server crashes, a few numbers are wasted, which does not matter when you have trillions.
+
+**Can people guess links?** With plain counting, yes. Shuffle the number first, with a reversible scramble that gives each number a unique partner in the same range. Codes then look random and still never collide. But do tell users that a short link is **not a secret**.
+
+## 5. The data
+
+```sql
+CREATE TABLE links (
+  code       varchar(16) PRIMARY KEY,
+  url        text        NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz
+);
+```
+
+Every redirect is one lookup by primary key. That is the simplest question a database can be asked. SQL or a key-value store would both work. We take PostgreSQL, because 3 TB fits, the unique rule protects custom names, and most teams know how to run it.
+
+## 6. The whole picture
+
+<Scene d={`
+u: crowd 0,0 "Visitors"
+g: gate 4.2,0 "Load balancer"
+s: server 8.6,0 "Redirect servers"
+c: cache 8.6,-5.6 "Cache"
+d: db 13,0 "Database"
+q: queue 8.6,5 "Click events"
+w: worker 13,5 "Counters"
+u > g "GET /k3Xp9Qa"
+g > s "k3Xp9Qa"
+s > c "have it?"
+c > s "yes"
+s > g "302"
+g > u "go here"
+s > q "one click, noted later"
+q > w "add them up"
+s ~ d "only on a miss"
+`} caption="The redirect finishes at step 6. Counting happens afterwards and can never slow it down." />
+
+**Why a cache?** Links follow the usual steep curve, where a few are opened constantly. At 500 bytes each, the most popular 20 million links need only 10 GB of memory. And because a link never changes after it is created, there is almost no [invalidation](/learn/caching/invalidation) to worry about. This is caching at its most pleasant.
+
+**Why a queue?** Adding 1 to a database row at each click would turn 20,000 quick reads into 20,000 writes, and a viral link would mean thousands of people fighting over one row. Instead, we drop a small note into a queue. Workers collect the notes and write "+4,812" once every few seconds.
+
+## 7. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| A redirect server dies | The load balancer stops using it. Servers hold no state |
+| The cache dies | Requests go to the database copies. Rebuild slowly, and let one request fill each key |
+| The main database dies | A copy takes over. Creating links pauses for a moment, but redirects continue from the cache and copies |
+| The queue dies | Redirects continue, and some clicks go uncounted |
+| A whole region fails | DNS sends people to another region that has a copy of the data |
+
+Notice the pattern: **in every row, redirects survive**. We decided in step 1 that this mattered most, and the design kept that promise.
+
+## 8. The part people forget: abuse
+
+Short links hide where they lead, so criminals love them.
+
+- Check new URLs against lists of known dangerous sites, and check popular ones again later
+- [Limit](/learn/apis/rate-limiting) how many links one caller can create
+- Refuse links that point back to your own service, because they can loop for ever
+- Make it possible to switch off a link everywhere within seconds. This is the one time the cache does need a delete
+
+## Where to go deeper
+
+If an interviewer has more time, these are good directions:
+
+- **Ten times the traffic?** Let a CDN's edge answer redirects. It already lives close to people, and links do not change.
+- **Hundreds of terabytes?** Split the table by `code`. Every question contains the code, so no question ever has to visit two shards.
+- **Links that expire?** Check the date when someone clicks, and clean up old rows with a quiet job at night. You do not need to delete them at the exact second.
+
+<Note title="What this design teaches">
+We used a load balancer, stateless servers, a cache, one database with copies, and a queue. No microservices, no exotic database. A strong design is not the one with the most parts. It is the one where you can say **why each part is there**, and what happens when it is gone.
+</Note>
+
+<Fold title="Practice: change one requirement">
+Suppose the links must be private, so that only someone who has the link can ever find the page, as with a shared document. What changes?
+
+The counter is no longer acceptable, even when shuffled, because a scramble can be worked out. You need long random codes, perhaps 22 characters from a secure generator, so that guessing is hopeless. The links are no longer short, but that was never the goal of this version. One changed requirement has undone your favourite decision, and that is exactly how real design feels.
+</Fold>

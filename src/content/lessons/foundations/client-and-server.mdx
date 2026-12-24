@@ -1,0 +1,122 @@
+---
+minutes: 9
+idea: "One program asks, another answers. Almost everything on the internet is this conversation, repeated."
+recap:
+  - "A client starts the conversation. A server waits and answers."
+  - "Client and server are roles, not machines. One program can be both."
+  - "An address finds the machine, and a port finds the program on it."
+  - "Never trust the client. Check everything important on the server."
+quiz:
+  - q: "Your server asks a database for a user's name. In that conversation, what is your server?"
+    options:
+      - "The client, because it is the one asking"
+      - "The server, because it is always the server"
+      - "Neither, because both run in a data centre"
+    why: "The roles depend on who asks. Your server answers the browser, and then it becomes a client of the database."
+  - q: "What does a port number identify?"
+    options:
+      - "Which program on the machine should receive the message"
+      - "Which country the machine is in"
+      - "Which user sent the message"
+    why: "The address gets you to the building. The port is the door inside it. Port 443 is the usual door for secure web traffic."
+  - q: "A shop's web page sends the price of an item to the server at checkout, and the server charges that amount. What is wrong?"
+    options:
+      - "The user can change the price before sending it"
+      - "Prices take too much space in a request"
+      - "Browsers cannot send numbers"
+    why: "Anything on the client can be edited by its owner. The server must look up the real price itself."
+---
+
+When you order food in a restaurant, you do not walk into the kitchen. You ask a waiter, the kitchen does the work, and a plate comes back. You do not know how the kitchen is arranged, and the kitchen does not care which chair you are sitting on.
+
+Software uses the same arrangement. The **client** asks. The **server** answers.
+
+<Scene d={`
+phone: phone 0,-2.6 "Phone app"
+web: person 0,2.6 "Browser"
+srv: server 4.6,0 "Server"
+phone > srv "request"
+srv > phone "response"
+web > srv "request"
+srv > web "response"
+`} caption="Two very different clients, one server. The server answers whoever asks in the right way." />
+
+## The client
+
+A client is any program that starts the conversation. A browser is a client. So is a phone app, a smart TV, a payment terminal, or a script on your laptop. Its job is to show things to a person and to ask for what it does not have.
+
+## The server
+
+A server is a program that waits. It sits in a loop: wait for a request, do the work, send the response, wait again.
+
+People also use the word for the machine that runs the program. That machine is an ordinary computer without a screen, usually in a building full of similar computers with strong power, cooling and network cables. When someone says "the cloud", they mean renting time on those computers.
+
+## How the client finds the server
+
+Two pieces of information are needed.
+
+- **An IP address** finds the machine. It looks like `203.0.113.10`, or `2001:db8::10` in the newer and longer format.
+- **A port** finds the program on that machine, because one machine can run many. Secure web traffic uses port `443`. PostgreSQL usually listens on `5432`.
+
+Think of a building and an apartment number. The address without the port gets you to the lobby.
+
+## What a request and a response look like
+
+Stripped down, the conversation is just text. A browser says:
+
+```http
+GET /recipes/42 HTTP/1.1
+Host: kitchen.example
+Accept: application/json
+```
+
+And the server replies:
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{ "id": 42, "title": "Lemon rice", "minutes": 20 }
+```
+
+And here is a complete server that could send it. It is small enough to read in one breath.
+
+```js
+import { createServer } from 'node:http';
+
+const recipes = { 42: { id: 42, title: 'Lemon rice', minutes: 20 } };
+
+createServer((req, res) => {
+  const id = req.url.split('/')[2];
+  const recipe = recipes[id];
+  res.writeHead(recipe ? 200 : 404, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(recipe ?? { error: 'No such recipe' }));
+}).listen(3000);
+```
+
+## Roles, not machines
+
+This surprises many people. "Client" and "server" describe who is asking **in one conversation**. Your server answers the browser, then turns around and asks the database. In that second conversation, your server is the client.
+
+<Scene d={`
+you: person -1.2,0 "Browser"
+app: server 3,0 "Your server"
+pay: service 6.4,-2.6 "Payment company"
+db: db 6.4,4.6 "Database"
+you > app "buy this"
+app > db "is it in stock?"
+db > app "yes"
+app > pay "charge the card"
+pay > app "done"
+app > you "thank you"
+`} caption="Your server is a server on its left side and a client on its right side." />
+
+Large systems are long chains of this same idea.
+
+<Note kind="trap" title="Never trust the client">
+The client runs on someone else's device, and its owner can change anything in it. Checks in the browser are a kindness that gives people quick feedback. Checks on the server are the real ones. Prices, permissions and limits must always be decided on the server.
+</Note>
+
+<Fold title="Go deeper: is there another way to arrange things?">
+Yes. In a **peer-to-peer** system, every program is both a client and a server. File sharing networks work like this, and many video calls send media directly between two people. It saves server cost and removes the centre, but it is harder to secure, to update, and to connect through home routers. Even these systems often use a normal server to help people find each other.
+</Fold>

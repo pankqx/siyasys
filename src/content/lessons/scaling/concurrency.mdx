@@ -1,0 +1,99 @@
+---
+minutes: 11
+idea: "Most requests spend their time waiting. A good server does something useful during the wait."
+recap:
+  - "Work is either computing or waiting. Web requests are mostly waiting."
+  - "One thread per request is simple, but threads cost memory."
+  - "An event loop handles thousands of waiting requests on one thread, as long as nobody blocks it."
+  - "Pools limit how much happens at once, and that protects what comes next."
+quiz:
+  - q: "An event-loop server runs a function that calculates for 3 seconds. What do other visitors experience?"
+    options:
+      - "Everyone waits, because the only thread is busy"
+      - "Nothing, because the event loop switches between them"
+      - "Only that one visitor waits"
+    why: "The loop can switch only when code waits. Heavy calculation never waits, so it freezes everyone. Move it to another thread or a queue."
+  - q: "Each request holds a database connection for 20 ms, and the pool has 10. What is the most the pool can serve in a second?"
+    options:
+      - "500 requests"
+      - "200 requests"
+      - "10 requests"
+    why: "One connection serves 1000 ÷ 20 = 50 a second, and ten serve 500. This is Little's Law again."
+  - q: "Why can a larger pool make a database slower?"
+    options:
+      - "Too many queries compete for the same processors and disks, and time is lost switching between them"
+      - "Databases permit only ten connections"
+      - "Large pools use a different protocol"
+    why: "A database with 8 processors cannot really run 500 queries at once. A short line outside is quicker than a crowd inside."
+---
+
+Watch a good cook. They put rice on to boil, and they do not stand and stare at the pot. They chop onions. When the timer rings, they return to the rice. One person, four dishes, very little standing still.
+
+A poor cook watches the pot, so four dishes need four cooks.
+
+## Computing and waiting
+
+A typical web request looks like this:
+
+| Step | Time | What the processor is doing |
+|---|---|---|
+| Read the request | 0.2 ms | Working |
+| Ask the database | 15 ms | **Waiting** |
+| Ask another service | 30 ms | **Waiting** |
+| Build the answer | 0.8 ms | Working |
+
+One millisecond of work and 45 of waiting. If the server stares at the pot, it wastes 98% of its time. Every approach below is a different answer to the question "what do we do meanwhile?".
+
+## One thread per request
+
+Hire a cook for each dish. Each request gets its own **thread**, and when that thread waits, the operating system lets another one run.
+
+The code is easy to read, because it runs from top to bottom. But each thread needs memory, often around a megabyte is set aside for it, and switching between them takes time. A few hundred are fine. Ten thousand are usually trouble.
+
+## The event loop
+
+Keep one cook with a list of timers. A single thread starts a request, and when that request has to wait, the thread moves to another. When the reply arrives, it picks up where it left off. Node.js and Nginx work this way.
+
+```js
+// While each of these waits, the same thread serves other people.
+const user = await db.getUser(id);
+const orders = await api.getOrders(user.id);
+```
+
+Thousands of waiting requests cost very little. But there is one strict rule: **never block the loop**. If a request spends two seconds resizing a photo, everyone waits two seconds.
+
+## Light threads
+
+Go, Java's virtual threads, Erlang and others offer a mix. You write simple code that seems to have its own thread, and the language quietly moves thousands of those onto a few real ones. You get the readable style and the small cost.
+
+| Style | Good for | Watch out for |
+|---|---|---|
+| Thread per request | Simple services, moderate traffic | Memory with many connections |
+| Event loop | Many connections, mostly waiting | Any heavy calculation |
+| Light threads | Both | Overwhelming whatever comes next |
+
+## Pools: a limit is a kindness
+
+Opening a database connection takes several milliseconds, so servers keep a **pool** of open ones and lend them out. A pool also sets a limit, and that turns out to be its most valuable feature.
+
+<Scene d={`
+u: crowd 0,0 "500 requests"
+s: server 3.8,0 "Your server"
+q: queue 7.4,0 "Pool of 20"
+d: db 11,0 "Database"
+u ~ s
+s ~ q "wait your turn"
+q ~ d "only 20 at once"
+`} caption="The pool keeps the crowd outside the database. The database works calmly on 20 at a time and finishes everyone sooner." />
+
+Without a limit, 500 queries hit a database that has 8 processors. They fight for the same resources, and all of them become slow. With a pool of 20, most wait briefly outside, and the total time is **shorter**. A database pool is often best when it is surprisingly small.
+
+<Note kind="trap" title="Waiting for ever">
+If the pool is empty, a request waits. If there is no time limit on that wait, requests pile up until the server runs out of memory. Always set a maximum wait, and fail clearly when it passes.
+</Note>
+
+<Fold title="Go deeper: concurrency is not parallelism">
+**Concurrency** is dealing with many things in the same period, like one cook with four dishes. **Parallelism** is doing many things at the same instant, like four cooks. An event loop is concurrent but not parallel. A machine with eight processors can be both.
+
+If your work is mostly **waiting**, you need concurrency. If it is mostly **computing**, such as encoding video, only parallelism helps, and there is no gain in having many more threads than processors.
+</Fold>

@@ -1,0 +1,59 @@
+---
+import { parse, draw } from '../lib/scene.ts';
+interface Props { d: string; caption?: string; label?: string; bare?: boolean; max?: number }
+const { d, caption, label, bare = false, max } = Astro.props;
+const g = draw(parse(d));
+const [vx, vy, vw, vh] = g.view;
+const steps = g.notes.flatMap((x) => x.lines).sort((a, b) => (a.step ?? 99) - (b.step ?? 99));
+const T = 1.5;
+const cycle = Math.max(g.steps, 1) * T;
+const pct = (v: number, o: number, s: number) => `${(((v - o) / s) * 100).toFixed(2)}%`;
+const alt = label ?? caption ?? 'Diagram';
+const r = (v: number) => Math.min(1, Math.max(0, v)).toFixed(4);
+---
+<figure class:list={['scene', { bare }]}>
+  <div class="sky">
+    <div class="stage" style={`max-width:${max ?? Math.round(Math.min(vw * 1.55, 640))}px`}>
+      <svg viewBox={g.view.map((v) => v.toFixed(1)).join(' ')} role="img" aria-label={alt}>
+        {g.roads.map((f) => f.map((p) => <path d={p.d} fill={`var(--${p.t})`} />))}
+        <g class="orbs">
+          {g.orbs.map((o) => {
+            if (o.op === '~') {
+              const dur = Math.max(1.4, o.len / 85), k = Math.max(2, Math.round(o.len / 60));
+              return Array.from({ length: k }, (_, i) => (
+                <circle class="orb" r="5">
+                  <animateMotion dur={`${dur.toFixed(2)}s`} begin={`${(-(i * dur) / k).toFixed(2)}s`} repeatCount="indefinite" path={o.d} />
+                </circle>
+              ));
+            }
+            const a = o.step / g.steps, b = (o.step + 0.86) / g.steps, e = 0.012;
+            return (
+              <g opacity="0">
+                <circle class="orb-halo" r="13" /><circle class="orb" r="7" />
+                <animateMotion dur={`${cycle}s`} repeatCount="indefinite" path={o.d} calcMode="linear" keyPoints="0;0;1;1" keyTimes={`0;${r(a)};${r(b)};1`} />
+                <animate attributeName="opacity" dur={`${cycle}s`} repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes={`0;${r(a + (a ? 0 : 0.0001))};${r(b + e)}`} />
+              </g>
+            );
+          })}
+        </g>
+        {g.notes.map((l) => l.road - l.y > 20 && <path class="stem" d={`M${l.x} ${l.y}V${l.road}`} />)}
+        {g.crosses.map(([x, y]) => <path d={`M${x - 13} ${y - 13}l26 26m0 -26l-26 26`} stroke="#b3321f" stroke-width="8" stroke-linecap="round" />)}
+        {g.buildings.map(({ node, faces }) => (
+          <g style={node.state === 'dead' ? 'filter:grayscale(1) brightness(.72)' : undefined}>
+            {faces.map((p) => <path d={p.d} fill={node.state === 'hot' && p.t.startsWith('wall') ? (p.t.endsWith('r') ? '#c23a26' : '#ef6a4c') : `var(--${p.t})`} />)}
+          </g>
+        ))}
+      </svg>
+      {g.labels.map((l) => (
+        <span class:list={['tag', l.state]} style={`left:${pct(l.x, vx, vw)};top:${pct(l.y, vy, vh)}`}>{l.text}</span>
+      ))}
+      {g.notes.map((l) => (
+        <span class:list={['tag edge', l.left && 'down-left']} aria-hidden="true" style={`left:${pct(l.x, vx, vw)};--card:${pct(l.y, vy, vh)};--road:${pct(l.road, vy, vh)}`}>
+          {l.lines.map((k) => k.step ? <span class="num"><b>{k.step}</b><span>{k.text}</span></span> : <span class="plain">{k.text}</span>)}
+        </span>
+      ))}
+    </div>
+  </div>
+  {steps.length > 0 && <ol class="steps">{steps.map((s) => s.step ? <li value={s.step}>{s.text}</li> : <li class="plain">{s.from} to {s.to}: {s.text}</li>)}</ol>}
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>

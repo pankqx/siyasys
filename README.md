@@ -1,0 +1,77 @@
+# SIYASYS
+
+A free system design course, from your first server to a billion users. Simple language, moving diagrams, simulators you can break, and a quiz in every lesson.
+
+The syllabus has 16 parts and 178 lessons. 37 are written: Foundations, APIs and communication, Scaling servers, Caching and CDNs, and the URL shortener case study. The site marks the rest as "Coming soon".
+
+## Run it
+
+Needs Node 22.23.4 or newer.
+
+```bash
+npm install
+npm run dev      # http://localhost:4321
+npm run build    # writes the finished site to dist/
+npm run check    # types
+npm test         # simulator maths, diagrams and syllabus links
+```
+
+The result is a static site, so any static host can serve `dist/`. Set `SITE_URL` (for example `https://siyasys.example`) in the host's settings to get canonical links and a sitemap.
+
+## Where things are
+
+| Path | What it holds |
+|---|---|
+| `src/lib/syllabus.ts` | Every part and lesson, in order. Change the course here |
+| `src/content/lessons/<part>/<lesson>.mdx` | The lessons |
+| `src/lib/iso.ts` | The isometric drawing kit: servers, gates, databases, people |
+| `src/lib/palette.ts` | One sky and set of colours per part, from dawn to night |
+| `src/lib/scene.ts` | Turns a few lines of text into a moving diagram |
+| `src/lib/models.ts` | The arithmetic behind the simulators |
+| `src/components/sims/` | The simulators |
+| `src/lib/progress.ts` | Saved progress. Kept in the browser today, and the only file to change when accounts arrive |
+
+## Add a lesson
+
+1. Find its slug in `src/lib/syllabus.ts`.
+2. Create `src/content/lessons/<part>/<slug>.mdx`. It becomes readable everywhere on the site automatically.
+
+```mdx
+---
+minutes: 9
+idea: "One sentence that holds the whole lesson."
+recap:
+  - "Three or more things to remember."
+quiz:
+  - q: "A question?"
+    options:
+      - "The correct answer always goes first. The page shuffles them."
+      - "A believable wrong answer"
+      - "Another one"
+    why: "Why the first one is right."
+---
+
+Text, with diagrams and simulators where they help.
+
+<Scene d={`
+you: person 0,0 "You"
+app: server 3.4,0 "Server"
+you > app "a question"
+app > you "an answer"
+`} caption="What to notice." />
+
+<Sim name="cache" />
+<Note title="Worth knowing">...</Note>
+<Note kind="trap" title="A common mistake">...</Note>
+<Note kind="real" title="A real event">...</Note>
+<Fold title="Go deeper: ...">...</Fold>
+```
+
+### Diagram language
+
+- `id: kind x,y "Label"` places a building. `x` runs down to the right and `y` down to the left. About 3.4 apart looks right. Add `dead` or `hot` at the end to change its state.
+- `a > b "text"` is one numbered step. Steps play in order.
+- `a ~ b` is steady traffic, and `a x b` is a broken road.
+- Kinds: person, crowd, phone, server, big, gate, cache, db, replica, queue, worker, cdn, dns, store, wall, service, clock, tree.
+
+The build stops with a clear message if a kind is unknown or a road would run through another building.

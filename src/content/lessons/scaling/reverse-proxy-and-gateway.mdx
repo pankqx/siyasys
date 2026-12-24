@@ -1,0 +1,91 @@
+---
+minutes: 8
+idea: "Put one capable front door before your services, so that each service does not need its own locks, guards and signs."
+recap:
+  - "A forward proxy speaks for clients. A reverse proxy speaks for servers."
+  - "An API gateway is a reverse proxy that knows about your APIs, with sign-in, limits and routing."
+  - "Keep business rules out of the gateway."
+  - "A gateway is on every path, so keep it simple, quick and duplicated."
+quiz:
+  - q: "What is the difference between a forward proxy and a reverse proxy?"
+    options:
+      - "A forward proxy represents the clients, and a reverse proxy represents the servers"
+      - "A forward proxy is faster"
+      - "A reverse proxy sends requests backwards"
+    why: "The question is whose side it is on. A school filter acts for its students, while a site's front door acts for the site."
+  - q: "Which job belongs in the gateway?"
+    options:
+      - "Checking that a caller's token is genuine"
+      - "Calculating the discount for a loyal customer"
+      - "Deciding whether an order may be refunded"
+    why: "The first is the same for every service. The other two are business rules and belong to the service that owns them."
+  - q: "Why check the token again inside sensitive services?"
+    options:
+      - "Someone may reach the service without passing the gateway"
+      - "Tokens change on the way"
+      - "The gateway cannot read tokens"
+    why: "If an attacker gets inside the network, or a path is misconfigured, the gateway is not there to help. This is called defence in depth."
+---
+
+A large office building has a reception. Reception checks who you are, gives you a badge, tells you which floor to go to, and turns salespeople away. Without it, each of the forty companies upstairs would need its own guard.
+
+## Two kinds of proxy
+
+A **proxy** stands between two sides and passes messages along. The question is whom it works for.
+
+- A **forward proxy** works for the **clients**. A school's web filter is one. The sites see the proxy, not the students.
+- A **reverse proxy** works for the **servers**. The visitors see the proxy, not the servers behind it.
+
+A load balancer is a reverse proxy that specialises in sharing traffic. Nginx, HAProxy, Envoy and Caddy are well-known programs that do both jobs.
+
+## What the front door can do
+
+- Handle TLS and certificates in one place
+- Compress answers and serve files
+- Cache popular responses
+- Hold slow visitors. It collects a slow upload from a weak phone, then hands it to your server in an instant, so your server is not kept waiting
+- Hide how things are arranged inside
+
+## From proxy to API gateway
+
+When you have many services, the front door becomes smarter:
+
+<Scene d={`
+u: phone 0,0 "App"
+g: gate 4,0 "API gateway"
+a: service 8,-2.4 "Orders"
+b: service 8,0 "Users"
+c: service 8,2.4 "Search"
+u > g "GET /orders, with token"
+g > a "user 7 wants orders"
+a > g "here"
+g > u "here"
+g ~ b
+g ~ c
+`} caption="The gateway checks the token once, applies limits, chooses the right service and passes on who the user is." />
+
+An **API gateway** usually takes care of:
+
+| Job | Why here |
+|---|---|
+| Checking who the caller is | Do it once, in the same way for all |
+| [Rate limits](/learn/apis/rate-limiting) | Refuse early, before any cost |
+| Routing | `/orders` goes here, `/search` goes there |
+| Translating | REST outside, gRPC inside |
+| Logging and request IDs | One place sees everything |
+
+## A gateway for each kind of client
+
+A phone needs small answers. A website can show more. Rather than forcing one API on both, you can build a small gateway for each. This is called a **backend for frontend**, or BFF. The team that makes the mobile app also looks after its BFF, and shapes the answers exactly for its screens.
+
+<Note kind="trap" title="The gateway that ate the company">
+It starts with one small rule in the gateway: "if the customer is premium, skip this check". A year later, half of the business lives there, every team needs changes to it, and nobody dares to touch it. Keep it dull. If a rule mentions a customer, a price or an order, it belongs in a service.
+</Note>
+
+## The price
+
+Each request makes one more stop, usually costing a few milliseconds. And everything now passes through this door. If it closes, everyone is outside. Run several copies in different buildings, change its settings carefully, and release those changes gradually.
+
+<Fold title="Think first: do you need a gateway for one app and one server?">
+Probably not. A simple reverse proxy such as Caddy or Nginx, or your cloud's load balancer, gives you TLS and safe restarts. A full API gateway begins to pay off when several services repeat the same checks, or when outside developers use your API and need keys and limits.
+</Fold>

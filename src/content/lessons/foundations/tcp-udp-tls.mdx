@@ -1,0 +1,94 @@
+---
+minutes: 12
+idea: "Networks lose and shuffle packets. TCP repairs that, UDP does not bother, and TLS keeps it private."
+recap:
+  - "Data travels in small packets that may be lost, repeated or arrive out of order."
+  - "TCP numbers, confirms and resends them. You get a clean stream but sometimes wait."
+  - "UDP just sends. It suits live voice, video and games, where late data is useless."
+  - "TLS gives secrecy, proof that nothing was changed, and proof of who the server is."
+quiz:
+  - q: "In a live video call, one packet is lost. What is usually the better behaviour?"
+    options:
+      - "Skip it and show the next moment"
+      - "Stop the call until the packet is sent again"
+      - "Restart the call from the beginning"
+    why: "By the time the lost piece arrives again, that moment has passed. This is why calls prefer UDP."
+  - q: "What does a certificate prove?"
+    options:
+      - "That the server really controls the name you asked for"
+      - "That the website is honest and safe to buy from"
+      - "That the page contains no viruses"
+    why: "A certificate proves identity, not good intentions. A dishonest site can have a perfectly valid certificate for its own name."
+  - q: "What is head-of-line blocking in TCP?"
+    options:
+      - "One lost packet holds back everything that arrived after it"
+      - "The first user in a queue gets priority"
+      - "A firewall blocks the first message"
+    why: "TCP promises order. If packet 3 is missing, packets 4 to 9 must wait in line, even though they are already here."
+---
+
+Imagine posting a book to a friend one page at a time, each page in its own envelope. Some envelopes get lost. Some arrive in the wrong order. One arrives twice.
+
+That is how the internet carries data. It cuts everything into **packets** of roughly 1,400 bytes and makes no promises about any of them. The interesting question is who cleans up.
+
+## TCP: the careful courier
+
+TCP numbers every piece. The receiver confirms what arrived, and the sender repeats what was not confirmed. The receiver then puts everything in order before handing it to your program.
+
+<Scene d={`
+a: server 0,0 "Sender"
+b: server 5,0 "Receiver"
+a > b "pieces 1, 2, 3"
+b > a "I have 1. Where is 2?"
+a > b "piece 2 again"
+b > a "thank you, I have up to 3"
+`} caption="Piece 2 was lost. TCP noticed and sent it again. Your program sees only a perfect, ordered stream." />
+
+It begins with a **three-way handshake**: SYN, SYN-ACK, ACK. In plain words: "can we talk?", "yes, can you hear me?", "yes". That costs one round trip before any useful data moves.
+
+TCP also watches how the road is doing. It starts slowly and speeds up while things go well, then slows down when packets go missing. This is **congestion control**, and it is why a brand new connection is slower than one that has been busy for a while.
+
+## UDP: the postcard
+
+UDP adds almost nothing. No handshake, no confirmations, no order. You send, and you hope.
+
+That sounds worse, but think about a voice call. If a tenth of a second of sound is lost, you would rather hear what comes next than wait for the old sound to be repeated.
+
+| | TCP | UDP |
+|---|---|---|
+| Lost data | Sent again | Gone, unless you handle it |
+| Order | Guaranteed | Not guaranteed |
+| Start-up cost | One round trip | None |
+| Good for | Web pages, files, databases, email | Calls, live video, games, DNS |
+
+## TLS: the sealed envelope
+
+TCP and UDP carry your data in the open. TLS adds three promises:
+
+1. **Secrecy.** Nobody on the way can read it.
+2. **Integrity.** Nobody can change it without being noticed.
+3. **Identity.** You are talking to the real owner of the name.
+
+Here is the clever part. Two strangers agree on a secret while everyone is listening. Each side mixes a private number with a shared public one and sends the result. From what they receive, both can work out the same secret, but a listener cannot. After that they use fast, ordinary encryption with that shared secret.
+
+<Note kind="trap" title="The padlock is not a promise of honesty">
+The padlock means that the connection is private and that the name is genuine. It says nothing about whether the people behind the site are good.
+</Note>
+
+## Where to stop the encryption
+
+In most systems, TLS ends at the load balancer. This is called **TLS termination**. One place holds the certificates, and the servers behind it are spared the work.
+
+<Scene d={`
+u: person 0,0 "Visitor"
+lb: gate 3.6,0 "Load balancer"
+s: server 7.2,0 "Server"
+u ~ lb "encrypted"
+lb ~ s "plain, or encrypted again"
+`} caption="TLS ends at the gate. For sensitive systems, the inside road is encrypted again, because an attacker may already be inside the network." />
+
+<Fold title="Go deeper: QUIC, and why the web moved to UDP">
+TCP's promise of order hurts when one connection carries many things at once. If a single packet of one image is lost, every other file on that connection waits. This is **head-of-line blocking**.
+
+**QUIC** runs on top of UDP and rebuilds the good parts of TCP: confirmations, resending and congestion control. It does this separately for each stream, so one lost packet delays only its own file. It includes TLS 1.3, so connecting and encrypting take a single round trip together. It also gives each connection an ID, so your download can survive a move from Wi-Fi to mobile data. HTTP/3 is HTTP running over QUIC.
+</Fold>

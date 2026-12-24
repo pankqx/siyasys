@@ -1,0 +1,38 @@
+---
+import { wordCubes, hopPath } from '../lib/letters.ts';
+import { cssVars } from '../lib/palette.ts';
+import { P } from '../lib/iso.ts';
+const cubes = wordCubes();
+const [x0] = P(-0.5, 0.5), [x1] = P(26.5, -0.5);
+const [, y0] = P(0, 0, 7.4), [, y1] = P(26.5, 0.5, 0);
+---
+<div class="loader" id="loader" style={cssVars(0)} role="status">
+  <span class="sr">SIYASYS is loading</span>
+  <svg viewBox={`${x0 - 20} ${y0} ${x1 - x0 + 40} ${y1 - y0 + 20}`} aria-hidden="true">
+    {cubes.map((c) => (
+      <g class="cube" style={`--d:${(c.letter * 0.11 + c.z * 0.055 + (c.x % 4) * 0.03).toFixed(3)}s`}>
+        {c.faces.map((f) => <path d={f.d} fill={`var(--${f.t})`} />)}
+      </g>
+    ))}
+    <circle class="hop" r="17" fill="#fff" style={`offset-path:path('${hopPath()}')`} />
+  </svg>
+</div>
+<script is:inline>
+  (function () {
+    var l = document.getElementById('loader');
+    try { if (sessionStorage.getItem('siyasys:intro')) l.remove(); else sessionStorage.setItem('siyasys:intro', '1'); } catch (e) {}
+    l.addEventListener('click', function () { l.remove(); });
+    l.addEventListener('animationend', function (e) { if (e.target === l) l.remove(); });
+  })();
+</script>
+<style>
+  .loader { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: linear-gradient(var(--sky0), var(--sky1)); animation: leave 0.7s cubic-bezier(0.7, 0, 0.2, 1) 3s forwards; cursor: pointer; }
+  svg { width: min(88vw, 900px); overflow: visible; }
+  .cube { animation: drop 0.62s cubic-bezier(0.3, 1.5, 0.5, 1) var(--d) backwards; }
+  .hop { offset-rotate: 0deg; animation: show 0.01s 1.5s backwards, hop 1.35s linear 1.5s both; }
+  @keyframes drop { from { transform: translateY(-420px); opacity: 0; } 45% { opacity: 1; } }
+  @keyframes show { from { opacity: 0; } }
+  @keyframes hop { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+  @keyframes leave { to { clip-path: inset(0 0 100% 0); visibility: hidden; } }
+  @media (prefers-reduced-motion: reduce) { .loader { display: none; } }
+</style>

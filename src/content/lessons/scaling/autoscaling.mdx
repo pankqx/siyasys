@@ -1,0 +1,104 @@
+---
+minutes: 9
+idea: "Let the number of servers follow the number of people, but remember that new servers take time to arrive."
+recap:
+  - "Choose a signal that rises with load and falls when you add servers."
+  - "Scale out quickly and scale in slowly."
+  - "New machines need minutes. Keep spare room to cover the gap."
+  - "For a rush you can predict, scale before it starts."
+quiz:
+  - q: "Servers take 4 minutes to start, and traffic doubles within 1 minute. What saves you?"
+    options:
+      - "Spare capacity that is already running"
+      - "A more sensitive autoscaling rule"
+      - "A shorter cooldown"
+    why: "No rule can beat a 4-minute start. Only capacity that already exists can catch a sudden jump."
+  - q: "Workers read from a queue. Which signal is best for scaling them?"
+    options:
+      - "How long the oldest job has been waiting"
+      - "The time of day"
+      - "The amount of free disk space"
+    why: "It measures exactly what people care about, which is delay. Processor use can look calm while the line grows."
+  - q: "The database is the bottleneck, and autoscaling adds ten web servers. What happens?"
+    options:
+      - "It gets worse, because more servers push more work at the struggling database"
+      - "The database speeds up"
+      - "Nothing changes at all"
+    why: "More servers bring more connections and more queries. Always cap the maximum, and know which part is really the limit."
+---
+
+A restaurant does not keep twenty waiters all day. It calls more in for dinner. But a manager who only starts phoning when the room is already full will have angry guests for an hour.
+
+Autoscaling has exactly this problem, and most of the skill is in the timing.
+
+## The loop
+
+1. **Measure** something, such as how busy the processors are.
+2. **Compare** it with a target, such as 60%.
+3. **Adjust** the number of servers.
+4. **Wait** for the change to take effect, then repeat.
+
+The usual sum is simple:
+
+```text
+servers needed  =  servers now  ×  (measured ÷ target)
+
+10 servers at 90% busy, with a target of 60%
+10 × (90 ÷ 60)  =  15 servers
+```
+
+## Choosing the signal
+
+A good signal goes **up with load** and **down when you add servers**.
+
+| Signal | Good for | Problem |
+|---|---|---|
+| Processor use | Work that is mostly computing | Blind when requests are mostly waiting |
+| Requests per server | Web servers | Assumes that requests are similar |
+| Age of the oldest job | Queue workers | None, if you have a queue |
+| Memory use | Almost nothing | It rarely falls after you add servers |
+
+## The gap
+
+Adding a server is not instant:
+
+- Notice the problem: 1 minute
+- Start the machine: 1 to 2 minutes
+- Start your app and warm its caches: 1 minute
+- Pass health checks: 30 seconds
+
+That is four minutes of trouble. This is why the target is 60% and not 95%. **The unused 40% is not waste. It is what carries you until help arrives.**
+
+<Scene d={`
+u: crowd 0,0 "Traffic is rising"
+g: gate 3.6,0 "Load balancer"
+a: server 7.2,-2.3 "Busy" hot
+b: server 7.2,0 "Busy" hot
+c: server 7.2,2.3 "Starting up"
+u ~ g
+g ~ a
+g ~ b
+`} caption="Help is on the way, but it is not here yet. The two running servers must survive until the third is ready." />
+
+## Out fast, in slow
+
+If you remove servers the moment traffic dips, you will need them again a minute later. The system swings back and forth, which is called **flapping**. So add servers quickly, and remove them slowly, for example only after 10 calm minutes.
+
+Always set both ends:
+
+- A **minimum**, so that you survive losing a machine at the quietest hour.
+- A **maximum**, so that a bug or an attack cannot spend your whole budget overnight.
+
+## Know the rush before it comes
+
+Lunch happens every day. A sale starts at a published time. A football match has a kick-off. For these, **schedule** the servers in advance. Automatic rules are for surprises.
+
+<Note kind="trap" title="Scaling the wrong thing">
+If the database is the bottleneck, adding web servers makes things worse, because each one brings more connections and more questions. Before you scale anything, find out [what is really slow](/learn/scaling/finding-bottlenecks).
+</Note>
+
+<Fold title="Go deeper: scaling all the way to zero">
+Serverless platforms can run no servers at all when nobody is asking. You pay nothing at night, but the first visitor in the morning waits for a **cold start**, which ranges from under 100 ms to several seconds depending on the language and the size of your program.
+
+That is perfect for rare background jobs, and often wrong for a checkout page. Many platforms let you keep one or two copies warm, which is simply a minimum by another name.
+</Fold>

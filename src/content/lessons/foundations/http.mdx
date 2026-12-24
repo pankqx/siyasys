@@ -1,0 +1,108 @@
+---
+minutes: 11
+idea: "HTTP is a simple, polite language. A method says what you want, and a status code says how it went."
+recap:
+  - "GET reads, POST creates, PUT replaces, PATCH edits a part, DELETE removes."
+  - "2xx worked, 3xx look elsewhere, 4xx the caller made a mistake, 5xx the server did."
+  - "HTTP remembers nothing between requests. Cookies and tokens carry the memory."
+  - "HTTP/2 shares one connection between many requests. HTTP/3 stops one lost packet from delaying the rest."
+quiz:
+  - q: "A caller asks for an order that does not exist. Which status fits?"
+    options:
+      - "404 Not Found"
+      - "500 Internal Server Error"
+      - "200 OK with the text 'error' inside"
+    why: "The server is healthy, and the caller asked for something that is not there. An honest status code lets caches, monitors and programs react properly."
+  - q: "Why must a GET request never change anything?"
+    options:
+      - "Browsers, caches and crawlers repeat GET requests freely"
+      - "GET requests are not encrypted"
+      - "GET requests are limited to one a second"
+    why: "If visiting a link could delete something, a search engine crawling your site might delete everything."
+  - q: "How does a site know you are still logged in when HTTP forgets everything?"
+    options:
+      - "Your browser sends a cookie or token with every request"
+      - "The connection stays open for as long as you are logged in"
+      - "The server remembers your IP address"
+    why: "Each request must introduce itself again. A cookie is a name badge that the browser shows every time."
+---
+
+Every conversation needs shared rules. HTTP is the set of rules that browsers and servers agreed on, and it is pleasantly readable.
+
+## A request has four parts
+
+```http
+POST /orders HTTP/1.1
+Host: shop.example
+Content-Type: application/json
+Authorization: Bearer eyJhbGciOi...
+
+{ "item": "teapot", "quantity": 1 }
+```
+
+A **method** (`POST`), a **path** (`/orders`), some **headers** with extra details, and sometimes a **body**.
+
+## Methods say what you want
+
+| Method | Meaning | Safe to repeat? |
+|---|---|---|
+| `GET` | Read something | Yes, and it changes nothing |
+| `POST` | Create something, or start an action | No |
+| `PUT` | Replace the whole thing | Yes |
+| `PATCH` | Change part of it | Not always |
+| `DELETE` | Remove it | Yes, it stays removed |
+
+"Safe to repeat" is called **idempotent**. It matters enormously once networks start failing, and it has [its own lesson](/learn/apis/idempotency).
+
+## Status codes say how it went
+
+| Range | Meaning | Common ones |
+|---|---|---|
+| 2xx | It worked | `200` OK, `201` created, `204` done with nothing to show |
+| 3xx | Look somewhere else | `301` moved for good, `304` your copy is still fresh |
+| 4xx | You made a mistake | `400` bad request, `401` who are you?, `403` not allowed, `404` not found, `429` slow down |
+| 5xx | We made a mistake | `500` crashed, `502` bad reply from behind, `503` too busy, `504` took too long |
+
+The difference between 4xx and 5xx decides who should act. Sending the same bad request again will never help, but trying again after a `503` might.
+
+<Note kind="trap" title="Saying 200 when it failed">
+Some APIs always return `200` and hide the failure in the body. Then monitoring shows perfect health while customers see errors, and caches happily store the failure. Use the real code.
+</Note>
+
+## HTTP forgets you
+
+Each request stands alone. The server does not remember that you were here a second ago. This is called **stateless**, and it is a gift: any server can answer any request, so you can add more servers easily.
+
+So how do you stay logged in? The server gives your browser a **cookie**, and the browser sends it back every time.
+
+<Scene d={`
+u: person 0,0 "Browser"
+s: server 5,0 "Server"
+u > s "name and password"
+s > u "Set-Cookie: session=x7f"
+u > s "my orders, session=x7f"
+s > u "your orders"
+`} caption="The server is not remembering you. Your browser reminds it each time." />
+
+Session cookies should carry three flags: `HttpOnly`, so scripts cannot read them; `Secure`, so they travel only over encrypted connections; and `SameSite`, so other sites have a harder time using them.
+
+## Headers that do heavy lifting
+
+- `Cache-Control: max-age=3600` lets the browser reuse this answer for an hour.
+- `ETag: "v7"` names a version. Later the browser asks "do you have anything newer than v7?", and a tiny `304` reply means no.
+- `Content-Encoding: gzip` shrinks text, often by more than half.
+- `Retry-After: 30` tells a caller how long to wait.
+
+## Three versions, one language
+
+The methods and codes stayed the same. What changed is how they travel.
+
+- **HTTP/1.1** handles one request at a time on each connection. Browsers open about six connections to each site to cope.
+- **HTTP/2** carries many requests at once over a single connection, and compresses headers. One lost packet still delays them all, because TCP keeps everything in order.
+- **HTTP/3** runs over QUIC, so a lost packet delays only the file it belongs to. It helps most on weak mobile networks.
+
+<Fold title="Think first: 401 or 403?">
+`401` means "I do not know who you are". Logging in may fix it. `403` means "I know who you are, and the answer is no". Logging in again will not help.
+
+Some systems return `404` instead of `403` for private things. Otherwise, a stranger could learn that a secret project exists just from being refused.
+</Fold>

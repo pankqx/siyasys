@@ -1,0 +1,109 @@
+---
+minutes: 11
+idea: "A rate limit makes sure that one caller, whether careless or malicious, cannot take everything."
+recap:
+  - "Limits protect your system, keep things fair and control cost."
+  - "Token bucket is a good default. It allows short bursts and holds a steady average."
+  - "Fixed windows are simple but can let double the limit through at the edge."
+  - "Reply with 429 and say when to come back."
+quiz:
+  - q: "The limit is 100 a minute with fixed windows. What is the most a caller could send within two seconds?"
+    options:
+      - "200, by sending 100 at the end of one window and 100 at the start of the next"
+      - "100, because that is the limit"
+      - "50"
+    why: "The counter resets when the clock ticks. A burst on each side of the edge doubles the limit."
+  - q: "What do the two settings of a token bucket control?"
+    options:
+      - "The size sets the largest burst, and the refill rate sets the long-term average"
+      - "The size sets the average, and the refill sets the delay"
+      - "Both set the number of servers"
+    why: "A full bucket can be spent at once. After that, you can go only as fast as tokens drip in."
+  - q: "You have ten servers, each counting on its own, and the limit is 100. What is the real limit?"
+    options:
+      - "Up to 1,000, because each server allows 100"
+      - "Exactly 100"
+      - "10"
+    why: "The servers do not know about each other's counts. Either share one counter or give each server a share of the limit."
+---
+
+A water tank serves a whole street. If one house leaves every tap open, the others get nothing. So each house gets a pipe of a certain width. Nobody is punished, and everyone gets water.
+
+A **rate limit** is the width of the pipe.
+
+## Why limit at all
+
+- **Survival.** A bug in one customer's script can send as much traffic as a million users.
+- **Fairness.** One heavy caller should not slow down everyone else.
+- **Security.** Guessing passwords is easy at a million tries a second and hopeless at five a minute.
+- **Cost.** Some requests cost you real money, such as sending a text message or running an AI model.
+
+## The token bucket
+
+Picture a bucket that holds tokens. They drip in at a steady pace until it is full. Each request takes one. If the bucket is empty, the request is refused.
+
+<Sim name="token-bucket" />
+
+People like it because it matches real behaviour. Opening an app sends a burst of ten requests and then nothing for a minute. The bucket allows that burst and still controls the long-term average.
+
+You do not need a timer to add tokens. Work out how many should have arrived since last time:
+
+```js
+function allow(bucket, now, size, perSecond) {
+  const earned = (now - bucket.last) * perSecond;
+  bucket.tokens = Math.min(size, bucket.tokens + earned);
+  bucket.last = now;
+  if (bucket.tokens < 1) return false;
+  bucket.tokens -= 1;
+  return true;
+}
+```
+
+Two numbers per caller is all it stores.
+
+## Other ways to count
+
+| Method | How it works | Watch out for |
+|---|---|---|
+| Fixed window | Count per minute, and reset when the minute changes | Double the limit can pass at the edge |
+| Sliding log | Remember the time of each request | Exact, but uses a lot of memory |
+| Sliding window counter | Mix this window's count with a share of the last one | A close estimate, small and popular |
+| Leaky bucket | Requests queue and leave at a constant pace | Very smooth output, but bursts must wait |
+
+## Where to put it
+
+<Scene d={`
+u: crowd 0,0 "Callers"
+g: gate 3.8,0 "Gateway checks the limit"
+c: cache 3.8,5.2 "Shared counters"
+s: server 7.6,0 "Your servers"
+u > g "request"
+g > c "take a token"
+c > g "yes, 41 left"
+g > s "go ahead"
+`} caption="Check early, before any expensive work. Keep the counters in one quick shared place, so that every gateway sees the same number." />
+
+With several gateways, counters must be shared, and Redis is the usual choice. Reading the count, checking it and writing it back must happen as **one step**. Otherwise, two gateways can both take the last token.
+
+Decide in advance what happens if the counter store is down. Usually you let requests through, because a broken limiter should not become an outage. For login attempts, you may prefer to refuse.
+
+## Say no politely
+
+```http
+HTTP/1.1 429 Too Many Requests
+Retry-After: 12
+```
+
+Tell callers their limit, how much is left, and when to come back. Well-behaved programs will slow down by themselves.
+
+**Choose carefully who "one caller" is.** An API key or a user ID is best. An IP address is weaker, because a whole university may share one, and an attacker may own thousands.
+
+<Note kind="trap" title="Counting all requests as equal">
+A search across a year of data may cost a thousand times more than fetching one item. If your requests differ widely, charge more tokens for the expensive ones.
+</Note>
+
+<Fold title="Go deeper: limits when the shared counter is too slow">
+Asking a central store on every request adds perhaps a millisecond, and the store itself can become the bottleneck. At very large scale, each server takes a **batch** of tokens, say 100 at a time, and spends them locally. It returns to the store only when it runs out.
+
+The limit becomes slightly inexact, since a server may hold tokens it never uses. In exchange, you make about a hundred times fewer trips. Most limits do not need to be exact, so this is usually a very good trade.
+</Fold>

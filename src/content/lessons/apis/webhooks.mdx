@@ -1,0 +1,88 @@
+---
+minutes: 9
+idea: "A webhook turns things around. Instead of you asking for news, the other company's server calls yours."
+recap:
+  - "A webhook is an HTTP request sent to you when something happens."
+  - "Check the signature before you trust it."
+  - "Reply quickly, then do the work from a queue."
+  - "Expect repeats, delays and a strange order. Compare notes with the source regularly."
+quiz:
+  - q: "Your webhook handler spends 40 seconds making a PDF before it replies. What is likely to happen?"
+    options:
+      - "The sender gives up waiting and sends the event again"
+      - "The sender waits patiently"
+      - "The PDF becomes corrupted"
+    why: "Senders usually wait only a few seconds. A late reply looks like a failure, so you will get duplicates. Save the event, reply, then work."
+  - q: "Why verify a signature on each webhook?"
+    options:
+      - "Anyone who learns the address could send you false events"
+      - "It makes delivery faster"
+      - "It guarantees that events arrive in order"
+    why: "The address is public. Without a check, a stranger could tell you that their order has been paid."
+  - q: "The event \"subscription cancelled\" arrives before \"subscription created\". What is the best habit?"
+    options:
+      - "Fetch the current state from the source instead of trusting the order of arrival"
+      - "Ignore the second event"
+      - "Reject both"
+    why: "Order is rarely promised. Treat the event as a hint that something changed, then look at the truth."
+---
+
+You leave your phone number at a repair shop. You do not call every hour. They call you when the bicycle is ready.
+
+A **webhook** is that phone number. You give another company an address on your server, and they send a request to it when something happens: a payment succeeded, a parcel moved, some code was pushed.
+
+<Scene d={`
+p: service 0,0 "Payment company"
+h: gate 3.8,0 "Your webhook address"
+q: queue 7.4,0 "Your queue"
+w: worker 10.8,0 "Worker"
+p > h "payment 88 succeeded"
+h > q "save it"
+h > p "200, thank you"
+q > w "send the receipt"
+`} caption="Take the message, save it, say thank you at once. The real work happens afterwards, at your own pace." />
+
+## Receiving webhooks well
+
+**1. Check who sent it.** The address is on the open internet. Good senders **sign** each message with a secret that only the two of you know.
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+function isGenuine(rawBody, timestamp, signature, secret) {
+  const mine = createHmac('sha256', secret)
+    .update(`${timestamp}.${rawBody}`).digest();
+  const theirs = Buffer.from(signature, 'hex');
+  const fresh = Math.abs(Date.now() / 1000 - timestamp) < 300;
+  return fresh && theirs.length === mine.length && timingSafeEqual(mine, theirs);
+}
+```
+
+Three details matter here. Use the **raw** body, because parsing and rebuilding JSON changes it. Check the **time**, so that an old message cannot be replayed. Compare in **constant time**, so that an attacker cannot guess the signature bit by bit.
+
+**2. Reply fast.** Save the event and return `200` within a second or two. Do slow work later.
+
+**3. Expect it twice.** Senders try again when they are not sure. Every event has an ID, so store it and skip any you have handled. This is [idempotency](/learn/apis/idempotency) again.
+
+**4. Do not trust the order.** "Delivered" may arrive before "shipped". When it matters, treat the event as a nudge and ask the source for the current state.
+
+**5. Check the books.** Webhooks do get lost, perhaps while you were offline for a day. Run a regular job that asks "what did I miss?". This is called **reconciliation**, and it separates a hobby integration from a serious one.
+
+## Sending webhooks well
+
+One day, you will be the sender. Then the questions turn around.
+
+- **Try again, with growing gaps:** after 1 minute, 5 minutes, 30 minutes, 2 hours, and so on for a day or more.
+- **Isolate slow receivers.** One customer's broken server must not delay everyone else, so give each its own queue or limit.
+- **Show the history.** Let customers see each attempt and send it again with a button. This saves enormous amounts of support time.
+- **Guard yourself.** A customer could register an address **inside** your own network and make your server call it. Block private addresses. This attack is called SSRF.
+
+<Note kind="trap" title="Doing the work before saying thank you">
+This is the most common mistake. It works in testing. Then on a busy day, your handler slows down, the sender times out and repeats, the repeats slow you down even more, and your own success becomes an attack on yourself.
+</Note>
+
+<Fold title="Think first: webhook or polling?">
+Webhooks suit events that are rare compared with how often you would need to ask, and where delay matters. Polling suits systems that cannot receive calls from outside, or cases where you want to control the pace.
+
+Many solid integrations use both: webhooks for speed, and a slow poll every hour for certainty.
+</Fold>

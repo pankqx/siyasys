@@ -1,0 +1,108 @@
+---
+minutes: 11
+idea: "GraphQL lets the caller choose exactly what comes back. gRPC lets services call each other quickly with a strict contract."
+recap:
+  - "REST is a sensible default for public APIs."
+  - "GraphQL shines when many different screens need different slices of connected data."
+  - "gRPC shines between your own services, where speed and strict types matter."
+  - "They can live together. Many companies use all three in different places."
+quiz:
+  - q: "A company has a mobile app, a website and a TV app, each showing different parts of the same data. What does GraphQL offer them?"
+    options:
+      - "Each app asks for only the fields it needs, from one endpoint"
+      - "Automatic protection from heavy queries"
+      - "Simpler caching at the CDN than REST"
+    why: "Fitting the answer to the caller is its main strength. Protection and caching are actually harder and need extra work."
+  - q: "Why is gRPC a poor fit for calls made directly from a web page?"
+    options:
+      - "Browsers do not give pages the control over HTTP/2 that it needs, so a proxy is required"
+      - "It can only send text"
+      - "It has no way to describe types"
+    why: "Browser code cannot reach the low-level HTTP/2 features gRPC uses. gRPC-Web exists, but it needs a translating layer."
+  - q: "A GraphQL list of 50 posts triggers 50 separate queries to find each author. What is this called?"
+    options:
+      - "The N+1 problem"
+      - "A cache stampede"
+      - "A deadlock"
+    why: "One query for the list, then N more for its details. Collecting the IDs and fetching them in one batch fixes it."
+---
+
+At a fixed-menu restaurant, you order "number four" and get everything on that plate. At a buffet, you take exactly what you want. In a professional kitchen, cooks call short, precise codes to each other, because everyone already knows what they mean.
+
+REST is the fixed menu. GraphQL is the buffet. gRPC is the kitchen shorthand.
+
+## GraphQL: ask for exactly this
+
+There is one address. The caller sends a description of the shape it wants, and gets back that same shape.
+
+```graphql
+query {
+  user(id: 7) {
+    name
+    orders(last: 3) {
+      total
+      items { title }
+    }
+  }
+}
+```
+
+One trip brings a user, three orders and their items, with no unwanted fields. A phone on a weak network benefits. So do front-end teams, who can change a screen without waiting for a new endpoint.
+
+**What it costs you:**
+
+- **Caching is harder.** Every request goes to one address, usually by `POST`, so a CDN cannot tell them apart without help.
+- **Callers can ask for too much.** Friends of friends of friends could bring down your database. You need limits on depth and cost.
+- **The N+1 problem.** Fifty posts can cause fifty separate author lookups. A **batching loader** collects them into one.
+- **Errors look different.** The status is usually `200`, with errors listed inside.
+
+## gRPC: call it like a function
+
+You describe your service in a file, and tools write the code for both sides.
+
+```protobuf
+service Inventory {
+  rpc Reserve (ReserveRequest) returns (ReserveReply);
+}
+message ReserveRequest {
+  string item_id = 1;
+  int32 quantity = 2;
+}
+```
+
+Messages travel in a compact binary format called **Protocol Buffers**. It sends the field number `2`, not the word `quantity`, so messages are smaller and quicker to read. Everything runs over HTTP/2, so many calls share one connection, and either side can send a continuous stream.
+
+**What it costs you:** you cannot read the messages with your eyes, browsers cannot call it directly, and everyone must share the definition files.
+
+## Side by side
+
+| | REST | GraphQL | gRPC |
+|---|---|---|---|
+| Shape of the answer | Set by the server | Chosen by the caller | Set by the contract |
+| Format | Usually JSON | JSON | Binary |
+| Caching with HTTP | Excellent | Needs work | Not built in |
+| Works from a browser | Yes | Yes | Through a proxy |
+| Live streams | With SSE or WebSocket | Subscriptions | Built in |
+| Best place | Public APIs | Many screens, connected data | Between your own services |
+
+## They can live together
+
+<Scene d={`
+p: phone 0,-1.7 "Apps"
+c: person 0,2.6 "Partners"
+g: gate 3.8,0 "Gateway"
+a: service 7.4,-1.9 "Orders"
+b: service 7.4,4.6 "Inventory"
+p ~ g "GraphQL"
+c ~ g "REST"
+g ~ a "gRPC"
+g ~ b "gRPC"
+`} caption="A common arrangement. Outsiders get REST, your own apps get GraphQL, and services speak gRPC among themselves." />
+
+<Note kind="trap" title="Choosing by fashion">
+A small product with one website and one server needs none of this. Plain REST will take you very far. Add another style when you can point at the pain it removes.
+</Note>
+
+<Fold title="Go deeper: why field numbers matter so much">
+In Protocol Buffers, the number is the real name of the field. An old program that receives an unknown number 3 simply skips it, so you can add fields safely. But you must **never reuse a number**. If number 2 once meant `quantity` and now means `price`, an old program will read a price as a quantity and be confidently wrong. Mark removed numbers as `reserved`, so that nobody takes them again.
+</Fold>

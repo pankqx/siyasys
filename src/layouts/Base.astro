@@ -1,0 +1,75 @@
+---
+import '@fontsource-variable/reem-kufi';
+import '@fontsource-variable/atkinson-hyperlegible-next';
+import '../styles/global.css';
+import Waiting from '../components/Waiting.astro';
+import Search from '../components/Search.astro';
+import { box } from '../lib/iso.ts';
+import { cssVars } from '../lib/palette.ts';
+interface Props { title: string; description: string }
+const { title, description } = Astro.props;
+const path = Astro.url.pathname.replace(/\/$/, '') || '/';
+const mark = [...box(0, 0, 0, 1, 1, 1, 'roof'), ...box(1, 0, 0, 1, 1, 2, 'acc'), ...box(1, 1, 0, 1, 1, 0.5, 'wall')];
+const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : undefined;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title === 'SIYASYS' ? 'SIYASYS: learn system design by playing with it' : `${title} | SIYASYS`}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    {canonical && <link rel="canonical" href={canonical} />}
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#ffd9b8" />
+    <script is:inline>
+      (function () {
+        var t; try { t = localStorage.getItem('siyasys:theme'); } catch (e) {}
+        document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      })();
+    </script>
+  </head>
+  <body>
+    <slot name="first" />
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="bar">
+      <div class="wrap">
+        <a class="brand" href="/">
+          <svg viewBox="-40 -52 114 114" style={cssVars(2)} aria-hidden="true">{mark.map((f) => <path d={f.d} fill={`var(--${f.t})`} />)}</svg>
+          SIYASYS
+        </a>
+        <nav aria-label="Main">
+          <a href="/course" aria-current={path.startsWith('/course') || path.startsWith('/learn') ? 'page' : undefined}>Course</a>
+          <a href="/lab" aria-current={path.startsWith('/lab') ? 'page' : undefined}>Lab</a>
+          <a class="opt" href="/glossary" aria-current={path.startsWith('/glossary') ? 'page' : undefined}>Glossary</a>
+        </nav>
+        <div style="display:flex">
+          <button class="icon" id="find" aria-label="Search the course"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg></button>
+          <button class="icon" id="theme" aria-label="Switch between day and night"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.500 10.500z" /></svg></button>
+        </div>
+      </div>
+    </header>
+    <main id="main"><slot /></main>
+    <footer class="foot">
+      <div class="wrap">
+        <p>SIYASYS is free. Your progress stays in this browser.</p>
+        <a href="/course">Syllabus</a><a href="/lab">Lab</a><a href="/glossary">Glossary</a>
+      </div>
+    </footer>
+    <Search />
+    <Waiting />
+    <script>
+      document.getElementById('theme')!.addEventListener('click', () => {
+        const r = document.documentElement;
+        r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark';
+        try { localStorage.setItem('siyasys:theme', r.dataset.theme); } catch { /* not saved in private mode */ }
+      });
+    </script>
+  </body>
+</html>
+<style>
+  .skip { position: absolute; left: -999px; } .skip:focus { left: 16px; top: 12px; z-index: 60; background: var(--bg); padding: 10px 16px; }
+</style>

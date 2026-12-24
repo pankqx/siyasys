@@ -1,0 +1,103 @@
+---
+minutes: 9
+idea: "If a server remembers nothing between requests, any server can take the next one, and growing becomes easy."
+recap:
+  - "State is anything a later request depends on."
+  - "Move it out of the server, into a shared store, or into the request itself."
+  - "Stateless servers can be added, removed and replaced at any moment."
+  - "Sticky sessions hide the problem. They do not solve it."
+quiz:
+  - q: "People are randomly logged out after you add a second server. What is the likely cause?"
+    options:
+      - "Sessions are stored in the memory of one server, and the other does not know them"
+      - "The second server is slower"
+      - "Browsers allow only one server per site"
+    why: "Requests now land on either machine. Only the one where they logged in remembers them."
+  - q: "What is the weakness of sticky sessions?"
+    options:
+      - "When that server dies or is replaced, everyone attached to it loses their session"
+      - "They make every request twice as slow"
+      - "They do not work with cookies"
+    why: "Each person is tied to one machine again, so load becomes uneven and updates become painful."
+  - q: "Which of these is fine to keep in a server's own memory?"
+    options:
+      - "A copy of settings that it can load again at any time"
+      - "The only copy of a shopping cart"
+      - "An uploaded file that is not saved anywhere else"
+    why: "Ask what happens if the server disappears right now. Losing a copy costs a moment, and losing the only version costs a customer."
+---
+
+Think of two doctors' clinics. In the first, one doctor keeps your history in their head. If they are on holiday, nobody can help you. In the second, every patient has a file in a shared cabinet. Any doctor can read it and continue.
+
+The second clinic can hire ten more doctors tomorrow. The first cannot.
+
+## What state means
+
+**State** is anything that a later request will need. Common examples:
+
+- Who is logged in
+- What is in the shopping cart
+- A half-finished upload
+- A count of failed password attempts
+
+A server is **stateless** if it keeps none of this for itself. It still *uses* state, of course, but it fetches it from somewhere shared.
+
+<Scene d={`
+u: crowd 0,0 "Visitors"
+g: gate 3.4,0 "Load balancer"
+a: server 7,-2 "Server A"
+b: server 7,2 "Server B"
+c: cache 10.8,-2 "Shared sessions"
+d: db 10.8,2 "Database"
+u ~ g
+g ~ a
+g ~ b
+a ~ c
+b ~ d
+c ~ d
+`} caption="The servers in the middle hold nothing of their own. Remove one, add three, and nobody loses their cart." />
+
+## Two places to put a session
+
+**In a shared store.** The browser holds a random ID, and the details live in something quick such as Redis. The server looks them up on each request. You can end a session at once by deleting it.
+
+**In the request itself.** The browser holds a signed token with the details inside. Any server can check the signature without asking anyone. It is quick, but you cannot easily take it back before it expires.
+
+| | Shared store | Signed token |
+|---|---|---|
+| Lookup on each request | Yes, about 1 ms | No |
+| Log someone out now | Easy | Hard |
+| Size of each request | Tiny | Larger |
+| If the store fails | Nobody can log in | Still works |
+
+A common mix is a token that lasts about 10 minutes, plus a longer-lived one kept in a store to renew it.
+
+## What you gain
+
+- **Add servers** in the middle of a rush, and they help immediately.
+- **Lose a server** and nothing of value is lost.
+- **Update without stopping**, by replacing one machine at a time.
+- **Use cheaper machines** that the cloud may take back at short notice.
+
+People say: treat servers like **cattle, not pets**. You do not give them names or nurse them when they are ill. You replace them.
+
+<Note kind="trap" title="Sticky sessions as a cure">
+A load balancer can send the same person to the same server every time. This makes the bug vanish, so it is tempting. But the state is still trapped. When that server dies, its people are logged out, and a new server gets no visitors for a while. Use it as a bandage while you move the state out.
+</Note>
+
+## Where state likes to hide
+
+You think you are stateless, and then you find:
+
+- Files written to the local disk
+- A timer inside the app that sends the daily email, and now three servers send it three times
+- A counter in memory
+- A cache in memory that differs from server to server
+
+The last one is allowed, as long as being slightly different does no harm.
+
+<Fold title="Think first: can everything be stateless?">
+No. Someone has to remember. Databases, queues and open WebSocket connections are all stateful by nature.
+
+The aim is to **concentrate** state in a few places designed to protect it, and to keep everything else light. You then have one hard problem to solve well, instead of the same hard problem in every server.
+</Fold>

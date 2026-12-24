@@ -1,0 +1,94 @@
+---
+minutes: 9
+idea: "Other people's programs depend on your API. Change it by adding, and remove only after a long goodbye."
+recap:
+  - "Adding optional things is safe. Removing, renaming and changing meaning are not."
+  - "Readers should ignore what they do not recognise."
+  - "To change a shape: add the new one, support both, move everyone, then remove the old one."
+  - "Use a version number for rare, large breaks, not for each release."
+quiz:
+  - q: "Which change is safe for existing callers?"
+    options:
+      - "Adding a new optional field to the response"
+      - "Renaming \"name\" to \"full_name\""
+      - "Making an optional request field required"
+    why: "Old callers ignore a field they do not know. The other two make requests or code that worked yesterday fail today."
+  - q: "Why are old mobile app versions a special problem?"
+    options:
+      - "Many people never update, so old versions call you for years"
+      - "Phones cannot use new APIs"
+      - "App stores forbid API changes"
+    why: "You can update your website in a minute, but you cannot update a phone in someone's pocket."
+  - q: "You want to retire an old endpoint. What should come first?"
+    options:
+      - "Measuring who still uses it and telling them"
+      - "Switching it off on a quiet Sunday"
+      - "Making it return random errors"
+    why: "You cannot move people you do not know about. Usage by caller tells you who to contact, and when it is finally safe."
+---
+
+A city cannot close a bridge just because a better one is on the drawing board. It builds the new bridge beside the old one, puts up signs, waits for the traffic to move, and only then removes the old one.
+
+Your API is a bridge, and people are on it right now.
+
+## What breaks people
+
+| Safe | Breaking |
+|---|---|
+| Add an optional request field | Make a field required |
+| Add a field to a response | Remove or rename a field |
+| Add a new endpoint | Change what a field means |
+| Accept more values | Accept fewer values |
+| Make an error message clearer | Change an error code that programs check |
+
+One case surprises people: **adding a new value to a list**. If `status` was always `paid` or `unpaid` and you add `refunded`, a caller that knew only two values may crash. Say in your documentation that new values may appear.
+
+The most dangerous change is the invisible one, where the shape stays the same and the **meaning** changes. If `amount` quietly moves from dollars to cents, nothing fails. Everyone is simply charged a hundred times too much.
+
+## Expand, migrate, contract
+
+You want to replace `name` with `first_name` and `last_name`. Do it in three calm steps:
+
+1. **Expand.** Return all three fields. Accept either form.
+2. **Migrate.** Tell people, help them move, and measure who still reads `name`.
+3. **Contract.** When nobody does, remove it.
+
+This pattern has no moment where anything is broken. You will meet it again when changing databases without downtime. It is one of the most useful ideas in this whole course.
+
+## When you truly need a new version
+
+Sometimes the old design is simply wrong. Then you run two versions side by side.
+
+| Where the version goes | Example | Notes |
+|---|---|---|
+| In the path | `/v2/orders` | Easy to see, test and route. The most common choice |
+| In a header | `Api-Version: 2026-05-04` | Clean addresses, but easy to forget |
+| Fixed to each account | Set when the customer joined | Kind to customers, and more work for you |
+
+<Scene d={`
+o: phone 0,-1.8 "Old app"
+n: phone 0,1.8 "New app"
+g: gate 3.8,0 "API"
+t: service 7.4,-1.8 "Translator for v1"
+s: server 7.4,1.8 "One core system, v2"
+o ~ g "v1"
+n ~ g "v2"
+g ~ t
+g ~ s
+t ~ s
+`} caption="Keep one core. Old versions are thin translators in front of it, so a bug is fixed in one place." />
+
+## A decent goodbye
+
+- Announce the date early. Six to twelve months is common for a public API.
+- Send the standard `Sunset` header with the date on which the endpoint will stop.
+- Write directly to the callers who still use it. You know who they are, because you log usage by caller.
+- Before the end, switch it off for a few minutes at a planned time. This "brownout" wakes up everyone who ignored the emails, while it is still easy to switch back.
+
+<Note title="Be generous when reading">
+As a caller, ignore fields you do not recognise, and never fail because something was added. This one habit lets both sides move at different speeds.
+</Note>
+
+<Note kind="trap" title="Version numbers as decoration">
+If every release creates v3, v4 and v5, you must look after all of them, possibly for years. Most changes can be additions. Save new versions for genuine breaks.
+</Note>

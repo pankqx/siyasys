@@ -1,0 +1,101 @@
+---
+minutes: 8
+idea: "System design is deciding which parts to use, how they talk, and what you are willing to give up."
+recap:
+  - "A system is a set of parts that work together to do a job for someone."
+  - "Design means choosing the parts and connections that fit the need, the budget and the people who will run it."
+  - "Every choice gives you something and costs you something. Naming both is the core skill."
+  - "Start simple. Add a part only when you can say which problem it solves."
+quiz:
+  - q: "A friend asks which database is the best one. What is the strongest reply?"
+    options:
+      - "It depends on what you store, how you read it and how much of it there is"
+      - "The newest one, because it fixes the mistakes of older ones"
+      - "The one the biggest companies use, because it is proven at scale"
+    why: "\"Best\" only means something once you know the job. A choice that is perfect for a bank may be wrong for a game."
+  - q: "Your app has 50 users. Someone suggests twelve services and three databases. What should worry you most?"
+    options:
+      - "You would pay the cost of complexity without having the problem it solves"
+      - "Twelve services will always be slower than one"
+      - "Three databases cannot hold data for 50 users"
+    why: "Extra parts must be built, watched and repaired. With 50 users, one server and one database is easier in every way."
+  - q: "Which of these is a trade-off?"
+    options:
+      - "Keeping copies of data makes reading faster, but copies can be out of date"
+      - "Fixing a crash makes the app stop crashing"
+      - "A faster disk costs the same and does the same job sooner"
+    why: "A trade-off has a gain and a cost. If there is only a gain, there is no decision to make."
+---
+
+Think about a small tea stall. One person takes the order, makes the tea and collects the money. It works beautifully for ten customers an hour.
+
+Now a train station opens next door, and four hundred people arrive every hour. The same person working faster will not save the stall. Someone has to change **how the work is arranged**: one person takes orders, three make tea, a big pot is brewed ahead of time, and a token system stops people from crowding the counter.
+
+Nobody changed the tea. They changed the system. That is system design.
+
+## What a system is
+
+A system is a set of parts that work together to do a job. In software, the parts are things like servers, databases, caches and queues. The connections between them are requests and messages.
+
+<Scene d={`
+you: person 0,0 "You"
+app: server 3.2,0 "Server"
+db: db 6.4,0 "Database"
+you > app "show my photos"
+app > db "find them"
+db > app "here"
+app > you "your photos"
+`} caption="The smallest useful system. Follow the light: you ask the server, the server asks the database, and the answer comes back the same way." />
+
+Nearly everything you use began with this shape. A photo app, a bank and a game all have someone asking, something thinking, and something remembering.
+
+## What the design part means
+
+Suppose your photo app slows down. You have choices:
+
+- Buy a bigger server.
+- Add a second server and share the visitors.
+- Keep popular photos in a fast store so the database rests.
+- Make the photos smaller.
+
+All four can be right. Which one is right **for you** depends on how many people you have, what they are doing, how much money you have, and what is actually slow. Design is the act of choosing for a reason.
+
+<Note title="There is no perfect system">
+Every choice gives something and takes something. A bigger server is simple, but it has a limit and it can still break. Two servers survive a failure, but now you must keep them in step. When you can say both halves of that sentence, you are doing system design.
+</Note>
+
+## The four questions behind everything
+
+This whole course keeps returning to four questions. You can ask them about any system in the world.
+
+1. **Can it do the job?** Does it really let people upload, pay, search or chat?
+2. **Is it quick enough?** How long does a person wait, on a normal day and on a bad one?
+3. **What happens when something breaks?** Machines fail every day. Does one failure stop everyone?
+4. **What happens when it grows?** If ten times more people arrive next month, which part gives up first?
+
+## Seeing a trade-off for yourself
+
+Here is a real one. You want your app to survive a broken server, so you run two.
+
+| | One server | Two servers |
+|---|---|---|
+| If a server breaks | Everyone is stuck | Half the capacity is left, and people keep going |
+| Monthly cost | Small | About double |
+| Where is a visitor's shopping cart? | On the server | Which server? You must now decide |
+| Updating the app | Stop it, change it, start it | Change one at a time, and nobody notices |
+
+Two servers sounds obviously better until you reach the third row. That single question leads to sessions, shared stores, caches and load balancers. Each answer in this field opens the next question, which is why the course is in the order it is.
+
+<Note kind="trap" title="The most common beginner mistake">
+Copying the architecture of a giant company on day one. Large companies built those systems to solve problems that you do not have yet. Every extra part is one more thing that can break at three in the morning.
+</Note>
+
+<Fold title="Think first: your friend's recipe site loads slowly. What do you ask before suggesting anything?">
+Good first questions: Slow for everyone, or only some people? Slow on every page, or only one? When did it start? How many visitors are there?
+
+If one page is slow, the cause might be a single bad database question, and no number of new servers would fix it. Asking comes before drawing.
+</Fold>
+
+## How to use this course
+
+Read in order if you are new. Play with every simulator, because breaking something teaches faster than reading about it. Take the quiz even when you feel sure. By the end of this first part, you will understand every step between pressing Enter and seeing a page.

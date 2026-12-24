@@ -1,0 +1,12 @@
+---
+import Base from '../layouts/Base.astro';
+import Scene from '../components/Scene.astro';
+import { cssVars } from '../lib/palette.ts';
+---
+<Base title="Page not found" description="This page does not exist.">
+  <div class="wrap" style={`padding-block:60px;max-width:760px;${cssVars(8)}`}>
+    <h1 style="font-size:3rem">This road ends here</h1>
+    <Scene d={`a: person 0,0 "You"\nb: server 3.4,0 "Nothing here" dead\na x b`} caption="Status 404: the server is fine, but it has no page at this address." />
+    <p><a class="btn" href="/course">Go to the syllabus</a></p>
+  </div>
+</Base>

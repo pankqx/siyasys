@@ -1,0 +1,112 @@
+---
+minutes: 10
+idea: "Who fills the cache, and who writes to the database first? Those two answers give you every caching strategy."
+recap:
+  - "Cache-aside is the default. Look in the cache, and on a miss, load and store."
+  - "Write-through keeps the cache fresh, but each write waits for both."
+  - "Write-back is the quickest for writing, and can lose data if the cache dies."
+  - "When data changes in cache-aside, delete the cached copy instead of updating it."
+quiz:
+  - q: "With cache-aside, what happens to reads when the cache is down?"
+    options:
+      - "They go straight to the database, so it works but the load is heavy"
+      - "They all fail"
+      - "They return old data"
+    why: "Your code owns the logic, so it can carry on without the cache. Whether the database can bear the full load is another question."
+  - q: "Which strategy could lose a customer's update if the cache crashes?"
+    options:
+      - "Write-back"
+      - "Write-through"
+      - "Cache-aside"
+    why: "Write-back replies before the database has the data. For a short time, the only copy is in memory."
+  - q: "Why delete the cached copy after a write instead of putting the new value in?"
+    options:
+      - "Two writers can finish in a different order in the cache and the database, leaving an old value behind"
+      - "Deleting uses less electricity"
+      - "Caches cannot be updated"
+    why: "If A and B write at nearly the same time, the database may end with B while the cache ends with A. Deleting avoids that race, and the next read loads the truth."
+---
+
+You keep a notebook of phone numbers. When someone moves, do you change the notebook first, or the official record? And when a number is missing, who looks it up and writes it in: you, or an assistant?
+
+Every caching strategy is an answer to those questions.
+
+## Cache-aside: do it yourself
+
+Your code talks to both. It looks in the cache first. On a miss, it asks the database and leaves a copy.
+
+<Scene d={`
+s: server 0,0 "Your code"
+c: cache 4,0 "Cache"
+d: db 0,4 "Database"
+s > c "have it?"
+c > s "no"
+s > d "load it"
+d > s "here"
+s > c "keep this for 5 minutes"
+`} caption="Cache-aside on a miss. Your code does all the walking." />
+
+```js
+async function getProduct(id) {
+  const key = `product:${id}`;
+  const saved = await cache.get(key);
+  if (saved) return JSON.parse(saved);
+
+  const product = await db.products.find(id);
+  await cache.set(key, JSON.stringify(product), { ttl: 300 });
+  return product;
+}
+
+async function updateProduct(id, changes) {
+  await db.products.update(id, changes);  // the truth first
+  await cache.delete(`product:${id}`);    // then forget the copy
+}
+```
+
+It holds only what people really ask for, and it keeps working without the cache. The first person to ask always waits. **This is the right default for most systems.**
+
+## Read-through: the cache fetches
+
+Your code talks only to the cache, and the cache loads from the database when it needs to. The result is similar, but the logic lives in one place. CDNs work like this.
+
+## Write-through: write to both, together
+
+Each write goes to the cache, which passes it to the database before replying. The cache is always fresh for what has been written. The price is slower writes, and room spent on things that nobody may ever read.
+
+## Write-back: write now, save later
+
+The cache accepts the write and replies at once. It saves to the database a moment later, often many writes together.
+
+This is wonderfully quick. If a counter changes 1,000 times a second, the database might see one write a second. But if the cache dies before saving, **those writes are gone**. Use it for view counts, never for payments.
+
+## Write-around: skip the cache
+
+Write straight to the database, and let the cache fill when somebody reads. This suits data that is written often and rarely read, such as logs.
+
+## Side by side
+
+| Strategy | Reads | Writes | Risk |
+|---|---|---|---|
+| Cache-aside | Quick after the first | Normal | Short staleness |
+| Read-through | Quick after the first | Normal | Short staleness |
+| Write-through | Quick | Slower | Cache fills with unread items |
+| Write-back | Quick | Very quick | Can lose data |
+| Write-around | First read is slow | Normal | Short staleness if copies are not removed |
+
+<Note title="Why delete and not update?">
+Imagine that Ann and Bo change the same price at nearly the same time. The database handles Ann, then Bo. But their messages to the cache arrive the other way round: Bo, then Ann. The database says Bo's price, the cache says Ann's, and nothing will correct it until the copy expires. Deleting is safer, because the next reader loads whatever is true.
+</Note>
+
+<Note kind="trap" title="Forgetting the lifetime">
+Always give cached items a time limit, even when you delete them carefully. One day a delete will be lost because of a network problem. The time limit is what turns a permanent mistake into a five-minute one.
+</Note>
+
+<Fold title="Go deeper: a race that remains">
+Even "write, then delete" has a small gap:
+
+1. Reader misses the cache and loads the **old** value from the database.
+2. Writer saves the new value and deletes the cached copy.
+3. Reader, who was slow, now stores the **old** value.
+
+It is rare, because a read is usually quicker than a write. A time limit bounds the damage. For stricter needs, store a version number with each value and refuse to replace a newer one with an older one. Facebook's paper on scaling Memcache describes a related idea called **leases**.
+</Fold>

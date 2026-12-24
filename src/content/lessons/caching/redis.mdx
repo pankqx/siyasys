@@ -1,0 +1,102 @@
+---
+minutes: 12
+idea: "Redis is a shared memory that all your servers can use, with clever shapes for data and clear limits."
+recap:
+  - "It is quick because data sits in memory and commands run one at a time."
+  - "Its data types solve real problems, such as sorted sets for rankings and counters for limits."
+  - "It can save to disk and keep copies, but a crash can still lose the latest writes."
+  - "Consistent hashing spreads keys over many machines, so that adding one moves only a few."
+quiz:
+  - q: "Why is it dangerous to run a command that walks through every key on a busy Redis server?"
+    options:
+      - "Commands run one at a time, so everyone else waits until it finishes"
+      - "It deletes the keys"
+      - "It uses too much disk"
+    why: "The single line that makes Redis simple also means that one slow command blocks all the others. Use SCAN, which works in small steps."
+  - q: "You grow from 4 to 5 cache servers and choose a server with \"hash modulo count\". Roughly how many keys move?"
+    options:
+      - "About 80%"
+      - "About 20%"
+      - "None"
+    why: "A key stays only if both remainders match, which happens about one time in five. Consistent hashing would move only about 20%."
+  - q: "Which type fits a leaderboard best?"
+    options:
+      - "A sorted set"
+      - "A plain string"
+      - "A list"
+    why: "It keeps members in order of score, so \"top ten\" and \"what is my rank\" are both quick, even with millions of players."
+---
+
+Ten cooks share one kitchen. If each keeps private notes, they disagree. So there is a whiteboard on the wall that everyone can read and change in a second.
+
+**Redis** is that whiteboard for your servers. It keeps data in memory, answers in well under a millisecond, and is shared by all of them. Valkey is a very similar open-source project that grew out of it in 2024. **Memcached** is an older and simpler relative that stores only plain values.
+
+## Why it is quick
+
+- Data is in **memory**, not on disk.
+- Commands run **one at a time**, so there are no locks to fight over. A single machine can often handle 100,000 or more small commands each second.
+
+That second point has a sharp edge: **one slow command makes everyone wait**. Avoid `KEYS *` on a live system.
+
+It also has a gift: each command is **atomic**. When a thousand servers run `INCR views:42` together, no count is ever lost.
+
+## More than a box of values
+
+| Type | Good for |
+|---|---|
+| String | Cached pages, counters, short locks |
+| Hash | An object with fields, such as a session |
+| List | A simple queue, or the latest 100 items |
+| Set | Unique visitors, tags |
+| Sorted set | Leaderboards, delayed jobs, sliding-window limits |
+| Stream | A log that several workers share |
+
+```text
+ZADD   scores 4200 "mia"        add or update a score
+ZREVRANGE scores 0 9 WITHSCORES the top ten
+ZREVRANK  scores "mia"          her position, counting from 0
+```
+
+Doing this in an ordinary database for ten million players, many times a second, would hurt.
+
+## What happens if it restarts?
+
+You choose how much to protect:
+
+- **Nothing.** A pure cache can refill itself.
+- **Snapshots.** Save everything every few minutes. A crash loses the time since the last one.
+- **Append-only file.** Write each change to a log. By default it is pushed to disk every second, so a crash may lose about one second.
+
+You can add **replicas** that take over if the main one dies. Copies are sent slightly late, so the last few writes may vanish during the switch. Treat Redis as very quick and fairly safe, not as the only home for money.
+
+## When one machine is not enough
+
+Your data outgrows one machine's memory, so you spread keys over several. But which key goes where?
+
+The obvious rule is `hash(key) mod number_of_servers`. Then you add a server, the number changes, and almost every key now belongs somewhere else. Your entire cache misses at once, and [you know what follows](/learn/caching/stampedes).
+
+**Consistent hashing** avoids this. Imagine a clock face. Servers sit at points on the edge. Each key also lands on a point, and belongs to **the next server clockwise**. When you add a server, it takes over only the stretch just before it. Everything else stays where it was.
+
+<Sim name="ring" />
+
+With one point each, the shares are uneven by luck. So each server gets many points, called **virtual nodes**, and the shares even out. When a server dies, its keys are also spread over all the others rather than landing on one unlucky neighbour.
+
+<Note title="How Redis Cluster does it">
+Redis Cluster uses a related idea. Keys are divided into 16,384 fixed **slots**, and each machine owns some of them. To grow, you move slots. It has the same benefit: only a small part of the data moves.
+</Note>
+
+<Note kind="trap" title="Using Redis for everything">
+It is so pleasant that teams start keeping permanent data there, then complex searches, then the only copy of something precious. Memory costs far more than disk, and you cannot ask it rich questions. Keep the truth in a database, and the hot copies here.
+</Note>
+
+<Fold title="Go deeper: a lock in Redis, and why to be careful">
+A simple lock looks like this:
+
+```text
+SET lock:invoice:7 <random-id> NX PX 30000
+```
+
+"Create it only if it does not exist, and remove it after 30 seconds." To release it, delete it only if the value is still **your** random ID. Otherwise, you might delete someone else's lock.
+
+There is still a hole. If your program pauses for 40 seconds, the lock expires, another worker takes it, and then you wake up and carry on, believing that you still hold it. For work that merely wastes effort when done twice, this is fine. For work that must never happen twice, the database itself has to refuse old holders, using a number that only goes up. That is a **fencing token**, and part eight of this course explains it fully.
+</Fold>
