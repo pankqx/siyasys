@@ -1,0 +1,124 @@
+---
+minutes: 12
+idea: "The best teachers are other people's failures and other people's papers. Both can be read quickly, if you know what to look for."
+recap:
+  - "Read a paper three times, each time deeper, and stop as soon as you have what you need."
+  - "Ask of each system: what was the problem, what did they give up, and would it suit us?"
+  - "In outages, look for the chain and not for the guilty person."
+  - "After every report, write down one thing that you will check in your own system."
+quiz:
+  - q: "What do you read first in a paper?"
+    options:
+      - "The summary, the introduction and the conclusion"
+      - "The proofs"
+      - "Every page in order"
+    why: "After five minutes, you know what it is about and whether the rest is worth the time."
+  - q: "'\"The cause was a typing mistake by an engineer.\" What is missing?'"
+    options:
+      - "Why a typing mistake was able to bring down the whole system"
+      - "The name of the engineer"
+      - "Nothing"
+    why: "People make mistakes, always. What is interesting are the missing barriers, because these can be built."
+  - q: "A famous company uses its own database. Should you?"
+    options:
+      - "Only if you have the same problem at the same size and the same team"
+      - "Yes, they know what they are doing"
+      - "No, never"
+    why: "The solution fits their numbers. At one hundredth of the size, you would pay the price and get no benefit."
+---
+
+Doctors learn in rounds: a real case, a real person, "What do you see?" Pilots read accident reports, and that is why flying has become so safe. Few professions have it as good as ours: companies publish both their **blueprints** and their **accidents**, and it costs nothing.
+
+## Reading papers
+
+They look forbidding. They are not, if you do not read them like a novel.
+
+**First time, 5 minutes.** Summary, introduction, headings, pictures, conclusion. Then answer: which problem? What is the trick? If this does not interest you, stop. That is allowed.
+
+**Second time, an hour.** Read all of it, but skip proofs and formulas. Mark what you do not understand. Copy the most important picture by hand.
+
+**Third time, only if you need it.** Now in detail, with the question, "How would I build this?"
+
+Then write five lines:
+
+```text
+Problem:      Shopping basket must always accept something, even during failures
+Assumption:   Only key and value, nodes fail all the time
+Trick:        Hash ring, several copies, write to whichever are reachable
+Price:        Contradictory versions. The application has to merge them
+For us?       No. We have one region and 200 writes a second
+```
+
+The fourth line is the most important, and is often hidden. The authors like to talk about the gains. Look for sentences beginning with "we assume" or "in our environment".
+
+## Where to begin
+
+| Paper | Learn from it | Read before |
+|---|---|---|
+| **The Google File System** (2003) | Failure as the normal state | [Object storage](/learn/building-blocks/object-store) |
+| **MapReduce** (2004) | Two simple functions, a thousand machines | [Batch](/learn/async/batch-processing) |
+| **Bigtable** (2006) | Sorted tables, LSM in practice | [LSM trees](/learn/databases/lsm-trees) |
+| **Dynamo** (2007) | Availability before consistency | [Leaderless](/learn/scaling-data/multi-leader-and-leaderless) |
+| **Kafka** (2011) | The log as a building block | [Kafka](/learn/async/kafka) |
+| **Spanner** (2012) | Transactions across the world with exact clocks | [Time](/learn/distributed/time-and-clocks) |
+| **The Tail at Scale** (2013) | Why the slowest decides | [Latency](/learn/foundations/latency-and-throughput) |
+| **Raft** (2014) | An algorithm written to be understood | [Raft](/learn/distributed/consensus-raft) |
+
+Begin with **The Tail at Scale**. It is short, readable, and changes how you see things. Then Raft, then Dynamo.
+
+Read Dynamo and Spanner one after the other. Two brilliant teams, two opposite answers. Not because one is wrong, but because one was looking after shopping baskets and the other after advertising accounts.
+
+## Reading outages
+
+Some well-documented ones:
+
+- **GitLab, 2017.** Late at night, someone deletes the wrong database directory. Then it turns out that several backup methods had not been working, some for a long time. Around six hours of data were lost. *Lesson: only a restored backup is a backup.*
+- **Amazon S3, 2017.** A command with a wrong parameter takes away more servers than intended. The restart takes hours, because nobody had restarted the whole in years. Even the status page depended on it. *Lesson: limit what a command can do, and practise the cold start.*
+- **Cloudflare, 2019.** A new filter rule with an unfortunate regular expression occupies every processor worldwide within moments. This kind of change went out everywhere at once, without stages. *Lesson: configuration is a release too.*
+- **Facebook, 2021.** A maintenance command cuts the connections between data centres. DNS goes, then everything, even the internal tools with which it should have been repaired. About six hours. *Lesson: the emergency exit must not depend on the building.*
+- **Knight Capital, 2012.** One of eight servers does not get the new program, and an old switch awakens dead code. In 45 minutes, the company loses over 400 million dollars. *Lesson: delete dead code, and build an emergency stop.*
+
+Do you see how they resemble each other? It is hardly ever the hardware. It is **changes**, that go everywhere at once, and **safety nets** that nobody had tested.
+
+## The four questions
+
+1. **What was the trigger**, and what was already waiting for it? The trigger is chance. The condition behind it had often been there for years.
+2. **Why did it spread?** Which wall was missing?
+3. **Why did it take so long** to see it, to understand it, to repair it?
+4. **Could this happen to us?** Not "are we doing the same", but "do we have the same gap"?
+
+Reports often name "human error". Never stop there. Ask, "Why was that possible?" You know this from the [incidents lesson](/learn/operations/incidents).
+
+## Blogs and talks
+
+Company blogs are useful, and advertising for new staff at the same time. They tell you what worked. Look for the follow-up article two years later: "Why we moved away from …". It is usually the better one.
+
+And beware of envy. You have neither their problems nor their 400 people. Their solution is an answer to **their** numbers. What you should take over is the way they **think**.
+
+## A habit
+
+One hour a week, one report or half a paper. With two or three colleagues, it is more fun: one tells the story, and the others ask questions. At the end of each, **one** ticket: "Check whether our backup can be restored." After a year, those are 50 small improvements, paid for by others.
+
+<Fold title="Practice: read this report">
+> At 14:02, a new configuration was distributed. At 14:04, error rates rose. The alarm went off at 14:19. The team at first suspected an attack, and blocked several networks. At 14:51, someone noticed the change. Going back failed, since the distribution system itself signs in through the affected service. At 15:40, engineers in the data centre reset the servers by hand. The cause was an empty field in the configuration, for which the program had no check.
+
+Trigger, spread, duration, transfer. What do you find?
+
+**Trigger:** an empty field. But the condition was that the program crashes on unexpected input, instead of keeping the last good configuration.
+
+**Spread:** everything at the same time. With 1% first and a 10-minute wait, it would have been a small dent.
+
+**Duration, 98 minutes, and hardly any of it repair:**
+
+- 15 minutes until the alarm. It should have been 2.
+- 32 minutes on the wrong track. First question in every incident: "**What was changed?**" If changes appeared as lines on the dashboard, it would have taken a minute.
+- 49 minutes because the way back led through what was broken.
+
+**And with us?** Three questions for tomorrow morning:
+
+1. Does our configuration go out in stages, like code?
+2. Do we see changes on the same chart as the errors?
+3. Could we go back if sign-in were down? **Try it out.**
+
+The report says "The cause was an empty field." That is the least important thing in it. If you repair only the field, next time it will be a wrong date.
+</Fold>

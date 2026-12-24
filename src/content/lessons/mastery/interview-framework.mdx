@@ -1,0 +1,119 @@
+---
+minutes: 12
+idea: "Forty-five minutes, one vague sentence, and a conversation. With a fixed order, you never have to wonder what comes next."
+recap:
+  - "The order: ask, estimate, sketch, design in depth, look for weaknesses."
+  - "After fifteen minutes, there should be a simple design on the board that works."
+  - "Think aloud, offer choices, and give a reason for every decision."
+  - "The interviewer is a future colleague. Take up their hints."
+quiz:
+  - q: "You have twelve minutes left, and no complete picture yet. What do you do?"
+    options:
+      - "Quickly finish a simple whole, and then deepen one part"
+      - "Explain the database in even more detail"
+      - "Start again"
+    why: "A complete simple design shows that you see the whole. One perfect part without the rest shows the opposite."
+  - q: "The interviewer asks, \"And what happens if this server dies?\" What does that usually mean?"
+    options:
+      - "They want to see how you deal with it, or are pointing to a gap"
+      - "You have failed"
+      - "It is a trick question that is better ignored"
+    why: "Such questions are invitations. Take them up at once, even if you had planned something else."
+  - q: "Which is the best first sentence after \"Design a chat\"?"
+    options:
+      - "'\"May I first ask who will use it and what matters most?\"'"
+      - "'\"I would take Kafka and Cassandra.\"'"
+      - "'\"I have done that before, it is easy.\"'"
+    why: "Whoever names technology before knowing the problem is guessing. The first minutes belong to the questions."
+---
+
+An architect is asked, "Build me a house." If they start drawing immediately, they build **their** house. If they ask for an hour, the client goes home. Good ones ask a few good questions, make a quick sketch, and then say, "Shall we look at the kitchen first, or at the stairs?"
+
+A design interview is exactly this conversation. What is judged is not whether you know the right answer, because there is none. It is whether one would like to **build something with you**.
+
+## The timetable
+
+<Sim name="interview" />
+
+| Minutes | Step | At the end, there is |
+|---|---|---|
+| 0–6 | **Ask** | 3 to 5 functions, 3 numbers, a list "not now" |
+| 6–10 | **Estimate** | Requests a second, storage, and what follows from it |
+| 10–20 | **Sketch** | A simple design that works, with the data and the API |
+| 20–38 | **Go deep** | One or two difficult places, properly solved |
+| 38–45 | **Weaknesses** | What breaks? What would come next? |
+
+These are not laws. But look at the clock twice: after 10 minutes you should be drawing, and after 20 there should be a **whole** design.
+
+## 1. Ask
+
+"Design a chat." You do not know: two people or groups? Pictures? Must messages arrive for sure? How many people?
+
+Ask what **changes the design**. Then summarise: "So: one-to-one and small groups, 50 million people, no message may get lost, calls not now. All right?" This sentence is worth gold. More in the [next lesson](/learn/mastery/scoping).
+
+## 2. Estimate
+
+Two or three sums, aloud, with round numbers. And always with a **conclusion**: "4 billion a day, so about 50,000 a second. That is too much for one database, so we have to divide." A sum without a conclusion is wasted time.
+
+## 3. Sketch
+
+Start with the simplest thing that works: device, server, database. Then follow **one** action all the way through: "Ana sends a message. It goes here, is stored there, and arrives at Ben this way."
+
+Write down the most important tables and two or three calls. This is where you notice whether the picture is right.
+
+And then say, "This works for a thousand people. Now let us look at what breaks at 50 million."
+
+## 4. Go deep
+
+Suggest something: "The most interesting parts are the delivery to people who are offline, and the order of messages. Shall I begin with the first?" Either they agree, or they say what they would rather hear. You win both ways.
+
+For each decision, the same small pattern:
+
+> "I see two ways, **A** and **B**. A is quicker, B is safer. Since we said that nothing may be lost, I take **B**, and accept 20 milliseconds more."
+
+## 5. Weaknesses
+
+Go once through the picture and at each part ask, "What if this goes?" Then say honestly what you would improve with more time. Whoever names the weaknesses of their own design is not showing weakness but experience.
+
+## Thinking aloud
+
+The interviewer cannot look into your head. A minute of silence is a minute with nothing to judge. But you are allowed to think: "Give me half a minute, I am comparing two ways of dividing the data." Then be quiet, and return with a result.
+
+If you do not know something, say so, and think in principles: "I have never used Cassandra. But I need a store that writes quickly and is divided by key." That is a good answer.
+
+## What is expected at which level?
+
+| Level | Expected |
+|---|---|
+| Beginner | A working simple design, sensible questions, the basics are right |
+| Experienced | Leads the conversation, recognises the difficult places, justifies choices with numbers |
+| Senior | Sees failures, operation and costs unprompted, knows two ways for each thing |
+| Architect | Questions the task itself, thinks of teams, migration and years |
+
+## Practising
+
+Reading alone does not help. Take a task, a clock and a sheet of paper. Speak **aloud**, even alone. Record it, and listen to it once. It is unpleasant and extremely effective.
+
+The [22 case studies](/learn/case-studies/url-shortener) are your collection. Read only the title, design for 45 minutes, and only then compare. Yours will be different. Ask, "Why?", and not, "Is mine wrong?"
+
+<Fold title="Practice: the first ten minutes, word for word">
+"Design a parking garage system."
+
+> **You:** May I ask a few questions first? Is it about one garage or a chain?
+>
+> **They:** Let's say a chain, 500 garages.
+>
+> **You:** Should people reserve in advance, or only drive in and pay?
+>
+> **They:** Both.
+>
+> **You:** Then I see this: show free spaces, reserve, drive in and out, pay. I would leave subscriptions and electric charging for later. What may go wrong least of all? I would guess that **the barrier must always work**, even without internet.
+>
+> **They:** Good point. Yes.
+>
+> **You:** 500 garages with 400 spaces are 200,000 spaces. Each used three times a day: 600,000 visits, about 7 a second. At peak perhaps 50. That is **little**. One database is enough, and I do not have to divide anything. So the difficulty is not the amount but the garages without a connection, and that one space is never promised twice. May I sketch it?
+
+Look at what happened. After four minutes, you had left out half, found the **real** difficulty and shown that you do **not** need a giant system. The small sum has saved you from an hour of sharding.
+
+The most impressive sentence was: "That is little."
+</Fold>

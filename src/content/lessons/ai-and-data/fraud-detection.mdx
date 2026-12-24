@@ -1,0 +1,145 @@
+---
+minutes: 12
+idea: "A card payment must be judged within a tenth of a second. The opponent thinks along, and every mistake hits a real person."
+recap:
+  - "Counters over the last minutes, hours and days are the most important features, and must be ready before the payment."
+  - "Rules catch the known, a model catches the unusual, and people decide in between."
+  - "A threshold always exchanges two mistakes: missed fraud and offended customers."
+  - "Whoever rejects never learns whether they were right, so let through a small sample."
+quiz:
+  - q: "1 in 1,000 payments is fraud. A system says \"all fine\" to everything. How accurate is it?"
+    options:
+      - "99.9%, and completely useless"
+      - "0%"
+      - "50%"
+    why: "With rare events, accuracy says nothing. Ask how much fraud was found, and how many alarms were false."
+  - q: "Why are rules needed besides the model?"
+    options:
+      - "A new attack can be stopped within minutes, and a rule can be explained"
+      - "Rules are always more accurate"
+      - "Models are not allowed"
+    why: "Training takes days. \"No more than 3 cards per device and hour\" is in place at once."
+  - q: "You have been rejecting all payments from a region for a year. What does the data say about fraud there?"
+    options:
+      - "Nothing, because you no longer see what would have happened"
+      - "That it was right"
+      - "That there is no more fraud"
+    why: "Rejected payments have no outcome. Without a small sample that gets through, the system confirms itself for ever."
+---
+
+A doorman has one second for each guest. If they let in the wrong one, there is trouble. If they turn away the wrong one, a good customer goes home offended and tells everyone. And the people they want to stop study every evening how they decide.
+
+## The numbers
+
+```text
+payments     5,000 a second, peak 20,000
+fraud        about 1 in 1,000
+time         100 ms, for everything
+```
+
+1 in 1,000 is **rare**. That makes everything difficult. A system that is right in 99% of cases, on both sides, raises 10 false alarms for every real one. Do the sum yourself: 100,000 payments, 100 fraudulent. It finds 99 of them. But of the 99,900 honest ones, it stops 999.
+
+So never ask about "accuracy", but two things:
+
+- **Recall**: how much of the fraud do we find?
+- **Precision**: how many of our alarms are right?
+
+## What gives it away?
+
+A single payment looks harmless. **42 euros, online shop, 21:14.** Only the context is telling:
+
+- The 7th attempt with this card in 10 minutes
+- The 40th different card from this device today
+- 6,000 km away from the purchase an hour ago
+- The first purchase ever in this category, at three times the usual amount
+
+These are **counters over time windows**. You cannot calculate them when the payment comes in: "count all payments of the last 24 hours" is too slow. They must be **ready** beforehand.
+
+## The picture
+
+<Scene d={`
+p: gate 0,0 "Payment"
+d: server 5,0 "Decides: 100 ms" hot
+f: cache 10,-3.8 "Counters, ready"
+m: big 10.4,0 "Model"
+h: person 8.4,5.8 "Reviewers"
+e: queue 0,5.8 "All payments"
+s: worker 0,11.2 "Keeps counting"
+p > d "42.00, card 9"
+d > f "card 9? device?"
+d > m "score?"
+d > p "yes, no, or ask"
+d ~ h "unclear cases"
+p ~ e
+e ~ s
+`} caption="The decision only looks things up. The counting happens beside it, as a stream, for the next payment." />
+
+A [stream processor](/learn/async/stream-processing) reads all payments and updates the counters: for each card, device, address, shop, over 10 minutes, 1 day, 30 days. In a [cache](/learn/building-blocks/distributed-cache), about 50 of them can be fetched in 5 ms.
+
+The stream is always some hundred milliseconds behind. If somebody fires off 20 payments **in the same second**, it sees none of them. So for a few hard limits, count directly and [atomically](/learn/building-blocks/distributed-rate-limiter) in the request.
+
+## Three layers
+
+**1. Rules.** "Stolen card: no." "More than 5 cards for each device and hour: no." Immediately understandable, changeable within minutes. But they grow: after three years there are 800, and nobody dares to delete any. Give each an owner and an expiry date.
+
+**2. A model.** It takes 200 features and returns a number between 0 and 1. For tables such as these, decision trees (gradient boosting) are usually as good as or better than large networks, and they answer in 2 ms.
+
+**3. People.** They look at what lies in between. Their verdict is the best training material there is.
+
+And one thing that individual payments do not show: **connections**. Forty accounts that share the same device, address or bank account. This is a graph, and it is usually calculated on the side, since a ring is seldom made up of a single payment.
+
+## Where do you draw the line?
+
+<Sim name="threshold" />
+
+The model only gives a number. **You** set the threshold. If you move it down, you catch more fraud and stop more honest people. There is no setting without mistakes, only a better or worse exchange.
+
+What does each cost? A missed fraud: the amount plus a fee. A wrongly rejected customer: the lost purchase, and perhaps the customer for ever. With that, the best threshold can be **calculated**, and differs according to the amount.
+
+You also have more than two answers. In the middle, **ask back**: a confirmation in the bank's app. An honest person sighs and taps. A thief gives up. This third answer is worth more than any improvement to the model.
+
+## Learning from mistakes
+
+Whether it was fraud, you often learn only **weeks later**, when the cardholder complains. Until then, the newest data looks cleaner than it is. Do not train with it as though everything were fine.
+
+And of what you reject, you learn **nothing**. So let through a small random part, for example 1 in 200 of the smaller amounts, although the score says no. It costs some money, and it is the only way to notice that you have been wrong for a year.
+
+## The opponent thinks along
+
+In other areas, the world changes by chance. Here, it changes **because of you**. If you block at 100 euros, tomorrow there will be payments of 99.
+
+- Do not reveal why you rejected. A neutral "not possible" is enough.
+- Do not react to every pattern at once, but watch and strike together.
+- New rules must be live within minutes, by means of [flags](/learn/building-blocks/feature-flags), and first in the shadow: "Whom would it have stopped yesterday?"
+
+## What if something breaks?
+
+| Failure | Decision |
+|---|---|
+| Model does not answer | Rules only |
+| Counters are missing | Small amounts yes, large ones ask back |
+| Everything is down | Decide beforehand: the business says how much risk it bears for how long |
+
+"In doubt, no" stops the entire shop. "In doubt, yes" is an invitation. A limit by amount is almost always the right middle way.
+
+<Note title="It is about people">
+Whoever is rejected stands at the till with a full trolley. Check regularly whether some groups are hit more often than others, for example by postcode or name. A model learns prejudices from old decisions, without anybody intending it. Give people a way to object, with a human at the end of it.
+</Note>
+
+<Fold title="Practice: 3,000 tiny payments at a charity">
+On Sunday night, a charity suddenly receives 3,000 donations of 1 euro. Each from a different card, 70% declined. What is going on?
+
+Somebody has bought a list of stolen card numbers, and is testing which still work. The small donation is not noticed, and the working ones are sold on or used for expensive things. This is **card testing**.
+
+What gives it away? Not the single payment: 1 euro, never seen before, harmless. But **for the shop**: normally 5 payments an hour, now 3,000. And the share of declined ones: normally 5%, now 70%.
+
+So the feature was missing on the right **side**. You were counting by card and device. You also have to count by **shop**.
+
+**Immediately:** a rule: more than 30% declined in 10 minutes at one shop, then demand a puzzle or a confirmation. In the shadow for 5 minutes, then live.
+
+**Afterwards:** the 900 cards that worked are now **known to be stolen**. That is a gift! Mark them. When a television is to be bought with one of them tomorrow, you will already know. Tell the banks.
+
+**Permanently:** counters for each shop as a feature in the model, and at the front a [limit](/learn/apis/rate-limiting) for each address and shop.
+
+An attack looks different from every angle. From the card's side it was invisible, and from the shop's side it could not be overlooked. If you cannot find something, count it by something else.
+</Fold>

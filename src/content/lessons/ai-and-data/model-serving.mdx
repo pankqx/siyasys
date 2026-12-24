@@ -1,0 +1,130 @@
+---
+minutes: 12
+idea: "A model in live operation is a server that calculates a great deal. The trick is to let several requests travel together."
+recap:
+  - "Calculate in advance if you can, live only where the moment counts."
+  - "Graphics processors are made for bundles, so collect requests for a few milliseconds."
+  - "Smaller models, coarser numbers and caches save more than new hardware."
+  - "Test a new model on real traffic first without using its answers."
+quiz:
+  - q: "Why does a server wait 5 milliseconds before it calculates?"
+    options:
+      - "To collect several requests and calculate them together, almost as quickly as one"
+      - "To rest"
+      - "Because the network needs this long"
+    why: "A graphics processor does thousands of calculations at once. One single request leaves most of it idle."
+  - q: "What is shadow traffic?"
+    options:
+      - "The new model gets copies of real requests, and its answers are only recorded"
+      - "Requests at night"
+      - "Requests from bots"
+    why: "You see how fast it is and what it would say, under real conditions and without any risk to customers."
+  - q: "When is it better to calculate predictions in advance?"
+    options:
+      - "When there is a manageable number of them, and the result stays valid for hours"
+      - "Always"
+      - "When the model is particularly small"
+    why: "A nightly list is cheap and cannot fail in the middle of the day. But it does not know what has happened in the last minute."
+---
+
+A lift in a tall building could take every person up on their own. It would be very quick for the first, and all the others would wait for an hour. Or the doors stay open for five seconds, and ten ride together. Everyone waits a little, and the building works.
+
+You have just understood the most important idea of this lesson.
+
+## Do you have to calculate live?
+
+| | In advance | Live |
+|---|---|---|
+| When | At night, for everybody | At the moment of the request |
+| Answer | Look up, 1 ms | Calculate, 10 to 100 ms |
+| Knows the last click | No | Yes |
+| If the model fails | Nobody notices | You need a plan |
+| Good for | Weekly suggestions, risk of cancelling | Search, fraud, translation |
+
+Often a mixture is best: prepare the expensive part, and calculate the last small step live.
+
+## Why graphics processors?
+
+A model consists mostly of enormous multiplications of tables. An ordinary processor has some dozens of strong workers who can do anything. A graphics processor (GPU) has thousands of simple ones who all do the **same** thing at the same time.
+
+For this to be worthwhile, they need work for all. A single small request occupies perhaps 5% of them. The others stand around, and you pay for them.
+
+Small models, such as decision trees or little networks, run perfectly well and more cheaply on ordinary processors. Try this first.
+
+## Riding together
+
+<Sim name="batching" />
+
+The server collects requests until either **N are there** or **a few milliseconds have passed**. Then they are calculated together. This is called **dynamic batching**.
+
+- Larger bundles: more throughput, lower cost for each request
+- But also longer waiting, for everybody
+
+Turn the control and look for the point at which it just keeps your promise, for example "99% under 100 ms".
+
+## The picture
+
+<Scene d={`
+a: phone 0,0 "Requests"
+g: gate 4.8,0 "Check, prepare"
+q: queue 9.6,0 "Bundle, 5 ms" hot
+m: big 14.6,0 "Model v14, GPU"
+s: service 14.6,7.6 "v15, in shadow"
+c: cache 4.8,5.6 "Known answers"
+l: db 9.2,7.6 "Compare"
+a > g "picture"
+g > c "seen before?"
+g > q "no, please calculate"
+q > m "16 together"
+m ~ s "a copy"
+s ~ l "its verdict"
+`} caption="Requests ride together. The next version quietly calculates along, and nobody gets to see its answers yet." />
+
+**Preparing** happens on cheap, ordinary servers: unpacking the picture, making it smaller. It is a very common mistake to let an expensive GPU wait for a slow JPEG program. Measure which part really takes the time.
+
+## Making it smaller
+
+Before you buy more hardware:
+
+1. **Coarser numbers** (quantization). 8 bits instead of 32 for each weight. A quarter of the memory, often 2 to 4 times as fast, and mostly hardly any worse. But measure it.
+2. **Distillation.** A large model teaches a small one. The small one can do only this one task, but at a tenth of the cost.
+3. **Leaving out.** 80% of cases are easy. A small model decides them, and only the uncertain ones go to the large one. This is called a **cascade**.
+4. **Cache.** The same picture, the same sentence? You know the answer already.
+
+## Scaling
+
+- **Starting takes time.** Loading a model with many gigabytes takes minutes. [Automatic scaling](/learn/scaling/autoscaling) therefore comes too late for sudden peaks. Keep a reserve, and hold the files ready on the local disk.
+- **Do not scale by processor load**, as it says little here. Better: how long is the queue?
+- **Do not mix** different tasks in one queue. A giant picture holds up a hundred small ones.
+- When it gets full, [reject early](/learn/reliability/load-shedding), instead of letting everybody wait.
+
+## Bringing in a new version
+
+An ordinary mistake gives an error message. A bad model gives **confident wrong answers**, with status 200. So go in stages:
+
+1. **Offline test**, also on difficult cases and small groups
+2. **Shadow**: real requests, answers only recorded. Quick enough? Where do the two disagree?
+3. **5% of people**, compared with a control group
+4. **Everybody**, with v14 still loaded and ready
+
+Look at the cases in which old and new **disagree** by hand. Fifty of them teach you more than any average.
+
+## And without an answer?
+
+What do you do if the model does not answer within 100 ms? This must be decided **beforehand**: the best seller, a simple rule, a person who has a look, or an honest "not possible at the moment". The right answer depends on what a mistake costs.
+
+<Fold title="Practice: 2,000 pictures a second">
+Your model checks uploaded pictures. One GPU needs 20 ms for one picture, 30 ms for 8 together, and 60 ms for 32. The promise: under 150 ms, including 40 ms for network and preparation.
+
+**One at a time**: 1 ÷ 0.020 = 50 a second. 2,000 ÷ 50 = **40 GPUs**.
+
+**In eights**: 8 ÷ 0.030 = 267 a second. **8 GPUs.**
+
+**In 32s**: 32 ÷ 0.060 = 533 a second. **4 GPUs.**
+
+Does 32 keep the promise? At 2,000 a second and 4 GPUs, each gets 500 a second, and 32 pictures come together in 64 ms. The worst case: wait 64 ms, perhaps another 60 for the bundle before, then 60 of your own. With 40 for the rest, that is 224 ms. **No.**
+
+In 16s, at about 40 ms: 400 a second, so 5 GPUs, and at 70% load rather 8. Collecting takes 16 ÷ 250 = 64 ms if you wait for all. So limit the waiting to 15 ms, and accept smaller bundles in quiet moments. The worst case: 15 + 40 + 40 + 40 = 135 ms. **Fits.**
+
+8 instead of 40, without a new model. And now, before you order: do the numbers become even smaller with 8-bit? And do half of the pictures perhaps come in twice?
+</Fold>

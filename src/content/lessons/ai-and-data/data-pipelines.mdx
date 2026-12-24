@@ -1,0 +1,123 @@
+---
+minutes: 12
+idea: "Data flows from where it arises to where it is needed. The pipes must be repeatable, watched, and honest about what is missing."
+recap:
+  - "Load raw data first and transform it afterwards, so that you can always begin again."
+  - "Every step replaces its result completely, so that running it twice does no harm."
+  - "An orchestrator knows which step depends on which, and repeats what has failed."
+  - "Check the data itself: number, freshness, gaps. A green job can deliver wrong numbers."
+quiz:
+  - q: "A daily job is run a second time by accident. How do you avoid double numbers?"
+    options:
+      - "It replaces the whole day's partition instead of adding rows"
+      - "Nobody is allowed to start it by hand"
+      - "The rows are divided by two"
+    why: "\"Replace the result for 3 March\" gives the same outcome however often it runs. \"Add these rows\" does not."
+  - q: "Why ELT rather than ETL today?"
+    options:
+      - "Storage is cheap, and with the raw data you can correct a wrong transformation later"
+      - "The letters are easier to remember"
+      - "Transformations are no longer needed"
+    why: "If you transform first and throw away the original, a mistake is final."
+  - q: "All jobs are green, but sales show half as much as yesterday. What was missing?"
+    options:
+      - "A check on the data, for example on the number of rows compared with last week"
+      - "A faster server"
+      - "More jobs"
+    why: "The job did exactly what it was told, with half the input. Only a look at the content notices this."
+---
+
+Water does not simply come out of the tap. Someone collects it, cleans it, tests it and pumps it. If the river is dirty, you want to notice this at the waterworks, not at breakfast.
+
+Data pipelines are waterworks for numbers.
+
+## The path
+
+<Scene d={`
+s: db 0,0 "Shop, payments"
+r: store 5,0 "Raw, unchanged"
+c: worker 10,0 "Clean"
+m: worker 14.8,0 "Combine"
+o: clock 5,5.8 "Orchestrator" hot
+q: gate 10,5.8 "Checks"
+d: person 14.8,5.8 "Dashboard"
+s ~ r "changes"
+r > c "one day"
+c > m "tidy tables"
+o ~ r
+q ~ c "is it plausible?"
+m > d "sales by country"
+`} caption="Raw data stays as it arrived. Everything after it can be calculated again at any time." />
+
+1. **Extract**: fetch from the sources.
+2. **Load**: store exactly as it came.
+3. **Transform**: clean, combine, add up.
+
+In this order, it is called **ELT**. The older way, **ETL**, transformed on the way, because storage was expensive. Today, raw data costs little, and keeping it is your insurance.
+
+Many teams keep three layers: **raw** (as delivered), **clean** (right types, no duplicates), **ready** (one table for each question).
+
+## Getting the data
+
+**All of it, every night.** Simple, and right for small tables.
+
+**Only what is new.** `WHERE updated_at > yesterday`. Quick, but you do not see deleted rows, and if a program forgets to set `updated_at`, you will never notice.
+
+**From the database's log.** Every change is already written in its [log](/learn/scaling-data/replication). A tool such as Debezium reads along and passes on each insert, change and deletion. This is called **change data capture**. Nothing is missed, and the database hardly notices.
+
+Never let a pipeline depend on the inner tables of another team without telling them. They will rename a column on a Friday. Agree on a **data contract**: these fields, these meanings, and a warning before changes. It is the [versioning of an API](/learn/apis/versioning), for data.
+
+## Repeatable
+
+At some point, every step fails halfway. Then you run it again. For this to be harmless:
+
+- **Each step produces one partition**: "sales for 3 March".
+- It **replaces** this partition completely. Never `INSERT` on top.
+- The date comes in **from outside**. No `today()` inside the program, or else a repetition of March will calculate with today's date.
+
+Then a repair is boring: mark the days, press "again". Recalculating old days is called a **backfill**. Do it in small portions, so that it does not push aside today's work.
+
+## The orchestrator
+
+With five jobs, a [clock](/learn/building-blocks/job-scheduler) is enough. "Clean at 1:00, combine at 2:00." Until cleaning takes until 2:10 one night.
+
+An orchestrator such as Airflow or Dagster knows the **dependencies**. "Combine **after** cleaning and exchange rates have finished." It draws them as a graph without circles, starts what is ready, repeats what has failed and shows you where it is stuck.
+
+## Checking
+
+The most dangerous fault is a green tick on wrong numbers. Test the data like code:
+
+| Check | Example |
+|---|---|
+| Fresh? | Newest row is less than 2 hours old |
+| Complete? | Number of rows within ±30% of the same weekday |
+| Unique? | Each order number once |
+| Sensible? | Price above 0, country is in the list |
+| Do both sides agree? | Sum here = sum in the shop |
+
+If a check fails, **stop** and show yesterday's numbers with a note. Old and right is better than fresh and wrong.
+
+## Where does this number come from?
+
+"Why does the finance report show 4.1 million and yours 3.9?" To answer this, you need **lineage**: a map of which table was made from which. Good tools draw it automatically from the SQL.
+
+It helps in both directions. Backwards: "Where does the mistake come from?" And forwards: "If I change this column, whose dashboard breaks?"
+
+And decide on **one** definition for each important number. "Active customer" must not mean something different in each department.
+
+## Batch or stream?
+
+A stream delivers within seconds, and a daily job within hours. Ask what somebody will **do** with a number that is five seconds old. If the answer is "look at it tomorrow morning", choose the batch. It is cheaper and much easier to repair. For [fraud](/learn/ai-and-data/fraud-detection), on the other hand, tomorrow is too late.
+
+<Fold title="Practice: 3 weeks of wrong currency">
+On 24 March, you notice that since 3 March, amounts in Japanese yen have been converted wrongly. 21 days, 6 tables depend on it, and the monthly report is due tomorrow.
+
+1. **Tell people first.** A note on the dashboards: "Yen amounts since 3 March are wrong, being corrected." Silence costs more trust than the mistake.
+2. **How far does it reach?** The lineage shows 6 tables and 11 dashboards. The invoices do not use them. A relief.
+3. **Correct the program**, and test it with one day. Compare with the shop: does the total fit?
+4. **Backfill.** 21 days × 6 tables, in the right order. Since every step replaces its partition, there is nothing to delete beforehand. Because the raw data is there, nothing has to be fetched again.
+5. **Compare before and after.** Only yen rows may have changed. If euros move too, stop.
+6. **Afterwards**, a new check: "The average amount for each currency may differ by no more than 50% from last week." It would have sounded the alarm on 3 March.
+
+Without raw data, step 4 would be impossible. Without replaceable partitions, it would be dangerous. Both decisions were made long before, on a quiet day.
+</Fold>

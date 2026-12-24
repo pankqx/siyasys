@@ -1,0 +1,132 @@
+---
+minutes: 12
+idea: "The old system earns the money. Replace it piece by piece while it is running, and never all at once."
+recap:
+  - "Rewriting everything usually fails, because the old one keeps changing and knows more than anyone remembers."
+  - "The strangler fig: a façade in front, and behind it, one function after another moves to the new system."
+  - "Before changing anything, secure the present behaviour with tests, including the odd parts."
+  - "A migration is only finished when the old part has been deleted."
+quiz:
+  - q: "Why does the big rewrite fail so often?"
+    options:
+      - "For years it brings no benefit, while the old system goes on changing and hides unwritten rules"
+      - "Because new languages are worse"
+      - "Because the servers are too small"
+    why: "At the end, everything has to work at once on one day. In small steps, every one brings something and can be taken back."
+  - q: "What is a parallel run?"
+    options:
+      - "Old and new calculate the same thing, the old one answers, and differences are examined"
+      - "Two teams compete with each other"
+      - "Two servers for more speed"
+    why: "You find deviations with real data before a customer sees them. It is particularly useful for prices, taxes and interest."
+  - q: "95% of traffic is on the new system. What is the danger now?"
+    options:
+      - "That the last 5% remain for years, and you run two systems"
+      - "None, the work is done"
+      - "That the new one is too fast"
+    why: "The last pieces are the most awkward. But only once the old one has been switched off do costs and complexity fall."
+---
+
+In the rainforest, there is a fig whose seed germinates high up on an old tree. Its roots grow downwards around the trunk, year after year. The tree still stands, carries and protects. One day, the fig carries itself, and the tree inside has gone. At no moment did anything fall over.
+
+Martin Fowler gave the most important pattern for old systems its name after it: **strangler fig**.
+
+## First: respect
+
+"Legacy" is what we call software that has **survived**. It earns money. The odd line `if (country == "CH" && total < 5)` was once a phone call at midnight. Whoever laughs at it will get the same call.
+
+So first ask: **does it have to go at all?** Ugly alone is not a reason. Good reasons: every change takes weeks. Nobody can operate it any more. Security updates have ended. It cannot carry the growth.
+
+## Why not all at once?
+
+"We'll rewrite it. One year." It nearly always goes like this:
+
+- For a year, customers get nothing new
+- The old one keeps changing, and the new one runs after it
+- Half of the rules are written nowhere
+- After two years: 80% finished, and the remaining 20% are the difficult ones
+- On the great day, everything is switched over at once, and you find out everything at once
+
+Small steps are slower **on paper**.
+
+## The fig
+
+<Scene d={`
+u: crowd 0,0 "Customers"
+f: gate 5,0 "Façade: who does it?" hot
+o: big 10.4,0 "Old system"
+n: service 5,5.8 "New: search"
+p: service 0,5.8 "New: prices"
+d: db 10.4,5.8 "Old database"
+u > f "all requests"
+f > o "still everything else"
+f > n "search"
+n ~ p
+o ~ d
+d ~ n "changes"
+`} caption="The façade decides for each request. Every month, another one turns off to the new part. Customers notice nothing." />
+
+1. **Put a façade in front.** At first, it passes everything on to the old one. Nothing changes. But now you have a switch.
+2. **Choose a piece.** Not the largest, not the most important. Something with a clear border, a real benefit and little risk. Search is often a good start.
+3. **Build it anew**, next to it.
+4. **Redirect**: 1%, 10%, 100%. If something goes wrong, turn back within seconds.
+5. **Delete the old piece.** Really.
+6. The next one.
+
+You can stop after each step and still have gained something. That is the difference from the great rewrite.
+
+## Finding seams
+
+Where can one cut? A **seam** is a place where you can change behaviour without touching the code around it: an interface, a queue, an API.
+
+If there is none, create one first. Collect all the places that calculate prices, let them go through **one** function, and swap what is behind it later. This is called **branch by abstraction**.
+
+Look at the boundaries of [subject areas](/learn/architecture/service-boundaries), and not at the technical layers.
+
+## Do not change what you do not know
+
+Old code without tests: you do not know what it is **supposed** to do. But you can find out what it **does**. Send it 10,000 real inputs, and store the outputs. These are **characterisation tests**. From now on, you will notice when something changes, including the strange parts.
+
+Even better is a **parallel run**: old and new both calculate every price. The customer gets the old one. Differences go into a list. In the first week: 4,000. Behind them, you find perhaps 12 causes. Seven are mistakes in the new one, three are forgotten rules, and two are mistakes in the **old** one, which has been charging wrongly for 6 years. What happens to those is for the business to decide, not for you.
+
+## The data
+
+This is the hardest part. As long as both live, both need the same data. **At every moment, exactly one is the owner.**
+
+1. The old one owns, and the new one gets a copy through [change data capture](/learn/ai-and-data/data-pipelines)
+2. The new one reads from its copy. Compare
+3. Swap: the new one writes, and the old one gets the copy
+4. Switch off the copy
+
+Between the two, put a translator, so that the old model with its columns `FLAG_7` and `KZ_ALT` does not move into the new house. This is called an **anti-corruption layer**.
+
+## Finishing
+
+Between 90 and 100% lies a desert. The last customer with the special contract, the report from 2009. Everyone would rather begin something new. Then you run **two** systems for years, and it is worse than before.
+
+- Set an end date, and count publicly: "still 14 of 120 functions"
+- Ask about each of the rest, "Does anybody still **need** this?" Often, no
+- Switch it off for an hour, and see who calls. (With notice.)
+- Celebrate the day on which it is deleted. More than the start
+
+<Fold title="Practice: one large program, 15 years old, 8 developers">
+An online shop, 600,000 lines, one release a month. Management wants "microservices in one year". What do you suggest?
+
+**First ask, "What hurts?"** Answers: releases are frightening. Prices for the new country take 4 months. In December, the search brings everything down.
+
+None of this is "too few services".
+
+**Months 1–2: releases.** Characterisation tests for the ten most important processes, an automatic [pipeline](/learn/operations/ci-cd), [flags](/learn/building-blocks/feature-flags). From one release a month to one a week. No new architecture, and yet the greatest benefit of all.
+
+**Month 3: the façade.** All requests go through it. Nothing else.
+
+**Months 3–5: search.** Clear border, only reads, hurts in December. New, beside it, supplied by changes from the database. 1%, 10%, 100%. Remove the old one. December is saved.
+
+**Months 5–9: prices.** First bring all 47 places together into one module, **within** the old program. Then a parallel run. Perhaps it then turns out that the module is enough, and does not have to be a service at all.
+
+**After that: ask again.** What hurts now?
+
+After a year: not microservices, but **one** new service, a tidy module, weekly releases, a quiet December and a new country in three weeks. For management, that is a better answer than the one they wanted.
+
+And tell them so beforehand, with the three pains as the yardstick. Otherwise, somebody will ask at the end, "And where are the microservices?"
+</Fold>

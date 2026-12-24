@@ -1,0 +1,183 @@
+---
+minutes: 20
+idea: "One product, from the first evening to a billion people. At every stage, do only what this stage needs, and know what will break next."
+recap:
+  - "Every stage solves the problem of the last one and brings its own."
+  - "Build for ten times today's size, and not for a thousand times."
+  - "The order is almost always the same: separate, cache, copy, move work aside, divide, distribute."
+  - "What carries you is not the technology but the question: what is the simplest thing that is enough, and when will it no longer be?"
+quiz:
+  - q: "You have 500 users and a lot of free time. What do you build?"
+    options:
+      - "What the users are missing, on the one server that is enough"
+      - "Sharding, so that it is ready"
+      - "A second region"
+    why: "At this stage, the danger is not too much load, but that nobody needs it. Every hour spent on scale is missing there."
+  - q: "What do you do nearly always before dividing a database?"
+    options:
+      - "Indexes, a cache, read copies and a larger machine"
+      - "A new programming language"
+      - "Microservices"
+    why: "Each of these is simpler and can be taken back. Dividing costs months and makes many things more difficult for ever."
+  - q: "What stays the same from one user to a billion?"
+    options:
+      - "The questions about goal, load, failure and cost"
+      - "The database"
+      - "The number of servers"
+    why: "Nearly every part gets replaced once along the way. The way of thinking does not."
+---
+
+You have reached the last lesson. Now you build one single thing, from the first evening to a billion people, and you will meet nearly everything from this course again.
+
+The product: **Moments**. People share short notes with a photo, follow each other, and see what is new. Harmless enough.
+
+Move the control, and watch what grows. Then walk through the stages one by one. Before every "What do you do?", **pause** and answer it yourself.
+
+<Sim name="stages" />
+
+## Stage 1: one evening, 10 people
+
+One server. One program, one database, photos on the disk. Costs less than a coffee a week.
+
+**What matters:** does anybody like it? Everything else is a distraction.
+
+**Do anyway,** because it costs nothing now and is expensive later: a backup outside the server, passwords properly [stored](/learn/security/authentication), HTTPS, code in Git.
+
+## Stage 2: 10,000 people, 5 requests a second
+
+It becomes serious. On Saturday, the server was down, and you were at the lake.
+
+**What do you do?**
+
+- Photos into [object storage](/learn/databases/blob-storage), with a [CDN](/learn/caching/cdn) in front. This removes 95% of the traffic from your server.
+- A managed database with automatic backup. **Restore** it once.
+- An alarm if the page is down.
+- [Automatic releases](/learn/operations/ci-cd).
+
+Still one program. A [monolith](/learn/architecture/monolith), and proud of it.
+
+## Stage 3: 500,000 people, 250 a second
+
+The feed becomes slow in the evenings. `EXPLAIN` shows: a missing [index](/learn/databases/indexes). From 800 ms to 6.
+
+**What do you do?**
+
+- Two or three [stateless](/learn/scaling/stateless) web servers behind a [load balancer](/learn/scaling/load-balancers). Now one may die, and you can release during the day.
+- A [cache](/learn/caching/cache-strategies) for profiles and popular notes.
+- Emails and thumbnails into a [queue](/learn/async/message-queues).
+- A replica in another zone, and practise the [failover](/learn/scaling-data/failover).
+
+That is it. With these four, astonishingly many companies live happily to the end.
+
+<Scene d={`
+u: crowd 0,0 "500,000 people"
+c: cdn 0,-5.6 "CDN, photos"
+b: gate 5,0 "Load balancer"
+w: server 10,0 "3 servers, 1 program" hot
+r: cache 10,-5.6 "Cache"
+d: db 15,0 "Database"
+p: replica 15,5.8 "Copy, zone B"
+q: queue 10,5.8 "Later"
+k: worker 5,5.8 "Emails, pictures"
+u ~ c "photos"
+u > b "feed, please"
+b > w
+w > r "have it?"
+w > d "otherwise here"
+d ~ p
+w ~ q
+q ~ k
+`} caption="Stage 3. Nine building blocks, and you know each one. Many successful products never need more." />
+
+## Stage 4: 10 million people, 5,000 a second
+
+30 developers step on each other's toes. The feed question "all notes by people I follow" costs more and more. One night, a [stampede](/learn/caching/stampedes) after an empty cache brings everything down.
+
+**What do you do?**
+
+- Prepare feeds when writing, [except for stars](/learn/case-studies/news-feed).
+- Read copies, and deal with [replication lag](/learn/scaling-data/replication-lag): your own note must be visible at once.
+- The first two or three services, along [real borders](/learn/architecture/service-boundaries): search, notifications, media. Not twenty.
+- [Time limits, repeats, circuit breakers](/learn/reliability/timeouts-and-retries) between them.
+- [Goals and error budgets](/learn/operations/slos-and-alerting), on-call duty, blameless reviews.
+- [Rate limits](/learn/apis/rate-limiting). The first spammers have arrived.
+
+## Stage 5: 100 million people, 50,000 a second
+
+Notes no longer fit into one database: thousands of new ones every second, 80 TB in all.
+
+**What do you do?**
+
+- [Divide](/learn/scaling-data/partitioning) by author. "Notes by Ana" is then one part. IDs [with time](/learn/building-blocks/unique-ids), so that they sort themselves.
+- Relationships ("who follows whom") in a store of their own, in both directions.
+- An [event log](/learn/async/kafka) as the backbone: from it, search, feeds, statistics and recommendations feed themselves.
+- A [warehouse](/learn/ai-and-data/data-warehouse) for analysis. A first [recommendation](/learn/ai-and-data/recommendations).
+- A second region that can take over.
+- A security team, [privacy](/learn/security/privacy) with real deletion, across all stores.
+
+At this stage, the **organisation** becomes the real design. Teams own services from the idea to the night-time alarm.
+
+## Stage 6: a billion people, 500,000 a second
+
+Somewhere, something is always broken. This minute as well.
+
+**What do you do?**
+
+- [Cells](/learn/reliability/cells): 50 complete copies of the system, each with 20 million people. A mistake hits 2%, and not everyone.
+- [Several regions](/learn/reliability/multi-region) at the same time, every person at home in one of them. The laws of some countries demand it as well.
+- Changes only [in stages](/learn/operations/deploy-strategies), automatically stopped if numbers get worse.
+- [Break things on purpose](/learn/reliability/chaos), every week.
+- One percent less memory is now worth a small team for a year.
+
+And still: when a new idea comes along, two people build it on one server, for 1,000 users. **Stage 1.** Large companies too begin again from the front every time.
+
+## What was it, then?
+
+Look back at the order:
+
+> **separate → cache → copy → move work aside → divide → distribute**
+
+It hardly ever changes, whatever you build. And at each stage, there were the same four questions:
+
+1. What is it for, and for whom?
+2. What will break first, and at what number?
+3. What is the simplest thing that is enough?
+4. What do I give up for it?
+
+If you take four sentences with you out of 178 lessons, take these.
+
+## Your masterpiece
+
+Now without me. Choose something that **you** would like to have. Write, on no more than four pages:
+
+1. **Goals, numbers, and "not now"**
+2. **A picture** for the first 1,000 people, and one for 10 million
+3. **Two places in depth**, each with a rejected alternative
+4. **The failure table**
+5. **Three decision records**
+6. **What breaks first**, and how you would notice
+
+Then give it to somebody and ask, "Where would you attack?" Defend what you have reasons for, and change the rest. When you have done that, you have not learned system design. You are **doing** it.
+
+<Note title="And then?">
+Build it. Even just for ten people. One evening with a real server that really fails teaches you things that are in no lesson. And if somebody asks you how it works, explain it to them simply, with a comparison from everyday life. That is where you will notice whether you have understood it.
+</Note>
+
+<Fold title="The last question: which part of this course will be out of date in ten years?">
+The names, surely. Some of the products mentioned here will have disappeared. The numbers: disks will be larger, networks quicker, models cheaper. Perhaps a machine will write most of the code, and draw a first design as well.
+
+What will still be true?
+
+- Light needs a certain time from Paris to Tokyo.
+- Two people can want the same last seat.
+- A message can get lost, and so can its confirmation.
+- Queues grow when more comes in than goes out.
+- Everything breaks at some point, and usually when it is least convenient.
+- People say "fast" and mean something else.
+
+These are not facts about computers. They are facts about distance, time, sharing, trust and people. Letter carriers knew them, and so did railway engineers, bakers and air traffic controllers. That is why every lesson here could begin with an everyday story.
+
+And the more that machines can do the **building**, the more valuable it becomes to know **what** should be built, what it may cost, and what must never happen. Asking, weighing up, and taking responsibility for a decision: this remains.
+
+You have come from "What is a server?" to here. Look out of the window at your city. At the beginning, it was one house at dawn. Have a good journey.
+</Fold>

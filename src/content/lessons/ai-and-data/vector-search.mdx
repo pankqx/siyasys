@@ -1,0 +1,121 @@
+---
+minutes: 12
+idea: "Turn meaning into places on a map, and \"similar\" becomes \"near\". Finding the nearest quickly means accepting that you will sometimes miss one."
+recap:
+  - "An embedding is a list of numbers, so that similar meanings lie close together."
+  - "Comparing with everything is exact and is enough up to about a hundred thousand."
+  - "Beyond that, IVF looks only in nearby districts, and HNSW follows a net from neighbour to neighbour."
+  - "Recall says how many of the true neighbours you found. Always measure it together with the time."
+quiz:
+  - q: "What does \"recall of 95%\" mean?"
+    options:
+      - "Of the ten truly nearest, on average 9.5 were found"
+      - "95% of the answers are correct sentences"
+      - "The search is 95% faster"
+    why: "Approximate search leaves something out in order to be quick. Recall measures how much was lost."
+  - q: "You change to a better embedding model. What must you do?"
+    options:
+      - "Calculate all stored vectors again, because the two maps do not match"
+      - "Nothing"
+      - "Only convert the new texts"
+    why: "Each model has its own space. A distance between points from different models says nothing."
+  - q: "You search for \"similar, but only from Ana's documents\", and get 2 results instead of 10. Why?"
+    options:
+      - "The filter was applied afterwards, and most of the nearest did not belong to Ana"
+      - "Ana has too many documents"
+      - "Vectors cannot be filtered"
+    why: "Filter during the search, or give each customer their own index. Then there are ten left over."
+---
+
+On a map of a supermarket, apples lie beside pears, and shampoo is far away. Nobody has to know the word "fruit". Whoever stands by the apples and looks around finds pears.
+
+Imagine such a map for **meanings**. "Dog" beside "puppy", "bill" beside "invoice". Then you can search without knowing the right word.
+
+## Embeddings
+
+A model reads a text, a picture or a song, and returns a list of numbers, for example 768. That is a place on the map, only with 768 directions instead of two. Similar things get similar numbers. This list is called an **embedding** or vector.
+
+```text
+"My parcel has not arrived"   → [0.12, −0.48, 0.03, …]
+"Where is my delivery?"       → [0.14, −0.45, 0.05, …]   near
+"How do I bake bread?"        → [−0.71, 0.22, 0.60, …]   far
+```
+
+How near? Usually by the **angle** between the two (cosine similarity). The model's description says which measure it was trained for. Use exactly that one.
+
+## Comparing with everything
+
+The simplest method: compare the question with every vector, keep the best ten. Always **exact**.
+
+100,000 × 768 numbers take a few milliseconds on one processor. **For very many projects, this is the end of the lesson.** You need no special database.
+
+With 100 million, it takes several seconds. Now we have to leave something out.
+
+## Districts: IVF
+
+<Sim name="vectors" />
+
+Divide the map into districts, each with a centre. When searching: find the nearest **centres**, and look only in these districts.
+
+The trouble is at the border. The nearest neighbour may be just over the line, in a district that you have not opened. So open several (`nprobe`). More districts: better, and slower. You can see it in the simulator.
+
+## The net: HNSW
+
+Connect every point with some neighbours. To search, begin anywhere, and always go to whichever neighbour is nearer to the destination, until it gets no better.
+
+To get ahead quickly, there are several floors: at the top a few points with long connections, like motorways, and below all of them, with short ones, like streets. It is the idea of [skip lists](/learn/building-blocks/leaderboard), on a map.
+
+| | IVF | HNSW |
+|---|---|---|
+| Speed | Good | Very good |
+| Recall | Medium to good | Very good |
+| Memory | Little extra | A lot extra, the net must be in memory |
+| Building | Quick | Slow |
+| Deleting | Easy | Awkward, leaves holes |
+
+## Memory
+
+1 billion × 768 numbers × 4 bytes = **3 TB**. In memory, that is expensive. So:
+
+- **Coarser numbers**: 1 byte instead of 4. A quarter, with hardly any loss.
+- **Product quantization**: cut the vector into 64 pieces, and replace each by the number of the most similar one of 256 standard pieces. 3,072 bytes become 64.
+- **Two stages**: search with the coarse ones in memory, fetch the best 100 exactly from disk and sort them again. Almost all the accuracy at a fraction of the price.
+
+## With conditions
+
+"Similar shoes, **but** size 42 and under 80." Harder than it sounds.
+
+- **Filter afterwards**: fetch 10, then sort out. Perhaps nothing is left.
+- **Filter before**: only 300 remain? Then simply compare with all of them. Exact and quick.
+- **Filter during**: the search skips those that do not fit. Good databases choose by themselves.
+
+For separate customers, use separate partitions. This is also a matter of [security](/learn/architecture/multi-tenancy): what is not in the index cannot be shown by mistake.
+
+## Vectors alone are not enough
+
+They are good at meaning, and bad at exact things. "Error E-4471", "size 42", a surname: here, [word search](/learn/databases/search-engines) is much better. So do both, and merge the two lists. A simple method is to give each hit points for its **position** in each list, and add them up (reciprocal rank fusion). This is **hybrid search**.
+
+## Which database?
+
+- **Already on Postgres?** `pgvector`. Everything in one place, with transactions and filters. Good for millions.
+- **Already have Elasticsearch or OpenSearch?** They can do it too, with word search beside it.
+- **Hundreds of millions, high demands**: a special one such as Milvus, Qdrant or Weaviate.
+
+<Note kind="trap" title="Measure recall yourself">
+Take 1,000 real questions, find the true ten nearest by comparing with everything, and see how many your index finds. Without this number, you are tuning in the dark. A search that leaves out half looks just as convincing as a good one.
+</Note>
+
+<Fold title="Practice: changing the model with 200 million vectors">
+A new embedding model is clearly better. But old and new vectors do not go together. What do you do, without a break?
+
+1. **How long does it take?** 200 million texts at 2,000 a second: 28 hours. What does it cost? Do the sum first.
+2. **Second index.** The old one keeps serving. A [job](/learn/building-blocks/job-scheduler) reads the original texts and fills the new one. (You did keep the original texts, did you not? They cannot be recovered from vectors.)
+3. **Write twice.** From now on, everything new goes into both. Otherwise, the last 28 hours are missing in the end.
+4. **Compare.** Real questions to both, look at the differences, 5% of people first.
+5. **Switch**, with the question's vector coming from the new model at the same moment. If question and index do not match, there is no error message, only nonsense.
+6. **Throw away the old one** after two weeks.
+
+And store with each vector **which model** it came from. A single extra column that will one day save you a very long night.
+
+It is the same procedure as with any [large migration](/learn/operations/schema-migrations): beside it, write twice, compare, switch, clear away. Once you know it, you find it everywhere.
+</Fold>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOOK, fanout, placeOrder, CAFES, quadtree, snowflake, suggest, touches, ALPHABETS, crack, lookupUser, burn, release, CART, project, rent, blast, breakerCall, RETRIES, storm, type Breaker, bloomBits, raftFlip, raftStart, raftTick, raftWrite, assign, backlog, play, quorum, SHARD_KEYS, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
+import { ALPHABETS, BOOK, CAFES, CART, MEANINGS, RETRIES, SHARD_KEYS, assign, backlog, blast, bloomBits, breakerCall, bundle, burn, bytes, cardMemory, crack, estimate, fanout, forecast, fraudLine, lookup, lookupUser, nines, overload, owner, phaseAt, placeOrder, play, probeSearch, project, quadtree, quorum, raftFlip, raftStart, raftTick, raftWrite, release, rent, ring, scanCost, snowflake, span, stageAt, storm, suggest, touches, type Breaker, type Slot } from '../src/lib/models.ts';
 import { PARTS, ALL } from '../src/lib/syllabus.ts';
 import { TERMS } from '../src/lib/glossary.ts';
 import { parse, draw, route } from '../src/lib/scene.ts';
@@ -145,6 +145,20 @@ test('the matching engine takes the best price first and leaves the rest waiting
   assert.equal(after, before - traded + (200 - traded)); assert.equal(placeOrder(BOOK, { side: 'Buy', price: 95, qty: 10 }).trades.length, 0);
   const bid = Math.max(...r.book.filter((o) => o.side === 'Buy').map((o) => o.price)), ask = Math.min(...r.book.filter((o) => o.side === 'Sell').map((o) => o.price)); assert.ok(bid < ask);
 });
+test('larger bundles manage more and wait longer', () => {
+  assert.ok(bundle(32, 100).capacity > 8 * bundle(1, 100).capacity); assert.equal(bundle(1, 500).slowest, Infinity); assert.ok(bundle(32, 100).slowest > bundle(4, 100).slowest);
+});
+test('notebooks fill the card, not the weights', () => {
+  const m = cardMemory(110, 4000, 16); assert.ok(m.notes > m.room && m.fits > 100); assert.equal(cardMemory(1, 60000, 16).fits, 7); assert.equal(cardMemory(1, 60000, 4).fits, 8);
+});
+test('opening all districts finds every neighbour', () => {
+  for (const q of [{ x: 0.5, y: 0.5 }, { x: 0.1, y: 0.9 }]) { const all = probeSearch(q, 12), one = probeSearch(q, 1); assert.equal(all.found, 10); assert.equal(all.compared, MEANINGS.length); assert.ok(one.found <= 10 && one.compared < all.compared); }
+});
+test('a stricter line catches more fraud and stops more honest people', () => { const a = fraudLine(0.3), b = fraudLine(0.8); assert.ok(a.caught > b.caught && a.stopped > b.stopped && a.precision < b.precision); });
+test('interview phases and growth stages', () => {
+  assert.deepEqual([0, 6, 19.9, 20, 45].map(phaseAt), [0, 1, 2, 3, 4]); assert.deepEqual([10, 1e4, 5e5, 1e7, 1e8, 1e9].map(stageAt), [0, 1, 2, 3, 4, 5]);
+});
+test('six percent a month doubles in a year', () => { const f = forecast(1000, 6, 2000); assert.ok(f.load[12] > 2000 && f.full > 11 && f.full < 12); assert.equal(forecast(1000, 0, 2000).full, Infinity); });
 test('scene roads are the same in both directions', () => { const a = { x: 0, y: 3 }, b = { x: 3, y: 0 }; assert.deepEqual(route(a, b), route(b, a).reverse()); });
 test('roads avoid other buildings', () => { const r = route({ x: 0, y: 0 }, { x: 3, y: 3 }, [{ x: 3, y: 0 }]); assert.deepEqual(r[1], [0, 3]); assert.throws(() => route({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]), /run through/); });
 test('scene mistakes are reported', () => { assert.throws(() => parse('a: castle 0,0'), /unknown kind/); assert.throws(() => parse('a: db 0,0\na > b'), /no node/); });

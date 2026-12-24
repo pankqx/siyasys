@@ -1,0 +1,116 @@
+---
+minutes: 10
+idea: "Most people do not fail for lack of knowledge, but through a handful of habits. All of them can be unlearned."
+recap:
+  - "The commonest: starting to draw before asking."
+  - "A design larger than the task shows less skill, and not more."
+  - "Silence, missing numbers and missing failures leave the other person guessing."
+  - "Hold on to a decision until there is a reason, and let it go at once when there is one."
+quiz:
+  - q: "For 1,000 users a day, someone proposes 12 microservices, Kafka and three regions. What does this show?"
+    options:
+      - "That they have not connected the technology to the problem"
+      - "Great experience"
+      - "Good preparation for the future"
+    why: "Each part costs work and has its own failures. Without a number that demands it, it is a burden."
+  - q: "The interviewer contradicts you. What is the best reaction?"
+    options:
+      - "Think about whether they are right, then agree with reasons or defend with reasons"
+      - "Always give way immediately"
+      - "Never give way"
+    why: "They want to see whether you respond to arguments. Giving way without a reason is just as bad as being stubborn."
+  - q: "You notice at minute 25 that your data model does not work. What now?"
+    options:
+      - "Say so, explain why, and correct it"
+      - "Hope that nobody notices"
+      - "Give up"
+    why: "Finding your own mistakes and repairing them calmly is exactly what one wants from a colleague."
+---
+
+People who watch many driving tests say that hardly anyone fails because they cannot steer. They fail because they do not look over their shoulder, or drive nervously fast. Habits.
+
+It is the same in design conversations. Here are the eleven most common ones, and what you can do instead.
+
+## At the beginning
+
+**1. Drawing straight away.** "Design a video platform", and after 20 seconds there is a CDN on the board. *Instead:* two minutes of questions. If you are afraid of seeming slow, say, "I would like to know what matters first."
+
+**2. Asking without end.** The opposite. After 15 minutes, there is still no line. *Instead:* six minutes, then assume and say so.
+
+**3. Not writing anything down.** By minute 20, both have different requirements in mind. *Instead:* a small list in the corner, functions, numbers, "not now".
+
+## In the middle
+
+**4. A cannon for a sparrow.** Twelve services for 1,000 people. It is meant to impress and does the opposite. *Instead:* begin with the simplest thing. Add something only when a **number** demands it.
+
+**5. Naming names.** "Then Kafka, then Redis, then Cassandra." *Instead:* first the **property**, then the product. "I need something that keeps messages for several readers, so for example Kafka."
+
+**6. No numbers.** "That's a lot of data." *Instead:* "2 TB a year. This fits on one disk."
+
+**7. Numbers without consequence.** Five minutes of calculation, and then the design that you already had in mind. *Instead:* after each sum, the word "**therefore**".
+
+**8. Only the sunny side.** Everything works, always. *Instead:* point to every arrow at least once and ask, "What if this does not arrive?"
+
+**9. Getting lost.** 20 minutes on the perfect hash function, and no design. *Instead:* first the whole, then the depth. Look at the clock at minutes 10 and 20.
+
+## In dealing with each other
+
+**10. Silence.** *Instead:* a sentence every half a minute, even if it is only "I am weighing up two things."
+
+**11. Stubborn or spineless.** Some defend every line. Others throw everything away at the first "Are you sure?" This question is often only a test of whether you have a **reason**. *Instead:* "Let me check. … Yes, because … " or "You are right, I overlooked that. Then I will change …"
+
+## The rescue
+
+Something always goes wrong. That is not a disaster, but part of the conversation.
+
+| Situation | Sentence |
+|---|---|
+| You discover a mistake | "I see that this does not work with several servers. Let me correct it." |
+| You have lost the thread | "Let me summarise briefly where we are." |
+| You do not know something | "I don't know it. I would expect …, because …" |
+| Time is running out | "I will finish the whole quickly and then name what is missing." |
+| You did not understand the question | "Do you mean X or Y?" |
+
+A mistake that you find yourself and repair calmly leaves a better impression than a faultless recital. It shows how you will be at three in the morning when something burns.
+
+## Learned by heart
+
+Interviewers see at once when somebody recites a finished solution. The giveaway: it does not match the numbers that were agreed. And at the first "What if we have only 100 users?", it collapses.
+
+Learn **reasons**, not pictures. If you know **why** the news feed delivers when writing, you can also say when it would be wrong.
+
+<Note title="And in the job?">
+Read the list once more, and replace "interview" by "project". It fits word for word. Starting without asking, building too large, ignoring failures, not listening: these are not exam mistakes. They are the most expensive mistakes in our profession.
+</Note>
+
+<Fold title="Practice: find the seven mistakes">
+"Design an app for the library of a small town."
+
+> **A:** (draws at once) I would use Kubernetes in three regions. For the books we take Cassandra, because it scales, and Elasticsearch, and for loans Kafka with event sourcing.
+>
+> **B:** How many books are there?
+>
+> **A:** A lot. Then a CDN in front …
+>
+> **B:** What happens if two people want the last copy?
+>
+> **A:** That is handled by Cassandra. Then a recommendation model …
+>
+> **B:** Are you sure about Cassandra?
+>
+> **A:** Oh, no, then MongoDB.
+
+Did you find them?
+
+1. Drew at once, with no question asked
+2. Three regions for a small town
+3. Only product names, with no properties
+4. "A lot" instead of a number, although the question was right there
+5. The one real difficulty, the last copy, brushed aside
+6. Features that nobody asked for
+7. Fell over at the first "Are you sure?", without a reason in either direction
+
+**And now properly:** "How many books and people? 80,000 and 10,000? Then perhaps 500 loans a day. That is one every minute, so one server and one Postgres are plenty, and the whole costs less than a book a month. The interesting part is the last copy: a transaction with a condition. And what do people without a phone do? Then the staff need a simple screen, and it should also work when the internet is down, on paper if need be."
+
+That is a design at senior level, and it fits on a beer mat.
+</Fold>

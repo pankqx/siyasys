@@ -1,0 +1,135 @@
+---
+minutes: 12
+idea: "A model is only a small part of the system. Around it, you need the right data, repeatable training, a register and a watchful eye."
+recap:
+  - "Training and serving must calculate every feature in the same way, or the model fails silently."
+  - "A training example may contain only what was known at that moment."
+  - "Register each model with its data, code and results, so that you can go back within minutes."
+  - "The world changes, so models grow old. Watch inputs and results."
+quiz:
+  - q: "A model is excellent in the test and poor in reality. What is the first suspicion?"
+    options:
+      - "A feature is calculated differently in live operation from how it was in training, or knew the future"
+      - "The server is too slow"
+      - "The model needs more layers"
+    why: "This is called training-serving skew, or leakage. It is by far the most common cause, and it produces no error message."
+  - q: "What does \"point-in-time correct\" mean?"
+    options:
+      - "For an example from 3 March, use only values as they were on 3 March"
+      - "All examples come from the same day"
+      - "The clock on the server is right"
+    why: "If today's number of purchases is used for an old example, the model learns from the future, which it will not have in reality."
+  - q: "No error, no warning, but the model has been getting worse for months. What is it?"
+    options:
+      - "Drift, because people and the world behave differently from in the training data"
+      - "A memory leak"
+      - "Too many users"
+    why: "The program is unchanged, but its assumptions no longer hold. So you need to compare inputs and results with the time of training."
+---
+
+A chef has a wonderful recipe. But a restaurant is more: suppliers, a cold store, clean pans, a menu that is up to date, and someone who tastes before it goes out. If the salt suddenly comes from another supplier and is twice as strong, the recipe no longer helps.
+
+In machine learning, the model is the recipe. This lesson is about the kitchen.
+
+## The circle
+
+<Scene d={`
+d: store 0,0 "Data"
+f: cache 5,0 "Feature store" hot
+t: big 10,0 "Training"
+r: service 14.6,0 "Model register"
+s: server 14.6,5.8 "Serving"
+w: clock 9.4,5.8 "Watching"
+d ~ f "calculate once"
+f > t "as it was then"
+t > r "v14, with results"
+r > s "5% first"
+s ~ w "results"
+`} caption="Data becomes features, features become a model, and the model gives answers. The watching closes the circle: time to train again?" />
+
+## Features
+
+A model does not understand "Ana". It understands numbers: 14 purchases in 30 days, an average of 32.50, last visit 2 hours ago. Such a number is called a **feature**.
+
+It is needed **twice**:
+
+- **In training**: for 100 million old examples, at night, out of the [warehouse](/learn/ai-and-data/data-warehouse).
+- **Live**: for one person, in 5 milliseconds.
+
+Often two people write this twice, once in SQL and once in Java. One counts cancelled orders, and the other does not. The model learned with one number, and now gets the other. Nothing crashes. It is merely a bit worse, and nobody knows why.
+
+A **feature store** solves this: **one** definition, two places. A cheap one with the whole history for training, and a quick one such as Redis with only the current value.
+
+## No looking into the future
+
+You want to predict whether a customer will cancel, and train with last year's customers. One feature is "number of support calls". But you take **today's** number, and people who cancelled had called to do exactly that. In the test: 99% right. In reality: useless.
+
+For each example, take only what was known **at that moment**. This is called *point-in-time correct*, and it is the hardest and most valuable thing a feature store does.
+
+A result that is too good to be true is not.
+
+## Training you can repeat
+
+Half a year later, somebody asks, "Why does the model reject this loan?" You must be able to say with **which** data, code and settings it was made.
+
+Therefore, training is a [pipeline](/learn/ai-and-data/data-pipelines) and not a notebook on someone's laptop:
+
+1. Fetch data as of a fixed date
+2. Check it
+3. Train
+4. Test against the present model, **also for small groups**
+5. Put it in the register if it is better
+
+Long training jobs save a **checkpoint** every few minutes. With hundreds of machines, one is always failing.
+
+## The register
+
+A list of all models: version, data, code, results, who approved it, where it is running. The files lie in object storage.
+
+This lets you do two things that matter in an emergency: say **what** is running, and **go back** to v13 within a minute.
+
+A new model is a new [release](/learn/operations/deploy-strategies). First in the shadow, then 5%, then everybody.
+
+## Growing old
+
+An ordinary program does tomorrow what it did today. A model does as well, but the world has moved on.
+
+- **The inputs change.** A new country, a new phone, an app that suddenly sends metres instead of kilometres.
+- **The rules change.** In spring 2020, nearly every model for shopping, travel and traffic was suddenly wrong.
+- **People react.** Fraudsters learn what is noticed.
+
+What to watch, from fast to slow:
+
+| What | When do you know? |
+|---|---|
+| Speed, errors | At once |
+| Inputs: average, empty values, distribution | After minutes |
+| Outputs: suddenly 30% instead of 5% rejected? | After minutes |
+| Was the prediction right? | After days or months |
+
+The last one is what matters, but often you have to wait: whether a loan is repaid shows after a year. So the first three must act as an early warning.
+
+**When should you train again?** At fixed times, such as every week, or when the watch raises the alarm. In both cases automatically, with a test at the end that is allowed to say no.
+
+## How much of this do you need?
+
+One model, trained once a month: a script in Git, a folder with dates, one alarm. Honestly, no more.
+
+A platform is worthwhile when **several teams** solve the same problems again and again. With ten models, a register. With several live models that share features, a feature store. Not earlier.
+
+<Note kind="real" title="First without">
+Before you train anything, write down the simplest rule that comes to mind: "Whoever has not visited for 30 days will cancel." Measure how good it is. It is ready in an hour, and it is the line that every model must beat. Surprisingly often, it is enough.
+</Note>
+
+<Fold title="Practice: since Tuesday, 12% more customers have been rejected">
+The loan model is unchanged since January. No errors, normal speed. Where do you look?
+
+1. **Is it real?** Perhaps other people are applying. Divide by country, app version, source. You find that it affects only people using the new app version, which came out on Tuesday.
+2. **Which input is different?** Compare the features before and after Tuesday. "Income" has the same average. "Months at current address" was 54 on average and is now 4.5.
+3. **Why?** The new app asks for **years**, because a designer found that friendlier. The number 4.5 is right, but the unit has changed.
+4. **Repair.** Convert in the backend at once. And **do not train again**: the model is healthy, and it was given the wrong food.
+5. **Those affected.** People were rejected wrongly. Find them, check them again, and write to them. This is part of the repair.
+6. **Prevention.** A check at the entrance: if the average of a feature moves by more than 30% in a day, raise the alarm. And a data contract between the app and the model, with units.
+
+The mistake was made in a friendly sentence in a form. It surfaced three systems later, as a slightly higher number. That is typical. This is why experienced people look first at the **inputs**, and only then at the model.
+</Fold>

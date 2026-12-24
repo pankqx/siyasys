@@ -1,0 +1,153 @@
+---
+minutes: 13
+idea: "From millions of things, pick ten that this person will like. Fetch widely, sort carefully, and watch out for the echo."
+recap:
+  - "First find a few hundred candidates cheaply, and then sort them with an expensive model."
+  - "Similar people and similar things both become points in one space."
+  - "Decide with care what you reward, because the system will deliver exactly that."
+  - "Recommendations influence the data they learn from, so always mix in something unexpected."
+quiz:
+  - q: "Why not give every one of 10 million products to the best model?"
+    options:
+      - "At a tenth of a millisecond each, it would take over 15 minutes for each page"
+      - "The model would forget the first ones"
+      - "Customers do not want so many"
+    why: "So a cheap step first selects a few hundred, and only these are judged carefully."
+  - q: "You reward only clicks. What will probably happen?"
+    options:
+      - "Lurid pictures and headlines rise, although people are disappointed afterwards"
+      - "Sales double"
+      - "Nothing"
+    why: "The model learns what you measure, and not what you mean. Therefore, combine it with later signs such as purchases, returns or time spent."
+  - q: "A new product has never been clicked. How does it get a chance?"
+    options:
+      - "Through its properties, and a small share of places reserved for trying things out"
+      - "Not at all, until somebody finds it by chance"
+      - "By copying the clicks of the best seller"
+    why: "This is the cold start. Without deliberate trying, the system only ever shows what it already knows."
+---
+
+A good bookseller knows you. "You liked the one about the lighthouse? Then take this one." They do not know every one of the 80,000 books by heart. They walk to two or three shelves, take out a handful and then think carefully about **you**.
+
+Exactly these two steps, going to the shelf and thinking carefully, are the architecture of every large recommendation system.
+
+## Two steps
+
+```text
+10,000,000 products
+      ↓  candidates: cheap, wide          ~ 10 ms
+     500
+      ↓  ranking: expensive, careful      ~ 50 ms
+      50
+      ↓  rules: variety, stock, taste     ~  5 ms
+      10
+```
+
+## Step 1: candidates
+
+Take several simple sources, and put their results together:
+
+- **Similar to what you have looked at**
+- **Liked by people like you**
+- **Popular in your area right now**
+- **New from sellers you follow**
+
+If one source is down, the others still deliver. Missing something good here is the only real mistake, since what is not fetched can never be shown.
+
+**How do you know what is similar?** From behaviour. Whoever buys a tent often buys a sleeping bag. If you look at millions of purchases, every product gets a place in a space with perhaps 128 directions, close to those it is bought with. And each person gets a place too, near what they like. "What suits Ana?" becomes "What lies near Ana?" This is what [vector search](/learn/ai-and-data/vector-search) can do in milliseconds.
+
+The usual model is the **two-tower model**: one half turns people into points, the other turns products into points. The product points can be calculated in advance.
+
+## Step 2: ranking
+
+Now 500, and each gets a proper look. The model sees:
+
+- **The person**: age of the account, last purchases, usual price
+- **The product**: price, rating, delivery time
+- **Both together**: have they seen it before? how often?
+- **The moment**: mobile, Sunday evening, the last three clicks
+
+And it predicts **probabilities**: click 12%, purchase 2%, return 0.3%.
+
+## What do you want, actually?
+
+From these, you make one number:
+
+```text
+score = 1 × click + 20 × purchase − 30 × return
+```
+
+This line is the most important in the whole system, and it is not technical. If you reward clicks, you get screaming pictures. If you reward watching time, you get things that people cannot stop watching, although they are sorry later. The system will **reliably** deliver what you ask for.
+
+So include signals that come late: did they return it? Come back next month? Tap on "not interested"?
+
+## Step 3: rules
+
+Ten tents one below the other are ten good single results and one bad list. So at the end: no more than two of a kind, nothing that is sold out, nothing they bought yesterday, and one place for something new.
+
+## The picture
+
+<Scene d={`
+u: phone 0,0 "Ana opens"
+r: server 5,0 "Recommender" hot
+c: tree 10,-3.8 "500 near Ana"
+f: cache 10.4,0 "Facts, fresh"
+m: big 8.4,5.6 "Ranking model"
+q: queue 0,5.6 "What Ana did"
+t: worker 0,11 "Learns, nightly"
+u > r "home page"
+r > c "candidates?"
+r > f "who, what, now?"
+r > m "please sort 500"
+r > u "10 products"
+u ~ q "looked, bought"
+q ~ t
+`} caption="From left to right, the quick path in under 100 milliseconds. Downwards, the slow one, on which the system learns." />
+
+## The echo
+
+The system shows Ana tents. So she clicks on tents. So it learns that she likes tents. After four weeks, she sees nothing else.
+
+The data on which you learn was **made by your own recommendations**. You only know what people think of things you have shown. Three remedies:
+
+- **Try things out.** 2 to 5% of places go to something uncertain. It costs a little today and teaches you something for tomorrow.
+- **Take position into account.** What is at the top gets clicked, simply because it is at the top. Tell the model where it stood.
+- **A small group without personal recommendations.** It shows you whether the whole effort is worth it.
+
+## The first visit
+
+**New person**: popular things from their region, and react immediately to the first two clicks. **New product**: use the text, picture and category, and give it some of the places for trying out.
+
+## Is it any good?
+
+Offline, you test with old data: would the model have placed what was really bought near the top? This only sorts out bad ideas. Only a [comparison with real people](/learn/building-blocks/feature-flags) decides, over weeks and not hours. New things are always interesting for some days.
+
+## What if something breaks?
+
+| Failure | What you show |
+|---|---|
+| The ranking model | Candidates sorted by popularity |
+| Fresh facts | Yesterday's |
+| Everything | A fixed list of best sellers, from the [cache](/learn/caching/why-caching) |
+
+The home page must never wait for recommendations. Set a limit of 100 ms, and then take the fixed list.
+
+<Note title="Do you need all this?">
+With 500 products: no. "Others also bought" is a single SQL query, runs every night, and in many shops brings the largest part of the benefit. Begin there.
+</Note>
+
+<Fold title="Think first: the birthday present">
+Ben buys one doll for his niece. For three months, he sees dolls everywhere. Annoying, a little silly, and everyone knows it. Why is it so difficult to avoid?
+
+The system sees **one event**, and not the reason. A purchase is normally the strongest signal of all. That is exactly the trap.
+
+What could help?
+
+- **Some things are bought only once.** Whoever has bought a washing machine does not need another. Learn for each category how soon people buy again. Nappies: next week. Washing machine: in ten years.
+- **Weigh against the rest.** One doll among 200 purchases of books is probably an exception. Do not let a single event tip the whole picture.
+- **Hints**: gift wrapping, a different delivery address, December.
+- **Let Ben decide.** "Do not use for recommendations", one tap on the purchase. The most honest signal there is, and the easiest to build.
+- **Forget.** Let the influence of each event fade over weeks.
+
+There is also a more serious side. What a system concludes may be private: a pregnancy, an illness, a separation. There are recommendations that are **right** and still must not be shown. Whole categories belong on a list that is never used for personal suggestions. No model finds this out by itself. Somebody has to decide it.
+</Fold>

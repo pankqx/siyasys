@@ -1,0 +1,116 @@
+---
+minutes: 11
+idea: "A good question saves more work than a good server. Find out what is really needed, and write down what is not."
+recap:
+  - "Ask about people, actions, numbers and limits, and why this is wanted at all."
+  - "Only questions whose answer changes the design are worth the time."
+  - "If nobody knows the answer, make an assumption, say it aloud and write it down."
+  - "A list of what is not being built is as important as the other one."
+quiz:
+  - q: "Which question helps the design most?"
+    options:
+      - "May a message be lost, or must it arrive in any case?"
+      - "Which colour is the button?"
+      - "Which programming language do you like?"
+    why: "The first decides about queues, confirmations and copies. The others change nothing in the picture."
+  - q: "'\"The system should be fast.\" What do you answer?'"
+    options:
+      - "'\"Is it enough if 99% of pages appear in under a second?\"'"
+      - "'\"Of course.\"'"
+      - "'\"Then we need a cache.\"'"
+    why: "'\"Fast\" cannot be built or checked. A suggested number can be agreed to or corrected.'"
+  - q: "Nobody knows how many users there will be. What do you do?"
+    options:
+      - "Assume a number, write it down, and say at which number the design would change"
+      - "Wait until somebody knows"
+      - "Plan for a billion to be safe"
+    why: "With an assumption you can go on, and with the limit everybody knows when to talk again."
+---
+
+Someone comes to a doctor and says, "I need a painkiller." A poor doctor prescribes one. A good one asks, "Where does it hurt? Since when? What happened?" Perhaps the shoe is too small.
+
+"We need a cache" is a request for a painkiller. "Design a chat" is, too.
+
+## Five directions
+
+**People.** Who uses it? How many? Where? On which devices? Who else: support, administrators, other systems?
+
+**Actions.** What are the three things that people do 95% of the time? What do they do before and after?
+
+**Quality.** How fast? How often may it be down? What may never happen? May somebody see old data, and for how long?
+
+**Limits.** Until when? With how many people? What already exists and has to stay? Which laws? Which budget?
+
+**Purpose.** Why now? How will we know in six months that it was worth it?
+
+The last question is asked least often and helps most. "We want a chat" may turn out to be "Customers call us because they do not know where their parcel is". Then perhaps a page with the parcel's status is the answer, and no chat is needed at all.
+
+## Questions that change something
+
+You could ask a hundred things. Before asking, check: **"If the answer is A, do I build something different from what I would build if it were B?"** If not, leave it.
+
+| Question | If yes | If no |
+|---|---|---|
+| Do all have to see the same number at once? | One owner, transactions | Caches, copies, counters |
+| May it take a minute? | Queue, batch | Directly, tight time limits |
+| Can it be read much more often than written? | Cache, CDN | Divide the writing |
+| Does it have to work offline? | Data on the device, resolve conflicts | Much simpler |
+| Is money or health involved? | Audit trail, checks, no guessing | More freedom |
+
+## Making adjectives into numbers
+
+| What is said | What you suggest |
+|---|---|
+| "fast" | 99% in under 300 ms |
+| "always available" | 99.9%, so 43 minutes a month |
+| "lots of data" | 2 TB now, twice that in a year |
+| "real time" | visible within 2 seconds |
+| "secure" | Who must not be able to do what? |
+
+Do not ask, "How fast?" People then say, "As fast as possible." Offer a number, and add what it costs: "Under 100 milliseconds is possible, but it doubles the bill. Is one second enough?" Suddenly, it is enough.
+
+## Not now
+
+Write the list visibly: "Not in the first version: video, groups above 100, translation."
+
+This list protects you. In four weeks, somebody will say, "But I thought …". And it is an offer: whoever thinks something belongs in there can say so **now**, while it is still free.
+
+In an interview, the same applies: "I leave out the payment process and assume it exists. Is that all right?" In 5 seconds, you have gained 10 minutes.
+
+## When nobody answers
+
+Often you hear, "What do you think?" In interviews, always. In a job, more often than you would expect. Then:
+
+1. **Assume** something plausible: "I assume 10 million people a day."
+2. **Say** what follows from it: "So about 5,000 requests a second."
+3. **Name the limit**: "Up to 20,000, this design holds."
+
+An assumption that has been said aloud is a good thing. A silent one is a trap.
+
+## The last sentence
+
+At the end, summarise in **one** breath:
+
+> "So we are building something that lets 10 million people share photos with friends. Viewing has to be fast, uploading may take a few seconds, and no photo may ever be lost. Comments come later. Is that right?"
+
+If everyone nods, you have a task. If somebody frowns, you have just saved yourself some weeks.
+
+<Fold title="Practice: 'We need real-time analytics'">
+The head of sales wants a dashboard "in real time". Your team estimates three months for a streaming platform. Ask first.
+
+> **What will you do with it?** "I look at it in the morning before the meeting."
+>
+> **If the numbers were from midnight, what would be missing?** "Hm. Nothing, actually. Oh, but on campaign days I want to see how it is going."
+>
+> **How often are there campaigns?** "Four times a year."
+>
+> **And what would you do then, if it goes badly?** "Raise the advertising budget."
+>
+> **How quickly can you do that?** "By midday."
+
+So: every night, a normal report. On four days a year, once an hour. That is **one** nightly job with a switch. Two days instead of three months.
+
+Nobody lied or was stupid here. "Real time" was simply the word for "I would like to know how it is going". People describe solutions, since these are easier to say than needs. The art lies in gently leading them back: **What happens then? And what do you do with it?**
+
+Never ask in order to win or to prevent something. Ask because you want to help. People notice the difference at once.
+</Fold>

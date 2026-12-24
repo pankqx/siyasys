@@ -1,0 +1,115 @@
+---
+minutes: 11
+idea: "Nobody can explain everything in depth. Choose the place where the design succeeds or fails, and go down until you reach solid ground."
+recap:
+  - "Dig where it is difficult, special to this problem, and expensive to change later."
+  - "Go down in steps: what, why, how exactly, what if, what does it cost."
+  - "Compare two real alternatives before you decide."
+  - "At the edge of your knowledge, say so, and reason from principles."
+quiz:
+  - q: "You are designing a ticket shop. Where should you go deep?"
+    options:
+      - "Reserving a seat without ever selling it twice"
+      - "The sign-in page"
+      - "The colours on the seating plan"
+    why: "This is what makes the task special. Sign-in is the same in every system and can be bought."
+  - q: "'\"We use Kafka here.\" What is missing for it to be a deep answer?'"
+    options:
+      - "Why, by which key it is divided, and what happens on failure or repetition"
+      - "The version number"
+      - "The logo"
+    why: "A product name is a beginning. Depth shows in what the choice entails."
+  - q: "You are asked something that you do not know. What is best?"
+    options:
+      - "'\"I don''t know exactly. I would expect this, because … and would check it like this.\"'"
+      - "Invent something with confidence"
+      - "Change the subject"
+    why: "Invented details are noticed, and cost trust in everything else. Honest reasoning wins it."
+---
+
+A doctor examines you. They do not X-ray every bone. They press here and there, ask, "Does this hurt?", and where it hurts, they look closely.
+
+A design has 15 boxes. For 12 of them, one sentence is enough. In 3, everything is decided. Finding these three is the skill.
+
+## Where does it hurt?
+
+Go over your picture and ask at each part:
+
+- **Is it special?** Every system has a sign-in. Only a few have a seating plan that 2 million people storm at once.
+- **Is it hot?** Where does the largest number from your estimate land?
+- **What must never happen?** Lost money, a double seat, a leak.
+- **What is difficult to change later?** Keys for dividing data, the API to the outside, the data model.
+
+If a part gets two yeses, dig there.
+
+| Task | Here |
+|---|---|
+| Chat | Delivery to offline people, order |
+| Ride hailing | Finding drivers nearby, no double booking |
+| News feed | Stars with millions of followers |
+| Payments | An answer that never comes |
+| Search | Ranking, the slowest part |
+
+## Five steps down
+
+Take "messages are stored in a queue", and go down:
+
+1. **What?** "A queue between chat and notification."
+2. **Why?** "Notifications may be slow, and sending must not wait for them."
+3. **How exactly?** "Divided by recipient, so that order is kept for each person. 100 partitions, since we expect 50,000 a second."
+4. **What if?** "If a worker dies after sending, the message comes twice. So each has an ID, and the phone discards repeats."
+5. **What does it cost?** "One more system to run. For under 1,000 a second, I would take a table in the database."
+
+Most people stop at step 2. Steps 4 and 5 show that you have **run** something like this, or have thought it through as if you had.
+
+## Two real ways
+
+A choice without an alternative is not a choice. Name one that a sensible person could also have taken:
+
+> "For the seats, I could **lock** the row until payment, or enter a **hold** with an expiry time. The lock would be simpler, but it stays for 8 minutes and blocks connections. With the hold, I need a clean-up, but no one waits. I take the hold."
+
+Not good: "I could also use a text file." Nobody would. A straw man is noticed.
+
+## Offer the choice
+
+Do not dive in without a word. "There are two interesting places: the seats and the rush at the start. I would begin with the seats. All right?" You are leading, and the other can steer.
+
+Watch for signs. If they look at the clock or say "all right, clear", then come up. If they lean forward, stay.
+
+And come **back**: "To sum up, with a hold and expiry, no seat is sold twice. Now the rush." Without this sentence, both of you get lost down there.
+
+## What seniority looks like
+
+It is not about more technology. Compare:
+
+| Junior | Senior |
+|---|---|
+| "We take microservices" | "One team, so one program with clean borders" |
+| "We add a cache" | "What if the cache is empty? Does the database survive that?" |
+| "It scales" | "Up to about 20,000. After that, this part breaks first" |
+| "It is highly available" | "If the region fails, we lose up to 5 seconds of data. Is that all right?" |
+| Explains how it works | Explains how it **fails** |
+
+A senior also asks who gets up at night when it breaks, how to move from the old to the new, and what it costs each month.
+
+## The bottom
+
+At some point, you reach the edge of your knowledge. That is normal and even intended: a good interviewer digs until they find it. Three sentences help:
+
+- "I have not used this. From the principle, I would expect …"
+- "I am not sure whether it is A or B. The test would be …"
+- "That is a detail I would look up. What matters for the design is only that …"
+
+Preparing also means: know **three** things really deeply. A database, a queue, something of your own. In these, you can go down as far as anyone wants. They carry you when it becomes difficult elsewhere.
+
+<Fold title="Practice: dig in one place">
+"Sessions are in Redis." Go down the five steps before you read on.
+
+1. **What?** After signing in, each request brings a random token. In Redis, it says to whom it belongs.
+2. **Why?** So that servers remain [stateless](/learn/scaling/stateless), and because it is asked with every request: under 1 ms instead of 5.
+3. **How exactly?** Key = hash of the token, so that a stolen copy of Redis does not contain usable tokens. Value: person, rights, device. Expires after 30 days, extended with each use, but written at most once an hour, or else each read request would become a write. 10 million sessions × 300 bytes = 3 GB. One node with a replica is enough.
+4. **What if?** Redis fails: the replica takes over, and the last second of sign-ins is lost. A few people have to sign in again. Acceptable. If **everything** is gone, 10 million people sign in at the same time, and password checks are deliberately [slow](/learn/security/authentication). That would bring us down! So also store sessions in the database and refill from there.
+5. **What does it cost?** One more system. With 10,000 people, I would keep sessions only in the database.
+
+At step 4, there was something you did not see before: not the failure of Redis is the danger but the **wave** after it. Such discoveries are why you dig. If nothing surprises you, you have not gone deep enough.
+</Fold>

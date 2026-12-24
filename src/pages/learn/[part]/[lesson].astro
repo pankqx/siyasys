@@ -53,6 +53,7 @@ const pal = PALETTES[l.pi];
         <section class="recap"><h2>Remember this</h2><ul>{d.recap.map((r) => <li>{r}</li>)}</ul></section>
         <Quiz client:visible id={l.id} items={items} />
         <div class="done"><button class="btn" id="mark" aria-pressed="false">Mark as finished</button>{next && <a class="btn quiet" href={`/learn/${next.id}`}>Next: {next.title}</a>}</div>
+        {!next && <Note title="You have reached the end"><p>From one server at dawn to a billion people at night. If you skipped lessons, <a href="/course">the syllabus</a> shows you which ones, and <a href="/lab">the lab</a> is always open.</p></Note>}
         {prev && <p class="prev"><a href={`/learn/${prev.id}`}>Go back to {prev.title}</a></p>}
       </div>
     </div>

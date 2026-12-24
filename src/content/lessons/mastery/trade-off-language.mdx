@@ -1,0 +1,114 @@
+---
+minutes: 10
+idea: "'\"It depends\" is only the beginning of an answer. Say what it depends on, what you gain, what you give up, and then decide.'"
+recap:
+  - "Every choice has a price. Whoever names none has not found it yet."
+  - "The pattern: options, what matters here, decision, price, when I would change my mind."
+  - "Judge how hard a step is to take back, and spend your time accordingly."
+  - "Argue with the goal, not with taste, and not against people."
+quiz:
+  - q: "Which sentence is the strongest?"
+    options:
+      - "'\"I take Postgres, since we need transactions and have 200 writes a second. Above 20,000, I would look again.\"'"
+      - "'\"Postgres is the best database.\"'"
+      - "'\"It depends.\"'"
+    why: "It contains the reason, the number and the limit. Others can check it or contradict it."
+  - q: "A decision can be changed back in one afternoon. How long should you discuss it?"
+    options:
+      - "Briefly. Try it out and look"
+      - "Until everybody agrees"
+      - "At least a week"
+    why: "Thoroughness is for one-way doors. With a two-way door, the attempt is cheaper than the debate."
+  - q: "Two colleagues argue about two databases for an hour. What helps most?"
+    options:
+      - "Agree first on what is most important here, and then compare both against that"
+      - "A vote"
+      - "Take a third one"
+    why: "Most often, they are not arguing about databases, but have different goals in mind without saying so."
+---
+
+"Should we take the train or the car?" "It depends." True, and quite useless. "With three children and luggage, the car. It takes an hour longer and we cannot read, but we only have to load once. If it snows, the train." Now one can say yes or no.
+
+## Five parts
+
+> **Options:** "We could calculate the feed when reading or deliver it when writing."
+>
+> **What matters here:** "People open it 20 times a day and post once a week. Reading has to be fast."
+>
+> **Decision:** "So deliver when writing."
+>
+> **Price:** "We store each post many times, and with stars it becomes slow."
+>
+> **When I would change my mind:** "If someone has more than 100,000 followers, we do it the other way for them."
+
+Practise this until it comes by itself. The last two parts are what most leave out, and what experienced people listen for.
+
+## The great scales
+
+Nearly every question in this course lies on one of these:
+
+| More of this | Costs this |
+|---|---|
+| Fresh and equal everywhere | Speed, availability |
+| Fast reading | More work when writing, more storage |
+| Durability | Time with each write |
+| Independence of teams | Network, operation, overview |
+| Flexibility | Simplicity |
+| Low price | Reserve for bad days |
+| Security | Convenience |
+| Finished quickly | Work later |
+
+If you hear a suggestion and somebody names only the left side, ask kindly about the right.
+
+## How large is it?
+
+"A is faster than B" does not help. **How much** faster, and does it matter here?
+
+"A needs 2 ms, B needs 9. The page has 300 ms, so nobody will notice. But B, we already run." With numbers, many debates simply disappear.
+
+## One-way or two-way doors
+
+Some decisions are doors that you can go back through: a cache, a button, a library behind an interface. Decide quickly, and look what happens.
+
+Others close behind you: the key by which data is divided, a public API, the deletion of data, the choice of a cloud with everything in it. Here, take time, ask others, sleep on it.
+
+The commonest waste: a week of debate about a two-way door, and five minutes for a one-way one. And the finest trick: turn a one-way door into a two-way one. A [flag](/learn/building-blocks/feature-flags), a [parallel run](/learn/mastery/evolving-legacy), a thin layer in between.
+
+## Boring is good
+
+Every new technology costs attention. Dan McKinley's picture for this: a team has perhaps three **innovation tokens**. Spend them where it makes your product special, and take what is well-known for everything else.
+
+"We know how it breaks" is one of the best arguments there is for a technology.
+
+## Disagreeing
+
+- **Clarify the goal first.** "What matters most to us here?" Often, people argue about databases and mean different goals.
+- **Make the other side strong.** "The best argument for your way is … Have I understood it correctly?" Only then your own.
+- **Ask what would convince you.** "If the test shows more than 5,000 a second, I am with you." Then measure, instead of arguing.
+- **Decide, and then pull together.** "I would do it differently, but let us do it your way, and look again in March." This is not weakness. A team that argues every month about what has been decided gets nowhere.
+
+## Sentences to take with you
+
+- "What would have to be true for that to be the better choice?"
+- "What do we lose by it?"
+- "What is the simplest thing that could be enough?"
+- "At which number does this break?"
+- "How do we get out again?"
+
+<Fold title="Practice: SQL or NoSQL?">
+In an interview you are asked, "SQL or NoSQL for a shop?" Begin with the five parts, before reading on.
+
+A weak answer: "NoSQL, because it scales better."
+
+A better one:
+
+> "For **orders and stock**, I take a relational database. An order touches several tables, and either everything or nothing should happen. We estimated 50 orders a second, and one machine can manage a hundred times that.
+>
+> The price: if we grow a thousandfold one day, we will have to divide it, and that is work. I would cut by customer, so I will put the customer number into every table today. This costs nothing.
+>
+> For the **shopping basket**, a key-value store would do too: always one key, a lot of writing, and losing one would be annoying but not terrible. But to start with, I would put it into the same database. One system fewer to look after.
+>
+> I would change my mind if we had 20,000 writes a second or if products had completely different fields. For the latter, though, a JSON column would do first."
+
+Do you notice? The question was "A or B", and the answer divided it: **for what?** Most either-or questions fall apart if you ask that. And the answer included what to do **today** so that tomorrow's change remains cheap. That is perhaps the most valuable habit of all.
+</Fold>

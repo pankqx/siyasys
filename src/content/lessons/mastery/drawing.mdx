@@ -1,0 +1,124 @@
+---
+minutes: 11
+idea: "A drawing should answer one question for one reader. Several simple pictures are better than one that shows everything."
+recap:
+  - "Decide first who is looking and what they want to know."
+  - "C4 zooms in stages, from the system in its world down to the parts inside."
+  - "A sequence diagram shows time, and is best for finding mistakes."
+  - "Every arrow needs a word, and every picture a title and a date."
+quiz:
+  - q: "You want to explain what happens if the payment service answers twice. Which picture?"
+    options:
+      - "A sequence diagram"
+      - "A map of all servers"
+      - "A table of costs"
+    why: "It is about the order of messages over time, and exactly that is what the vertical axis shows."
+  - q: "What is most often missing from arrows?"
+    options:
+      - "What moves along them"
+      - "A shadow"
+      - "A second arrowhead"
+    why: "A line between two boxes only says \"something\". \"Sends the order, waits for the answer\" says what matters."
+  - q: "The director asks how the system fits in with others. Which level?"
+    options:
+      - "The outermost, with the system as one box, and people and neighbours around it"
+      - "The one with all classes"
+      - "The network plan"
+    why: "They want to know who depends on whom. Details inside would only hide the answer."
+---
+
+For a journey across the country, you take a map with motorways. In the city, a street map. In the museum, the plan of the building. Nobody prints one map with everything on it, since one could not read a thing.
+
+And yet this is just what often hangs on the wall in companies: 90 boxes, 200 lines, and nobody dares to ask.
+
+## First two questions
+
+**Who is looking?** A new colleague, the director, the security department, you at three in the morning?
+
+**What do they want to know?** One picture, **one** question. Write it above as a title. Not "Architecture", but "How does an order get to the warehouse?"
+
+## Zooming with C4
+
+Simon Brown suggested four levels, like zooming in on a map:
+
+| Level | Shows | For |
+|---|---|---|
+| 1. **Context** | Your system as **one** box, with people and neighbours around it | Everybody |
+| 2. **Containers** | What runs on its own: app, server, database, queue | The team, operations |
+| 3. **Components** | The parts inside one of these | Whoever works on it |
+| 4. **Code** | Classes | Almost nobody. The editor shows this better |
+
+Levels 1 and 2 are enough for most. "Container" here means anything that can be started separately, and has nothing to do with [Docker](/learn/operations/containers).
+
+<Scene d={`
+c: person 0,0 "Customer"
+w: server 5,0 "Web server"
+o: service 10,0 "Order service"
+d: db 10,-5.4 "Orders"
+q: queue 10,5.6 "Order events"
+l: worker 5,5.6 "Warehouse job"
+p: gate 15,0 "Payment (external)"
+c > w "HTTPS"
+w > o "place order"
+o > p "charge 42.00"
+o > d "saves"
+o ~ q "order paid"
+q ~ l "pack it"
+`} caption="Level 2 for “How does an order get to the warehouse?” Every arrow says what moves. Solid for waiting, dotted for later." />
+
+## Time: the sequence diagram
+
+A map does not show **when** something happens. For that, there is this:
+
+```text
+Customer      Web        Orders       Payment
+   │  buy      │            │            │
+   ├──────────>│  create    │            │
+   │           ├───────────>│  charge    │
+   │           │            ├───────────>│
+   │           │            │     … no answer for 3 s
+   │           │            ├───────────>│  again, same key
+   │           │            │<───────────┤  ok
+   │<──────────┴────────────┤            │
+```
+
+Each participant has a line, and time runs downwards. Draw the good case first. Then ask at **each** arrow: "What if this does not arrive?" No other picture finds so many mistakes in so little time.
+
+## States
+
+For something with a life of its own, such as an order, draw its states: `open → paid → sent → delivered`, and from each the ways to `cancelled`. Then ask, "Can it go from sent back to open?" Missing arrows are missing features, and forbidden ones are your protection.
+
+## Craft
+
+- **A word on each arrow.** "Uses" is not a word. "Asks for the price" is.
+- **One meaning for each direction.** Usually: from the one who asks to the one who answers.
+- **Same shape, same meaning.** Databases are always cylinders. If a colour means something, say what.
+- **7 to 10 boxes.** If there are more, zoom out or make two pictures.
+- **Left to right or top to bottom**, the way people read. Avoid crossings.
+- **Names as in the code.** If it is called `checkout-api`, do not write "Shop service".
+- **Title, date, owner.** An undated picture is a rumour.
+
+## Keeping it true
+
+Pictures go out of date. A small remedy: write them **as text**, and put them next to the code. Tools such as Mermaid, PlantUML or Structurizr turn text into pictures. Then a change to the system and one to the picture are in the same commit, and colleagues see both.
+
+And draw less. Three pictures that are right beat thirty of which nobody knows which are.
+
+## On the board
+
+In an interview or meeting, boxes with a word in them are enough. Leave **space** around the first box, because everything grows. Do not draw in silence, but follow your finger with your words: "The order comes in here …"
+
+And do not tidy up. A crossed-out box with "too slow because …" beside it tells how you think.
+
+<Fold title="Practice: rescue the wall poster">
+Your new team has a poster with 74 boxes. You want to know why orders sometimes arrive twice. The poster does not help. What do you do?
+
+1. **Ask your question of it**: "How does an order get to the warehouse?" Go through the boxes, and mark only those that an order touches. 9 remain.
+2. **Draw these 9 afresh**, from left to right. At every arrow, write what moves along it. At three, nobody in the room knows. These three are worth more than the whole poster.
+3. **Now with time.** A sequence diagram for these 9. At each arrow: "And if it does not arrive?" At the seventh, there is silence. The warehouse job acknowledges the message **before** it has saved that it is packing. And in another place, the event is sent again after a time limit.
+4. **There it is.** No [idempotency key](/learn/apis/idempotency), and two senders.
+
+It took an hour and a sheet of paper. You did not search through the code, you drew until something did not fit.
+
+That is the real purpose of drawing. The picture for others is a by-product. First of all, you draw to find out what you have **not** understood.
+</Fold>

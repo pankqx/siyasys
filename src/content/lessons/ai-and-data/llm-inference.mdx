@@ -1,0 +1,141 @@
+---
+minutes: 14
+idea: "A language model writes one small piece at a time, and must remember everything so far. Memory, not calculation, is usually the limit."
+recap:
+  - "Reading the question happens in one go. Writing the answer happens token by token."
+  - "The KV cache saves repeated work, but it grows with every token and every user."
+  - "Continuous batching lets new requests get on at any moment and finished ones get off."
+  - "Measure two times: until the first token, and between the tokens."
+quiz:
+  - q: "Why does the first word take longer than the next ones?"
+    options:
+      - "The model must first read the entire question, before it can write anything"
+      - "The server has to wake up"
+      - "The first word is the most difficult"
+    why: "Reading takes longer with a longer question. After that, each step only processes one new token."
+  - q: "What is stored in the KV cache?"
+    options:
+      - "Intermediate results for all previous tokens of this conversation"
+      - "Finished answers to common questions"
+      - "The weights of the model"
+    why: "Without it, the model would have to work through the whole text again for each new token."
+  - q: "What is the advantage of continuous batching over fixed bundles?"
+    options:
+      - "A short answer leaves its place at once, and the next request takes it"
+      - "All answers become equally long"
+      - "It needs no memory"
+    why: "With fixed bundles, everybody waits for the longest answer, and the empty places cost money."
+---
+
+Imagine a storyteller who thinks for a moment about each single word. To do this, they go through the whole story in their head: "Once, upon, a, time, there, was, a…" and then say "king".
+
+Going through everything again for each word would be tiring. So they make **notes** as they go along. And with a hundred listeners, each wanting a different story, they need a hundred notebooks at the same time. Soon the table is full.
+
+That is precisely how a language model works on a server.
+
+## Tokens
+
+The model does not read words, but **tokens**: common pieces of text. "Unbelievable" may be three. As a rule of thumb for English, 100 tokens are about 75 words. For other languages it is often more, sometimes much more.
+
+You pay for tokens, wait for tokens, and run out of memory because of tokens. Everything in this lesson is measured in them.
+
+## Two phases
+
+**1. Reading** (prefill). The whole question goes through the model **in one go**. A GPU loves this, since it is parallel work. The limit is computing power.
+
+**2. Writing** (decode). One token. Append it. The next token. Each time, all the weights of the model must be fetched from memory for a tiny calculation. The limit is **how quickly memory delivers**.
+
+So there are two times that people feel:
+
+- **Time to first token**: how long is the silence? Under a second feels alive.
+- **Time between tokens**: is it as fast as I read? About 10 to 20 a second is enough for reading along.
+
+That is why answers are **streamed**, word by word. The whole answer takes just as long, but the waiting disappears.
+
+## The notebook
+
+For each token, the model calculates intermediate results in each layer, called key and value. If you keep them, only the newest token has to be calculated. This is the **KV cache**.
+
+It is large. A mid-size model with 8 billion weights needs around **130 KB for each token**. A conversation with 8,000 tokens: 1 GB. For one single user!
+
+<Sim name="tokens" />
+
+Play with the controls. You will notice that the weights are there only once, but the notebooks grow with **every user and every token**. Usually, they decide how many can be served at the same time.
+
+## Getting on and off
+
+With pictures, all requests in a bundle take the same time. With text, one answer has 5 tokens and another has 2,000. In a fixed bundle, 31 finished passengers would wait for the last.
+
+**Continuous batching**: after **every token**, look around. Who has finished gets off. Who is waiting gets on. The bus never stops. This alone often brings several times the throughput.
+
+<Scene d={`
+u: crowd 0,0 "Questions"
+r: gate 4.8,0 "Same start? Same GPU"
+q: queue 9.6,0 "Waiting to get on"
+p: big 14.6,0 "Reads questions"
+d: service 14.6,7.6 "Writes, by token" hot
+k: cache 9.2,7.6 "Notebooks"
+u > r "prompt"
+r > q
+q > p "a place is free"
+p > d "notebook"
+d ~ k "grows"
+`} caption="Reading and writing need different things. Large systems separate the two, so that a long question does not interrupt those who are writing." />
+
+## Saving
+
+**Sharing the beginning.** Thousands of conversations start with the same instructions. Read them **once**, and keep the notebook for all. This is prefix or prompt caching. For it to work, what is constant must come **first**, and what changes (such as the time) last. And send requests with the same beginning to the same GPU.
+
+**Coarser numbers.** The weights in 4 or 8 bits instead of 16. Less memory, and since memory is the limit, also faster.
+
+**Pages instead of blocks.** Do not reserve space for the longest possible answer, but hand out the notebook in small pages, just as an operating system does. This is the idea behind vLLM's PagedAttention.
+
+**Guessing ahead** (speculative decoding). A tiny model quickly suggests four tokens. The large one checks all four **in one step**, and takes those that it would have written itself. The result is the same, only faster.
+
+**Several GPUs.** If the model does not fit into one, divide it: each layer across several cards in the same machine, connected as fast as possible.
+
+You do not have to build any of this. vLLM, SGLang and TensorRT-LLM can do it. But you must **understand** it to set them up correctly.
+
+## When it is full
+
+Memory runs out in the middle of an answer? Then somebody must get off: throw away their notebook, and read everything again later. If this happens constantly, all become slow. So let fewer on, and [reject honestly](/learn/reliability/load-shedding).
+
+Limit each customer by **tokens** and not by requests. One request can cost a thousand times as much as another.
+
+## Your own or rented?
+
+| Rent through an API | Run it yourself |
+|---|---|
+| You pay for each token | You pay for each hour, used or not |
+| Works today | Weeks of work, constant care |
+| The strongest models | Open models |
+| Data leaves the house, by contract | Everything stays in the house |
+
+Running it yourself is only worthwhile with steady load. A GPU that is busy for 10% of the time makes each token ten times as expensive.
+
+<Note title="Always limit the length">
+Without an upper limit, a model may write until the memory is full or your budget is empty. Set one for every request, and stop when the user has closed the window.
+</Note>
+
+<Fold title="Practice: how many conversations fit on one card?">
+A card with 80 GB. A model with 8 billion weights in 16 bits. Each token needs 128 KB of notebook. Conversations have 4,000 tokens on average.
+
+```text
+weights          8 billion × 2 bytes      = 16 GB
+reserve          for calculating            ≈  8 GB
+left for notes   80 − 16 − 8               = 56 GB
+one notebook     4,000 × 128 KB            ≈ 0.5 GB
+at once          56 ÷ 0.5                  ≈ 110 conversations
+```
+
+**Now the document assistant**: each user uploads 60,000 tokens. One notebook: 7.7 GB. At once: **7**. The same card, the same model, but fifteen times fewer.
+
+What helps?
+
+- **Do they all ask about the same document?** Then share the beginning. One notebook for all, plus a little for each.
+- **Send less.** Does the model need the whole document, or only the three relevant pages? This is what [retrieval](/learn/ai-and-data/rag) is for.
+- **Weights in 4 bits**: 4 instead of 16 GB, so 68 for notes. Only 8 instead of 7. Not worthwhile here!
+- **Notebook in 8 bits**: half the size, 14 instead of 7.
+
+You see that the usual advice, "make the weights smaller", hardly helps in this case. Always do the sum first, to see what the memory is actually spent on.
+</Fold>

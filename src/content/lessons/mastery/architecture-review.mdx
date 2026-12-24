@@ -1,0 +1,126 @@
+---
+minutes: 11
+idea: "Look at a design with fresh eyes before reality does. Ask questions in a fixed order, and play through the failures."
+recap:
+  - "A review checks whether the design fits the goals, not whether it is to your taste."
+  - "Go through one process completely, and at every arrow ask what happens if it is missing."
+  - "Sort the risks by probability, damage, and how hard they are to reverse."
+  - "The result is a short list: must before the start, should soon, and all right like this."
+quiz:
+  - q: "What do you ask first?"
+    options:
+      - "What the system has to achieve, and for whom"
+      - "Which language it is written in"
+      - "Whether there is a cache"
+    why: "Without a goal, there is no \"good\" or \"bad\", only taste. Half of all disputes end with this question."
+  - q: "What is a pre-mortem?"
+    options:
+      - "You imagine that the project has failed in a year, and collect the reasons"
+      - "An analysis after an outage"
+      - "A backup"
+    why: "Because failure is already assumed, people may say what they would otherwise keep to themselves out of politeness."
+  - q: "A review ends with 60 remarks. What is wrong?"
+    options:
+      - "Nobody can see which three are important"
+      - "There should have been 100"
+      - "Nothing, thoroughness is good"
+    why: "Sort by effect. A list in which everything counts the same is not worked through, or in the wrong order."
+---
+
+Before a plane takes off, the pilots go through a list. They have done it a thousand times. They still read each item aloud, because "I'm sure it's fine" is the most dangerous sentence in aviation.
+
+A review is no exam for the author. It is two pairs of eyes in front of the same windscreen.
+
+## In this order
+
+1. **Goal.** What must it be able to do, for whom, how well? Does the design solve **this**?
+2. **The numbers.** Do the estimates fit? Where is the reserve?
+3. **One process**, from the first click to the last disk. Aloud.
+4. **Failures.** The same again, with a red pen.
+5. **Data.** Who owns it? Can something be lost, contradict itself, leak?
+6. **Operation.** How does it get in, how do you see that it is ill, who gets up?
+7. **Cost and way.** Per month, and from today to there.
+
+And two questions that go before everything else: **"Do we need this?"** and **"Could it be simpler?"** The best result of a review is often a box that is crossed out.
+
+## Walking through the failures
+
+Go to **each** box and to **each** arrow, and ask the same four questions:
+
+| Question | Bad sign |
+|---|---|
+| What if it is **gone**? | "That won't happen" |
+| What if it is **slow**? | No time limit |
+| What if it comes **twice**? | "Then we would have two" |
+| What if it is **full**? | No limit anywhere |
+
+Slow is worse than gone. This is the row in which you will find the most.
+
+Then the large ones: a zone gone. A bad release. Someone deletes the wrong table. The certificate expires. The provider raises the price fourfold. One customer sends 100 times as much.
+
+## The checklist
+
+Print it out.
+
+**Load.** What breaks first, and at what number? Hot keys? What happens with an empty cache?
+
+**Reliability.** A time limit on every call? Repeats with pauses and a limit? Are repeated requests harmless? What can be left out in an emergency?
+
+**Data.** Exactly one owner for each fact? Backup, and when was it last **restored**? How long is data kept, and how is it deleted?
+
+**Security.** Who may do what, and where is this checked? Where are secrets? What does an attacker get who takes over this one server?
+
+**Operation.** Would we notice before the customer? Can one go back within five minutes? Is there a manual for the three most likely faults?
+
+**People.** Does the team know this technology? What if the one person who knows leaves?
+
+## Pre-mortem
+
+"It is a year from now. The project has failed miserably. Everyone take five minutes and write down why."
+
+It works astonishingly well. If you ask, "Are there risks?", people nod politely. But if the failure has already **happened**, then everyone wants to have known it. "The migration never got finished." "Payments could not manage December." "Nobody used it."
+
+## Sorting
+
+30 remarks help nobody. For each one: how probable? How bad? How hard to repair later?
+
+- **Must**, before the start: 1 to 5 points. Otherwise, no.
+- **Should**, in the next few weeks: with a name and a date.
+- **Accepted**: known and written down. "Without the second region, up to 4 hours down. The business has agreed."
+
+The third group is the difference between a **risk** and a **surprise**.
+
+## Behaving
+
+- Say first what is good, and mean it. Then they know what they should keep.
+- Ask: "How does it behave when …?" You often do not know something they do.
+- Separate **wrong** from **I would do it differently**. Say the second only if asked.
+- The author is present and decides. You advise.
+- As the author: write down, ask, do not defend yourself. Nobody is judging you.
+
+<Fold title="Practice: review in ten minutes">
+> "Photos are uploaded to our web server. It stores them on its disk, writes a row in the database, makes three sizes and sends an email to all followers. Then it answers. We have two web servers behind a load balancer. Backup of the database every night."
+>
+> Goal: 50,000 people, 10 uploads a second at peak.
+
+Take a sheet of paper. What do you find?
+
+**Must:**
+
+1. **Photos on the server's own disk**, but there are two servers. Every second photo is "not found". And if the disk dies, they are gone: the backup covers only the database. → [Object storage](/learn/building-blocks/object-store).
+2. **Everything before the answer.** If someone has 5,000 followers, the upload waits for 5,000 emails. If the email service is slow, soon all connections are occupied, and the entire shop stands still. → Save, answer, and the rest through a [queue](/learn/async/message-queues).
+
+**Should:**
+
+3. Crash after half of the emails: repeating means some get it twice. → Record for each recipient.
+4. Does anyone check that it is really a picture, and how large? → A limit and a check of the type.
+5. Backup every night: up to 24 hours lost. Has it ever been restored?
+
+**Accepted:**
+
+6. A single database. For 10 uploads a second, that is perfectly all right.
+
+**Good:** simple, few parts, a database that everybody understands. Please keep it that way.
+
+You did not need to know a single special technology for this. Two points came from "What if there are **two**?", two from "What if it is **slow**?", and one from "What if it is **gone**?" Those few questions carry you surprisingly far.
+</Fold>

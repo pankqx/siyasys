@@ -1,0 +1,134 @@
+---
+minutes: 12
+idea: "One database runs the shop, another answers questions about the shop. They store the same facts in opposite ways."
+recap:
+  - "Serving customers reads a few whole rows. Analysis reads a few columns of billions of rows."
+  - "Storing by column means reading only what is needed, and it compresses far better."
+  - "Partitions let a query skip most files without opening them."
+  - "A lakehouse is a set of plain files plus a table format that adds transactions."
+quiz:
+  - q: "A table has 100 columns, and a query needs 3 of them. What does column storage save?"
+    options:
+      - "It reads only those 3, so roughly a thirtieth of the data"
+      - "It reads fewer rows"
+      - "Nothing, the whole row must be read anyway"
+    why: "In a row store, the values of a row lie next to each other, so unneeded columns come along. In a column store, each column has its own place."
+  - q: "Why not run the yearly report on the shop's own database?"
+    options:
+      - "It would read everything, push useful data out of memory and slow the customers down"
+      - "Reports are forbidden there"
+      - "The numbers would be different"
+    why: "Both kinds of work compete for the same disk and memory. A copy elsewhere keeps the shop fast."
+  - q: "What does a table format such as Iceberg add to a folder of files?"
+    options:
+      - "A list of which files belong to the table right now, so changes appear all at once"
+      - "Encryption"
+      - "A nicer folder name"
+    why: "Without this list, a reader could meet half-written results. With it, a change is one swap of a pointer."
+---
+
+A shop has two people who care about the receipts. The cashier needs **one receipt**, complete and at once: "What did this customer buy?" The owner needs **one line from every receipt** of the year: "How much did we earn in March?"
+
+If receipts are in a box, one behind the other, the cashier is happy. The owner has to take out every single one to read a single line.
+
+## Two kinds of questions
+
+| | Running the shop (OLTP) | Understanding the shop (OLAP) |
+|---|---|---|
+| Question | "Show order 81" | "Sales by country and month" |
+| Reads | A few rows, all columns | Billions of rows, a few columns |
+| Changes | Constantly, single rows | In large loads |
+| Answer in | Milliseconds | Seconds |
+| People | Millions of customers | Some analysts |
+
+Most companies start by asking the second kind of question in the first kind of database. It works until one Monday morning, a report makes the shop stand still.
+
+## Rows and columns
+
+```text
+By row:     81,Ana,FR,42.00 | 82,Ben,IN,17.50 | 83,Chen,FR,9.90
+By column:  81,82,83 | Ana,Ben,Chen | FR,IN,FR | 42.00,17.50,9.90
+```
+
+For "sales in France", the column store reads only the third and fourth block. With 100 columns in the table, that is a few percent of the data.
+
+**It also becomes smaller.** A column contains similar things. "FR, FR, FR, FR" becomes "4 × FR". Dates become differences. Compression by 5 to 10 times is normal.
+
+**And quicker.** A processor can add up a dense block of numbers many at a time.
+
+The price: changing **one** row means touching many places. So column stores collect changes and write large blocks. Never use one to run a checkout.
+
+## Skipping
+
+The quickest data is what you do not read.
+
+- **Partitions**: one folder for each day. "March" opens 31 folders and leaves the other 334 alone.
+- **Little notes**: each block remembers its smallest and largest value. If you look for orders above 1,000 and the largest in the block is 90, skip it.
+- **Sorting**: this works only if similar things lie together. Sort by what people filter by most.
+
+Do not cut too finely. A partition for each customer makes millions of tiny files, and opening them costs more than reading them.
+
+## Warehouse, lake, lakehouse
+
+<Scene d={`
+s: db 0,0 "Shop database"
+e: queue 0,5.6 "Clicks, events"
+l: store 5.4,0 "Lake: raw files"
+t: gate 10.4,0 "Table format" hot
+w: big 15.2,0 "Query engine"
+a: person 15.2,5.6 "Analyst"
+m: worker 10.4,5.6 "Model training"
+s ~ l "every hour"
+e ~ l
+l ~ t
+t ~ w "only what is needed"
+a > w "sales in March?"
+t ~ m "the same tables"
+`} caption="All data lies once, in cheap files. The table format makes proper tables of them, which different engines can use." />
+
+**Data warehouse.** A finished system: you load tidy tables and ask with SQL. Comfortable and fast. In the past, storage and computing were tied together. Today they are separate: the data lies in [object storage](/learn/building-blocks/object-store), and computers are rented only while a question is running.
+
+**Data lake.** You put everything in as files, tidy or not: logs, pictures, tables. Cheap and open. But soon nobody knows what is in there, or whether a file is finished. People call this a data **swamp**.
+
+**Lakehouse.** Files remain in the lake, in an open column format such as **Parquet**. On top comes a **table format** such as Apache Iceberg or Delta Lake. This is simply a list: "Version 57 of this table consists of these 900 files."
+
+This small list gives you a lot:
+
+- **Everything or nothing.** Write new files, then swap the pointer to version 58. Readers see the old or the new state, never half.
+- **Looking back.** "What did the table look like on Monday?" Read version 52.
+- **Changing columns** without rewriting everything.
+- **Several engines** on the same data, with no copies.
+
+## Stars
+
+Analytical tables are arranged differently from the [tidy ones](/learn/databases/data-modelling) in the shop. In the middle is a long, narrow **fact table**: each sale, with numbers and keys. Around it are small **dimension tables**: customers, products, dates, shops. It looks like a star.
+
+Everyone who has seen one understands the next. The question is always: "Add up **facts**, grouped by **dimensions**."
+
+<Note kind="trap" title="Yesterday's address">
+Ana moved from Paris to Delhi in June. If you overwrite her address, all her sales from March suddenly count for India. Keep both versions, with "valid from" and "valid to". This is called a slowly changing dimension, and nearly every company discovers it the hard way.
+</Note>
+
+## What should you take?
+
+- **Little data, one database**: a read [replica](/learn/scaling-data/replication) for reports. Really, that is enough for many years.
+- **Some hundred gigabytes**: DuckDB reads Parquet files on one laptop, astonishingly fast.
+- **Terabytes, a small team**: a managed warehouse such as BigQuery, Snowflake or Redshift.
+- **Petabytes, several teams, machine learning too**: a lakehouse.
+
+And watch the bill. Many services charge by the amount read. `SELECT *` over the whole table without a partition can cost more than your lunch, every time somebody opens the dashboard.
+
+<Fold title="Practice: 2 TB a day of clicks, and the usual question takes 4 minutes">
+"Clicks per country, last 7 days." The table has 80 columns, stored as compressed text files, all in one folder. 90 days are kept, so 180 TB.
+
+At the moment, the query reads **everything**: 180 TB. Let us remove step by step what is not needed.
+
+1. **Partition by day.** 7 of 90 days: 14 TB.
+2. **Columns instead of text.** Only `day` and `country`, 2 of 80 columns, and they are among the smallest. Perhaps 1%: 140 GB.
+3. **Compression.** Countries repeat constantly: about 15 GB.
+4. **Prepare.** This question is asked a hundred times a day. A nightly job writes a small table: day, country, clicks. 90 × 200 = 18,000 rows. Less than a megabyte.
+
+From 180 TB to 1 MB. The answer comes at once, and at a price for each terabyte read, you save the most on step 1.
+
+Notice that no step needed a faster computer. Each only asked, "What can we leave out?"
+</Fold>

@@ -1,0 +1,137 @@
+---
+minutes: 12
+idea: "How many machines will you need in a year? Look at the past, add the plans, keep a reserve, and test whether the sum is right."
+recap:
+  - "Find the resource that runs out first, and measure how much of it one request needs."
+  - "Plan for the peak with a failure, not for the average."
+  - "Reserve is not waste. Above about 70%, waiting times rise steeply."
+  - "A load test turns the assumption into a fact, so look for the point at which it breaks."
+quiz:
+  - q: "You have three data centres, and any one may fail. How full may each be?"
+    options:
+      - "At most two thirds, so that the two remaining ones can carry everything"
+      - "100%"
+      - "At most a third"
+    why: "If one fails, its third is spread over two. Each goes from 67% to 100%. And because of waiting times, it is better to stay below that."
+  - q: "Your limit is reached in 5 months, and new database hardware takes 3 months. When do you act?"
+    options:
+      - "In 2 months at the latest, preferably now"
+      - "In 5 months"
+      - "When it becomes slow"
+    why: "What counts is the time until the limit minus the time for the solution. A buffer belongs on top."
+  - q: "Why do you not test only up to the expected load?"
+    options:
+      - "You want to know where it breaks, what breaks first and whether it recovers"
+      - "Because tests are cheap"
+      - "So that the servers get warm"
+    why: "'\"Survives 5,000\" says nothing about 5,500. Knowing the edge tells you how much reserve you really have.'"
+---
+
+A baker thinks in October about Christmas. How much was it last year? Is there a new housing estate? How many trays fit into the oven, and how long does a second oven take to arrive? If they only start thinking on 23 December, no money in the world will help.
+
+## 1. What runs out first?
+
+Every system has **one** narrowest point. Processor, memory, disk, network, connections, or a limit from a provider. The others do not interest you today.
+
+Measure what **one** request costs:
+
+```text
+web servers    4,000 requests a second use 60% of 200 cores
+               → 200 × 0.6 ÷ 4,000 = 0.03 cores for each request a second
+database       1,200 writes a second, tested limit about 5,000
+storage        40 GB a day, 3 of 10 TB free  → 75 days!
+```
+
+The disk will be full in 75 days, and everything else has time. Without this table, you would have ordered web servers.
+
+## 2. How is it growing?
+
+Look at 12 months or more. In it, three things overlap:
+
+- The **trend**: 6% more each month
+- The **rhythm**: evenings, Mondays, December
+- **Events**: a campaign, a new country. This is not in the data. **Ask** sales and marketing.
+
+6% a month sounds harmless. Compounded, it is **double** in a year.
+
+<Sim name="forecast" />
+
+## 3. How much reserve?
+
+Four things on top of each other:
+
+1. **Peak instead of average**: usually 2 to 4 times
+2. **Waiting time**: not above 60 to 70%. From there, [the queues grow steeply](/learn/foundations/latency-and-throughput)
+3. **A failure**: with three zones, two must carry everything
+4. **Uncertainty**: the more unsure the forecast, the more
+
+```text
+expected peak in 12 months    16,000 a second × 0.03   = 480 cores
+at 65% load                   480 ÷ 0.65               = 740
+one of three zones fails      740 × 3 ÷ 2              = 1,110 cores
+```
+
+From 480 to 1,110. Not extravagance, just the price of a peaceful night. Whoever leaves something out should do it **deliberately**: "At a zone failure in the Christmas rush, we become slow. Accepted, saves 200,000 a year."
+
+## 4. When do you have to act?
+
+What counts is not when it becomes full, but:
+
+> **time until the limit − time until the solution works − buffer**
+
+| Solution | Lead time |
+|---|---|
+| More web servers in the cloud | Minutes |
+| Larger database | Days |
+| Raising a provider's limit | Days to weeks |
+| Many GPUs | Weeks to months |
+| [Dividing the database](/learn/scaling-data/resharding) | 3 to 9 months |
+| Own data centre | A year or more |
+
+So web servers hardly need a plan, as [automatic scaling](/learn/scaling/autoscaling) does it. The database needs one **today**.
+
+Hidden limits are the nastiest: IP addresses in the subnet, 32-bit numbers in a key (2.1 billion), connections, quotas with the cloud provider. Make a list, with the current state beside each. Look at it every three months.
+
+## 5. Testing
+
+Everything so far is arithmetic. Now find out if it is true.
+
+- **Load test**: the expected peak. Does it hold?
+- **Stress test**: go further until it breaks. **What** breaks first? How does it break, slowly or all at once?
+- **Endurance test**: a day at 70%. Are there memory leaks, do disks fill up?
+- **Recovery**: take the load away. Does it recover **by itself**?
+
+Test with real data and a real mixture. 10,000 times the same product comes from the cache and proves nothing. And look out for **coordinated omission**: if your test program waits for each answer before sending the next, it stops exactly when it becomes interesting.
+
+The most realistic way is in live operation: send one of ten servers gradually more traffic, until it reaches its limit. Then you know what one can do.
+
+## 6. The great day
+
+A sale, a final, a launch. Beforehand:
+
+1. Agree on **one number**: "We prepare for 8 times the normal evening"
+2. Ask everyone behind you as well: payment, email, provider
+3. Scale up **beforehand**. Automatic scaling is too slow for a wall
+4. Decide what will be [switched off](/learn/reliability/load-shedding) first, and practise it
+5. No releases for two days
+6. Someone sits there with the dashboard and is allowed to press the switches
+
+Afterwards, write down what really happened. This is next year's best forecast.
+
+<Fold title="Practice: the marketing department announces a TV spot">
+"Tomorrow evening, 20:15, 30 seconds, 5 million viewers." Your shop normally has 200 visitors at the same moment. How much is coming?
+
+**Estimate.** 5 million see it. Perhaps 2% take out their phone: 100,000. Unlike with a newsletter, not spread over hours, but nearly all **within 60 seconds**: about 1,700 new visitors a second. Each loads the home page, about 10 requests to your servers and 60 pictures. **17,000 requests a second**, for a minute or two. Normally you have 100.
+
+**It is not the number, it is the steepness.** Automatic scaling notices something after a minute, and new servers are there after three. By then, everything is over.
+
+**So, by tomorrow evening:**
+
+- The spot shows **one** address. This page should be completely **static** and come from the [CDN](/learn/caching/cdn). It does not care about 17,000 a second. This alone solves 90%.
+- "Buy" leads into the real shop. Perhaps 3% of them: 50 a second. Test today whether that works.
+- At 20:00, set servers by hand to ten times as many.
+- Prepare a [waiting room](/learn/case-studies/ticket-booking) in case it is more.
+- Switch off recommendations and "last viewed" at 20:10.
+
+**And next week**, talk with marketing. Not reproachfully, but with an offer: "Two weeks' notice, and we will make sure that every visitor gets through." They also want it to work. They simply did not know that a website can be too full, like a shop.
+</Fold>

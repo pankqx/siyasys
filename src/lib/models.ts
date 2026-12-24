@@ -319,3 +319,68 @@ export function placeOrder(book: Order[], o: { side: 'Buy' | 'Sell'; price: numb
   if (left) next.push({ id: Math.max(0, ...book.map((x) => x.id)) + 1, side: o.side, price: o.price, qty: left, mine: true });
   return { trades, book: next.filter((x) => x.qty > 0) };
 }
+
+export const GPU = { fixed: 18, each: 1.3 };
+/** One card, bundles of n pictures: how many a second it manages and how long the slowest waits. */
+export function bundle(n: number, perSecond: number) {
+  const work = GPU.fixed + GPU.each * n, capacity = (n / work) * 1000, fill = ((n - 1) / perSecond) * 1000;
+  return { work, capacity, fill, load: perSecond / capacity, slowest: perSecond > capacity ? Infinity : fill + 2 * work };
+}
+
+/** Memory of an 80 GB card with a model of 8 billion weights: 128 KB of notes for each token. */
+export function cardMemory(users: number, tokens: number, bits: number) {
+  const weights = bits, notes = (users * tokens * 131072) / 1e9, reserve = 8, room = 80 - weights - reserve;
+  return { weights, reserve, notes, room, fits: Math.floor((room * 1e9) / (tokens * 131072)) };
+}
+
+/** 260 texts on a map of meanings, in twelve districts. */
+export const MEANINGS: Point[] = Array.from({ length: 260 }, (_, i) => {
+  const k = i % 9, cx = 0.14 + 0.72 * hash(`topic x${k}`), cy = 0.14 + 0.72 * hash(`topic y${k}`), a = hash(`text a${i}`) * 6.283, d = 0.2 * hash(`text d${i}`);
+  return { x: Math.min(0.98, Math.max(0.02, cx + d * Math.cos(a))), y: Math.min(0.98, Math.max(0.02, cy + d * Math.sin(a))) };
+});
+const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const closest = (p: Point, list: Point[]) => list.reduce((best, c, i) => (dist(p, c) < dist(p, list[best]) ? i : best), 0);
+/** Centres found by k-means, always from the same start. */
+export const CENTRES: Point[] = (() => {
+  let c = Array.from({ length: 12 }, (_, i) => MEANINGS[i * 21]);
+  for (let r = 0; r < 12; r++) c = c.map((old, i) => { const own = MEANINGS.filter((p) => closest(p, c) === i); return own.length ? { x: own.reduce((a, p) => a + p.x, 0) / own.length, y: own.reduce((a, p) => a + p.y, 0) / own.length } : old; });
+  return c;
+})();
+export const DISTRICT = MEANINGS.map((p) => closest(p, CENTRES));
+/** Looks only into the `probe` nearest districts for the ten nearest texts. */
+export function probeSearch(q: Point, probe: number) {
+  const open = CENTRES.map((c, i) => [dist(q, c), i]).sort((a, b) => a[0] - b[0]).slice(0, probe).map(([, i]) => i);
+  const truth = MEANINGS.map((p, i) => [dist(q, p), i]).sort((a, b) => a[0] - b[0]).slice(0, 10).map(([, i]) => i);
+  return { open, truth, compared: DISTRICT.filter((d) => open.includes(d)).length, found: truth.filter((i) => open.includes(DISTRICT[i])).length };
+}
+
+/** 100,000 payments, 100 of them fraud. A missed one costs 120, a wrongly stopped customer 15. */
+export function fraudLine(t: number) {
+  const caught = Math.round(100 * (1 - t ** 3)), stopped = Math.round(99900 * 0.1 * (1 - t) ** 5);
+  return { caught, stopped, precision: caught / Math.max(1, caught + stopped), cost: (100 - caught) * 120 + stopped * 15 };
+}
+
+export const PHASES = [
+  { name: 'Ask', to: 6, say: 'What must it do, for how many people, and what may never happen? Write down what you leave out.' },
+  { name: 'Estimate', to: 10, say: 'Two or three sums with round numbers. After each one, say “therefore”.' },
+  { name: 'Sketch', to: 20, say: 'The simplest design that works. Follow one action from beginning to end.' },
+  { name: 'Go deep', to: 38, say: 'One or two difficult places. Two options, a decision, and its price.' },
+  { name: 'Weaknesses', to: 45, say: 'What breaks first? How would you notice? What would you do next?' },
+] as const;
+export const phaseAt = (minute: number) => { const i = PHASES.findIndex((p) => minute < p.to); return i < 0 ? PHASES.length - 1 : i; };
+
+/** Load for each month, growing by `growth` percent, and the month in which it reaches the limit. */
+export function forecast(now: number, growth: number, limit: number, months = 24) {
+  const load = Array.from({ length: months + 1 }, (_, i) => now * (1 + growth / 100) ** i);
+  return { load, full: now >= limit ? 0 : growth <= 0 ? Infinity : Math.log(limit / now) / Math.log(1 + growth / 100) };
+}
+
+export const STAGES = [
+  { to: 1e3, name: 'One evening', adds: 'one server that does everything', next: 'The disk. If it dies, everything is gone, so keep a copy somewhere else.' },
+  { to: 1e5, name: 'It becomes serious', adds: 'photos in object storage, a CDN, a managed database', next: 'The single server. If it dies on a Saturday, so does your product.' },
+  { to: 3e6, name: 'Several of everything', adds: 'a load balancer, more servers, a cache, a queue and a copy of the database', next: 'The feed question. It asks the database for more and more on every visit.' },
+  { to: 3e7, name: 'The first teams', adds: 'search and notifications as services of their own, and feeds prepared in advance', next: 'Writing. No copy helps when a single machine has to take every write.' },
+  { to: 3e8, name: 'Divide', adds: 'a database in many parts, an event log and a warehouse for analysis', next: 'A single mistake, because it still reaches everybody at once.' },
+  { to: Infinity, name: 'Many small worlds', adds: 'cells and regions, each a complete copy for some of the people', next: 'Something, somewhere, every minute. The system must live with it.' },
+] as const;
+export const stageAt = (people: number) => STAGES.findIndex((s) => people < s.to);

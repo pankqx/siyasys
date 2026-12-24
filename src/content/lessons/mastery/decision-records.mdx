@@ -1,0 +1,133 @@
+---
+minutes: 10
+idea: "Write down why, and not only what. Six months from now, somebody will ask, and it will probably be you."
+recap:
+  - "A design document is written before building, so that others can disagree while it is still cheap."
+  - "The most important sections are the goals, what is not a goal, and the rejected alternatives."
+  - "A decision record is one page about one decision, and is never changed afterwards, only replaced."
+  - "Ask for contradiction with specific questions, and end with a clear decision."
+quiz:
+  - q: "What should be in a decision record above all?"
+    options:
+      - "The reason, the alternatives, and the consequences that are accepted"
+      - "The complete code"
+      - "Everyone who was in the room"
+    why: "You can read from the code what was built. What is not in it is why, and what was rejected."
+  - q: "A decision from two years ago is outdated. What do you do with its record?"
+    options:
+      - "Write a new one, and mark the old as \"replaced by\""
+      - "Delete it"
+      - "Rewrite it so that it fits today"
+    why: "The old one explains why the system looks the way it does. Whoever deletes it erases the memory."
+  - q: "Nobody comments on your document. What does that probably mean?"
+    options:
+      - "It was too long, or nobody knew what was wanted from them"
+      - "It is perfect"
+      - "Everyone is against it"
+    why: "Ask specific people specific questions, by a date. \"What do you think?\" gets silence."
+---
+
+In an old kitchen, there is a hole in the wall, at knee height. Everyone wonders. Before plastering it, they ask the grandmother. "That's for the cat, so that it can get to the mice in the winter." If someone had written it on a slip of paper, nobody would have had to ask.
+
+Every system is full of such holes. "Why is this limit 37?" The person who knew it left two years ago.
+
+## Two kinds
+
+| | Design document | Decision record (ADR) |
+|---|---|---|
+| When | **Before** building | **When** deciding |
+| Length | 2 to 6 pages | One page |
+| About | A whole project | One single choice |
+| For | Finding mistakes, winning agreement | Remembering why |
+
+## The design document
+
+1. **Summary.** Three sentences. Many people read only these.
+2. **Why now?** What hurts? With a number.
+3. **Goals.** Measurable.
+4. **Not goals.** What you deliberately do not solve.
+5. **The proposal.** A picture, the data, the most important processes.
+6. **Alternatives.** At least two real ones, and why not them.
+7. **Risks.** What could go wrong? What do you not know yet?
+8. **The way there.** Steps, how one gets back, how you know it works.
+
+Section 6 is the most valuable. It answers the question that everyone will ask, and forces you to have **really** thought about it. If you only find weak alternatives, you had decided before you began to think.
+
+**When is it worth it?** If it takes more than about two weeks, affects several teams, or cannot be taken back easily. For everything else, a paragraph in the ticket is enough.
+
+## The decision record
+
+```text
+# 14. Orders are divided by customer
+Status:  accepted, 3 March 2026      (replaces no. 9)
+
+Context
+  The orders table will reach the limit of one machine in about 8 months.
+  95% of all queries are for one single customer.
+
+Decision
+  We divide by customer_id into 64 logical parts.
+
+Alternatives
+  By date: all writing would hit the newest part.
+  By order number: "my orders" would have to ask all parts.
+
+Consequences
+  + "My orders" asks exactly one part.
+  − "All orders today" becomes slow, and goes through the warehouse in future.
+  − A very large customer can overload one part. We watch the 20 largest.
+```
+
+One page, in the repository, beside the code. Numbered in order. **Never changed**: if you decide differently later, write no. 31, and add "replaced by 31" to 14.
+
+Michael Nygard proposed this format in 2011. Its strength is that it is so short that people really do it.
+
+## Writing so that others can disagree
+
+- **Short.** Every page halves the number of readers.
+- **Be concrete.** Not "high load", but "4,000 a second".
+- **Show uncertainty.** "I am not sure whether 64 parts are enough." This is where the best comments come.
+- **Ask specific people specific questions.** "Mira, does this fit the invoices?" "Tom, what am I overlooking with the backup?" With a date.
+- **Easy words.** If a new colleague does not understand it, then it is not their fault.
+
+## Commenting well
+
+- First the big question (is this the right **problem**?), then the small ones.
+- Say how important it is: "I would stop here" or "only an idea".
+- Ask instead of judging: "What happens if the queue is full?" instead of "You forgot the queue".
+
+And at the end, **someone decides**, by name, on a date. Agreement by everybody is nice, but not necessary. Otherwise, the document stays in "discussion" for ever, and everyone builds what they like.
+
+<Note kind="trap" title="Written afterwards">
+A document that is written after building in order to tick a box is worthless. You notice it by the fact that no alternative looks serious. Either ask before, or save everybody the work.
+</Note>
+
+<Fold title="Practice: from a chat to a record">
+Here is a conversation. Make a record of it, before you read on.
+
+> **Mira:** search is slow again, 4 s
+>
+> **Tom:** Elasticsearch?
+>
+> **Mira:** nobody here knows it, and we have only 300,000 products
+>
+> **Tom:** Postgres can do full text now. I tried it: 40 ms with an index
+>
+> **Mira:** typos?
+>
+> **Tom:** there is an extension (pg_trgm), works so-so
+>
+> **Mira:** ok let's do it, we can always change later
+
+**Search stays in Postgres.** *Accepted, 12 May.*
+
+**Context.** Product search takes 4 s. 300,000 products, 20 searches a second. No one on the team has experience with a search engine.
+
+**Decision.** Full-text index in Postgres, with pg_trgm for typing mistakes. Measured: 40 ms.
+
+**Alternatives.** Elasticsearch: better with typing mistakes and ranking, but a second system, which must be kept in step and run by someone.
+
+**Consequences.** + Nothing new to operate, always up to date. − Ranking and typing mistakes only moderate. **We look again** at more than 3 million products, or if more than 15% of searches end without a click.
+
+It takes ten minutes. In a year, somebody new comes and asks, "Why on earth don't you have Elasticsearch?" Without the record, there will be a two-hour meeting and perhaps an expensive migration. With it, they read a page, look at the two numbers in the last line, and know whether it is time.
+</Fold>
