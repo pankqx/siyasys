@@ -3,7 +3,7 @@
  * arrive, replace `read` and `write` with calls to the server: nothing else in
  * the site touches storage directly.
  */
-export type Progress = { done: Record<string, number>; quiz: Record<string, { score: number; of: number }>; last?: string; steps: Record<string, number>; known?: Record<string, number>; mocks?: { id: string; score: number; of: number; at: number }[] };
+export type Progress = { done: Record<string, number>; quiz: Record<string, { score: number; of: number }>; last?: string; steps: Record<string, number>; known?: Record<string, number>; mocks?: { id: string; score: number; of: number; at: number }[]; review?: Record<string, { step: number; at: number }>; exams?: Record<string, { score: number; of: number; at: number }> };
 const KEY = 'siyasys:progress:v1';
 const empty = (): Progress => ({ done: {}, quiz: {}, steps: {} });
 
@@ -22,3 +22,7 @@ export const setStep = (id: string, on: boolean) => { const p = read(); if (on) 
 /** Interview questions that the learner could answer without looking. */
 export const setKnown = (id: string, on: boolean) => { const p = read(), known = { ...p.known }; if (on) known[id] = Date.now(); else delete known[id]; write({ ...p, known }); };
 export const addMock = (id: string, score: number, of: number) => { const p = read(); write({ ...p, mocks: [...(p.mocks ?? []), { id, score, of, at: Date.now() }].slice(-50) }); };
+/** When a finished lesson should come back in the daily review. */
+export const setReview = (id: string, due: { step: number; at: number }) => { const p = read(); write({ ...p, review: { ...p.review, [id]: due } }); };
+/** The best result of each level's test. */
+export const setExam = (level: string, score: number, of: number) => { const p = read(), old = p.exams?.[level]; if (!old || score >= old.score) write({ ...p, exams: { ...p.exams, [level]: { score, of, at: Date.now() } } }); };

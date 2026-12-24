@@ -1,0 +1,95 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import CodeFrom from '../../components/CodeFrom.astro';
+import Exam from '../../components/Exam.tsx';
+import Fold from '../../components/Fold.astro';
+import Scene from '../../components/Scene.astro';
+import '../../components/sims/sims.css';
+import { PARTS } from '../../lib/syllabus.ts';
+import { EXAM, LEVELS, lessonsOf } from '../../lib/path.ts';
+import { cssVars, PALETTES } from '../../lib/palette.ts';
+import { written } from '../../lib/content.ts';
+export const getStaticPaths = () => LEVELS.map((l, i) => ({ params: { level: l.slug }, props: { l, i } }));
+const { l, i } = Astro.props;
+const code = import.meta.glob<string>('/labs/*.py', { query: '?raw', import: 'default', eager: true })[`/labs/${l.lab.file}.py`];
+const result = import.meta.glob<string>('/labs/results/*.txt', { query: '?raw', import: 'default', eager: true })[`/labs/results/${l.lab.file}.txt`];
+if (!code || !result) throw new Error(`Lab ${l.lab.file} is missing in labs/ or labs/results/`);
+const w = await written(), k = PARTS.findIndex((p) => p.slug === l.parts[0]);
+const projects = (await getCollection('projects')).filter((p) => l.projects.includes(p.id)).sort((a, b) => a.data.order - b.data.order);
+if (projects.length !== l.projects.length) throw new Error(`Level ${l.slug} names a project that does not exist`);
+const next = LEVELS[i + 1], prev = LEVELS[i - 1];
+---
+<Base title={`Level ${i + 1}: ${l.name}`} description={`${l.to} Lessons, a program to build, exercises and a test.`}>
+  <header class="top" style={`${cssVars(k)};color:${PALETTES[k].ink}`}>
+    <div class="wrap row">
+      <div>
+        <p><a href="/path">The path to mastery</a>, level {i + 1} of {LEVELS.length}</p>
+        <h1>{l.name}</h1>
+        <p class="big">{l.to}</p>
+        <p>{l.why}</p>
+      </div>
+      <Scene d={PARTS[k].landmark} label="" bare />
+    </div>
+  </header>
+  <div class="wrap page" data-level={l.slug}>
+    <section>
+      <h2>1. Learn</h2>
+      {l.parts.map((s) => { const p = PARTS.find((x) => x.slug === s)!; return (
+        <details class="fold step"><summary><span>{p.title}<small><em data-count>{p.lessons.length} lessons</em></small></span></summary>
+          <div><p>{p.promise}</p><ul>{p.lessons.map((x) => <li data-id={`${s}/${x.slug}`}><a href={`/learn/${s}/${x.slug}`}>{x.title}</a> <small>{w.get(`${s}/${x.slug}`)!.data.minutes} min</small></li>)}</ul></div>
+        </details>); })}
+    </section>
+    <section>
+      <h2>2. Build: {l.lab.title}</h2>
+      <p>{l.lab.idea}</p>
+      <p>You need only Python 3.10 or newer, and no packages. Save the code as <code>{l.lab.file}.py</code> and run <code>python {l.lab.file}.py</code>. Better still: read it, close it, and write it yourself.</p>
+      <Fold title={`The whole program, ${code.trim().split('\n').length} lines`}><CodeFrom file={`${l.lab.file}.py`} text={code.trim()} /></Fold>
+      <p>This is what it printed for us:</p>
+      <pre class="out" tabindex="0">{result.trim()}</pre>
+      <h3>Now change it</h3>
+      <ol>{l.lab.change.map((c) => <li set:html={c.replace(/`([^`]+)`/g, '<code>$1</code>')} />)}</ol>
+      {projects.length > 0 && <p class="proj">Ready for something larger? {projects.length === 1 ? 'This project fits here:' : 'These projects fit here:'} {projects.map((p, n) => <>{n > 0 && ' and '}<a href={`/projects/${p.id}`}>{p.data.title}</a></>)}.</p>}
+    </section>
+    <section>
+      <h2>3. Practise in the real world</h2>
+      <ol>{l.practice.map((c) => <li>{c}</li>)}</ol>
+      <h3>Teach it</h3><p>{l.explain}</p>
+      <h3>Read an original</h3><p><b>{l.source.title}</b> ({l.source.year}). {l.source.look} New to this? <a href="/learn/mastery/reading-real-systems">How to read papers</a></p>
+    </section>
+    <section>
+      <h2>4. Be honest</h2>
+      <p>Tick only what you could show somebody today. These ticks are for you alone.</p>
+      <div class="checks">{l.can.map((c, n) => <label><input type="checkbox" data-can={`${l.slug}/can-${n}`} /><span>{c}</span></label>)}<label><input type="checkbox" data-can={`${l.slug}/lab`} /><span>I ran the program, changed it, and could write it again from memory</span></label></div>
+    </section>
+    <section id="test">
+      <h2>5. Take the test</h2>
+      <Exam client:visible level={l.slug} ids={lessonsOf(l)} questions={EXAM.questions} pass={EXAM.pass} />
+    </section>
+    <p class="to">{next ? <a class="btn" href={`/path/${next.slug}`}>Level {i + 2}: {next.name}</a> : <a class="btn" href="/path#review">Keep it alive with the daily review</a>}{prev && <a class="btn quiet" href={`/path/${prev.slug}`}>Back to level {i}</a>}</p>
+  </div>
+</Base>
+<script>
+  import { read, setStep } from '../../lib/progress.ts';
+  const p = read(); let open = false;
+  document.querySelectorAll<HTMLDetailsElement>('details.step').forEach((d) => {
+    const all = [...d.querySelectorAll<HTMLElement>('li[data-id]')], n = all.filter((li) => p.done[li.dataset.id!]).length;
+    all.forEach((li) => li.classList.toggle('ok', !!p.done[li.dataset.id!]));
+    if (n) d.querySelector('[data-count]')!.textContent = `${n} of ${all.length} lessons done`;
+    if (!open && n < all.length) { d.open = true; open = true; }
+  });
+  document.querySelectorAll<HTMLInputElement>('[data-can]').forEach((b) => { const id = `path/${b.dataset.can}`; b.checked = !!p.steps[id]; b.addEventListener('change', () => setStep(id, b.checked)); });
+</script>
+<style>
+  .top { background: linear-gradient(var(--sky0), var(--sky1)); padding-block: clamp(30px, 4vw, 60px); overflow: hidden; } .row { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 34px; align-items: center; }
+  h1 { font-size: clamp(2.4rem, 1.5rem + 2.9vw, 3.9rem); margin-block: 0.25em 0.3em; } .big { font-size: 1.28rem; line-height: 1.45; max-width: 46ch; } .big + p { margin-top: 0.8em; max-width: 60ch; }
+  .top :global(.scene) { margin: 0; } .top :global(.sky) { background: none; padding: 0; overflow: visible; } .top :global(.stage) { max-width: 320px !important; margin: auto; }
+  .page { padding-block: clamp(36px, 5vw, 64px) 90px; } section { max-width: 800px; scroll-margin-top: 84px; } section + section { margin-top: clamp(52px, 6vw, 80px); } section > * + * { margin-top: 1em; } section h2 { font-size: clamp(1.7rem, 1.3rem + 1.4vw, 2.3rem); } section h3 { font-size: 1.3rem; margin-top: 1.5em; }
+  section ol { padding-left: 1.3em; } section li + li { margin-top: 0.5em; } section li::marker { color: var(--go); font-weight: 700; }
+  .step summary span { display: grid; } .step small { font-weight: 400; color: var(--soft); font-size: 0.95rem; } .step em { font-style: normal; } section > :global(.fold) { margin-top: 14px; } section > :global(.fold + *) { margin-top: 1em; } section > :global(.fold + .fold) { margin-top: 10px; }
+  .step ul { margin: 0.6em 0 0; padding: 0; list-style: none; columns: 2; column-gap: 34px; } .step li { break-inside: avoid; margin: 0 !important; } .step li a { display: inline-block; padding: 7px 0; } .step li.ok::before { content: '✓ '; color: var(--yes); font-weight: 700; }
+  section :global(code) { font: 0.88em var(--code); background: var(--raise); padding: 0.12em 0.36em; border-radius: 5px; overflow-wrap: anywhere; }
+  section :global(pre) { background: var(--raise) !important; border-radius: 14px; padding: 16px 18px; overflow-x: auto; font: 0.84rem/1.6 var(--code); margin: 0; } section :global(pre code) { background: none; padding: 0; font: inherit; overflow-wrap: normal; } .out { margin-top: 0.7em !important; }
+  .checks { max-width: 720px; } .checks label { display: flex; align-items: flex-start; gap: 12px; padding: 9px 0; cursor: pointer; } .to { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 60px; }
+  @media (max-width: 760px) { .row { grid-template-columns: minmax(0, 1fr); } .top :global(.scene) { display: none; } .step ul { columns: 1; } }
+</style>

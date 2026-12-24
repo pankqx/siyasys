@@ -15,7 +15,7 @@ const cards = MUST.map((m) => ({ id: m.id, title: title.get(m.id)!, ask: m.ask, 
 <Base title="Interview ready" description={`Prepare for system design interviews: study plans from one week to a year, ${MUST.length} questions with strong answers, and ${MOCKS.length} mock interviews against the clock.`}>
   <div class="wrap page">
     <h1>Interview ready</h1>
-    <p class="intro">Product companies ask you to design something in 45 minutes. This page leads you there: a plan for the time you have, {MUST.length} questions you should be able to answer in your sleep, and {MOCKS.length} mock interviews.</p>
+    <p class="intro">Product companies ask you to design something in 45 minutes. This page leads you there: a plan for the time you have, {MUST.length} questions you should be able to answer in your sleep, and {MOCKS.length} mock interviews. Do you want to master the subject itself? Then take <a href="/path">the path to mastery</a>, and come here when an interview is near.</p>
     <p class="to"><a class="btn" href="#plan">Choose a plan</a><a class="btn quiet" href="#questions">Quick questions</a><a class="btn quiet" href="#mock">Mock interview</a><a class="btn quiet" href="#patterns">Patterns</a></p>
 
     <section id="plan">
@@ -30,7 +30,7 @@ const cards = MUST.map((m) => ({ id: m.id, title: title.get(m.id)!, ask: m.ask, 
                 <summary><span>{s.title}<small><em data-count>{s.ids.length} lessons</em>, {hours(s.ids)}</small></span></summary>
                 <div><ul>{s.ids.map((id) => <li data-id={id}><a href={`/learn/${id}`}>{title.get(id)}</a>{p.key === 'year' && must.has(id) && <i class="must">must-know</i>}</li>)}</ul></div>
               </details> : <h3>{s.title}</h3>}
-              {s.then && <p>{s.then}</p>}
+              {s.then && <p set:html={s.then} />}
             </li>
           ))}</ol>
         </div>

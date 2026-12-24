@@ -6,6 +6,7 @@ import Sim from '../components/Sim.astro';
 import { PARTS, ALL } from '../lib/syllabus.ts';
 import { cssVars, PALETTES } from '../lib/palette.ts';
 import { MOCKS, MUST } from '../lib/interview.ts';
+import { LEVELS } from '../lib/path.ts';
 import { written } from '../lib/content.ts';
 const w = await written();
 const first = ALL.find((l) => w.has(l.id))!;
@@ -70,9 +71,11 @@ const story = [
 
   <section class="sample">
     <div class="wrap">
-      <h2>Ready for the interview</h2>
-      <p class="intro">{MUST.length} lessons are marked as must-know, each with a question that interviewers like and a strong answer. Follow a plan for a year, a month or a week, and practise with {MOCKS.length} mock interviews against the clock.</p>
-      <p><a class="btn" href="/interview">Prepare for interviews</a></p>
+      <h2>Two ways to learn here</h2>
+      <div class="ways">
+        <div><h3>Learn it completely</h3><p>From “What is a server?” to master, in {LEVELS.length} levels. You read, play, build small programs in Python, pass a test after each level, and review a little every day so that it stays.</p><p><a class="btn" href="/path">Take the path to mastery</a></p></div>
+        <div><h3>Prepare for an interview</h3><p>{MUST.length} must-know lessons, each with a question and a strong answer, plans from one week to a year, and {MOCKS.length} mock interviews against the clock.</p><p><a class="btn quiet" href="/interview">Prepare for interviews</a></p></div>
+      </div>
     </div>
   </section>
 
@@ -113,6 +116,7 @@ const story = [
   .band > h2, .sample h2, .end h2 { font-size: clamp(2rem, 1.3rem + 2.4vw, 3.2rem); max-width: 20ch; }
   .intro { max-width: 62ch; margin: 1em 0 2em; font-size: 1.12rem; color: var(--soft); }
   .sample { background: var(--raise); padding-block: clamp(56px, 7vw, 100px); }
+  .ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 36px clamp(32px, 6vw, 90px); margin-top: 2em; } .ways h3 { font-size: 1.6rem; } .ways p { margin-top: 0.8em; max-width: 52ch; } .ways p + p { margin-top: 1.4em; }
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: clamp(28px, 5vw, 72px); align-items: center; } .cols p { margin-top: 1.1em; }
   .cols :global(.scene) { margin: 0; }
   .tiles { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border-radius: 26px; overflow: hidden; }

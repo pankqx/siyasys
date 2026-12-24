@@ -1,0 +1,80 @@
+---
+import Base from '../../layouts/Base.astro';
+import Review from '../../components/Review.tsx';
+import '../../components/sims/sims.css';
+import { ALL, PARTS } from '../../lib/syllabus.ts';
+import { EXAM, LEVELS, lessonsOf } from '../../lib/path.ts';
+import { cssVars, PALETTES } from '../../lib/palette.ts';
+import { written } from '../../lib/content.ts';
+import Scene from '../../components/Scene.astro';
+const w = await written();
+const reading = (ids: string[]) => Math.round(ids.reduce((a, id) => a + w.get(id)!.data.minutes, 0) / 60);
+const index = (slug: string) => PARTS.findIndex((p) => p.slug === slug);
+---
+<Base title="The path to mastery" description={`From complete beginner to master of system design in ${LEVELS.length} levels: ${ALL.length} lessons, programs you build yourself, tests, and a daily review so that nothing is forgotten.`}>
+  <div class="wrap page">
+    <h1>The path to mastery</h1>
+    <p class="intro">You start here without knowing what a server is. Seven levels later, you can design systems for millions of people, build them, run them, and explain them to others. No previous knowledge is needed, and nothing is left out.</p>
+    <p class="to"><a class="btn" id="go" href={`/path/${LEVELS[0].slug}`}>Start with level 1</a><a class="btn quiet" href="#review">Today’s review</a><a class="btn quiet" href="#how">How to learn</a></p>
+    <p class="intro honest"><b>An honest word about the time.</b> With five lessons a week and the exercises, you need about a year. Then you know more than many who do this for a living. What makes a master after that is experience with real systems and real people. The path teaches you how to gather it.</p>
+  </div>
+
+  <ol class="levels">
+    {LEVELS.map((l, i) => { const k = index(l.parts[0]), ids = lessonsOf(l); return (
+      <li style={`${cssVars(k)};color:${PALETTES[k].ink}`} data-level={l.slug} data-lessons={ids.join(' ')}>
+        <div class="wrap row">
+          <Scene d={PARTS[k].landmark} label="" bare />
+          <div>
+            <h2><a href={`/path/${l.slug}`}>Level {i + 1}: {l.name}</a></h2>
+            <p class="turn"><span><b>You arrive:</b> {l.from}</span><span><b>You leave:</b> {l.to}</span></p>
+            <p class="go"><a class="btn" href={`/path/${l.slug}`} aria-label={`Open level ${i + 1}`}>Open level {i + 1}</a><span data-state>{ids.length} lessons, about {reading(ids)} hours of reading, one program to build, one test</span></p>
+          </div>
+        </div>
+      </li>); })}
+  </ol>
+
+  <div class="wrap page">
+    <section id="review">
+      <h2>Today’s review</h2>
+      <p class="intro">You forget most of what you read only once. So finished lessons come back, just before they would fade. A few minutes a day are enough, and this is what separates knowing from having heard of it.</p>
+      <Review client:load />
+    </section>
+    <section id="how">
+      <h2>How to learn so that it stays</h2>
+      <ol class="how">
+        <li><h3>Guess first</h3><p>Read only the title and the first paragraph. How would you solve it? A wrong guess prepares your head better than none.</p></li>
+        <li><h3>Read and play</h3><p>Push every simulator to its limit, until something breaks. Then ask why it broke there.</p></li>
+        <li><h3>Close the page and draw</h3><p>Draw the idea from memory. Where the pencil stops is what you have not understood yet. Look only there again.</p></li>
+        <li><h3>Explain it aloud</h3><p>In simple words and with a comparison from everyday life. If you need technical words to hide behind, go back once more.</p></li>
+        <li><h3>Build it</h3><p>Each level has a small program from nothing. Change it, break it, repair it. Nobody forgets a mistake they made themselves.</p></li>
+        <li><h3>Come back</h3><p>Do the daily review. And after each level, take the test: {EXAM.questions} questions, {EXAM.pass} right.</p></li>
+      </ol>
+    </section>
+    <section>
+      <h2>And interviews?</h2>
+      <p class="intro">Whoever takes this path is prepared for most questions already. An interview is a small skill of its own: 45 minutes, thinking aloud, under pressure. You can practise that in a few weeks, on top of what you know.</p>
+      <p class="to"><a class="btn quiet" href="/interview">Prepare for interviews</a></p>
+    </section>
+  </div>
+</Base>
+<script>
+  import { read } from '../../lib/progress.ts';
+  import { EXAM } from '../../lib/path.ts';
+  const p = read(); let next: string | null = null;
+  document.querySelectorAll<HTMLElement>('[data-level]').forEach((li, i) => {
+    const slug = li.dataset.level!, ids = li.dataset.lessons!.split(' '), n = ids.filter((id) => p.done[id]).length, exam = p.exams?.[slug], passed = !!exam && exam.score >= EXAM.pass;
+    if (n || exam) li.querySelector('[data-state]')!.textContent = `${n === ids.length ? 'All lessons done' : `${n} of ${ids.length} lessons done`}, ${passed ? `test passed with ${exam!.score} of ${exam!.of}` : exam ? `test: ${exam.score} of ${exam.of}` : 'test still open'}`;
+    if (!next && !(n === ids.length && passed)) { next = slug; if (i || n) { const a = document.getElementById('go') as HTMLAnchorElement; a.href = `/path/${slug}`; a.textContent = `Go on with level ${i + 1}`; } }
+  });
+</script>
+<style>
+  .page { padding-block: clamp(40px, 6vw, 84px); } h1 { font-size: clamp(2.5rem, 1.6rem + 3vw, 4.2rem); } h2 { font-size: clamp(1.8rem, 1.3rem + 1.8vw, 2.7rem); }
+  .intro { max-width: 62ch; margin-top: 0.9em; font-size: 1.15rem; } .honest { margin-top: 1.8em; color: var(--soft); font-size: 1.05rem; } .to { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 1.6em; }
+  .levels { list-style: none; margin: 0; padding: 0; } .levels > li { background: linear-gradient(var(--sky0), var(--sky1)); padding-block: clamp(36px, 5vw, 68px); }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: clamp(20px, 6vw, 80px); align-items: center; }
+  .row :global(.scene) { margin: 0; } .row :global(.sky) { background: none; padding: 0; overflow: visible; } .row :global(.stage) { max-width: 300px !important; margin: auto; }
+  .levels h2 a { text-decoration: none; } .levels h2 a:hover { text-decoration: underline; } .turn { display: grid; gap: 8px; margin-top: 0.8em; font-size: 1.12rem; max-width: 56ch; } .go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 1.4em; }
+  section + section { margin-top: clamp(56px, 7vw, 96px); } section { scroll-margin-top: 84px; } .page :global(.review) { max-width: 760px; }
+  .how { list-style: none; padding: 0; margin: 2em 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 32px 44px; counter-reset: n; } .how li { counter-increment: n; } .how h3 { font-size: 1.3rem; } .how h3::before { content: counter(n) '. '; color: var(--go); } .how p { margin-top: 0.4em; }
+  @media (max-width: 760px) { .row { grid-template-columns: minmax(0, 1fr); } .row :global(.stage) { max-width: 200px !important; margin: 0; } .to .btn { flex: 1 1 40%; } }
+</style>

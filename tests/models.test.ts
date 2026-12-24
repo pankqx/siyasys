@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { ALPHABETS, BOOK, CAFES, CART, MEANINGS, RETRIES, SHARD_KEYS, assign, backlog, blast, bloomBits, breakerCall, bundle, burn, bytes, cardMemory, crack, estimate, fanout, forecast, fraudLine, lookup, lookupUser, nines, overload, owner, phaseAt, placeOrder, play, probeSearch, project, quadtree, quorum, raftFlip, raftStart, raftTick, raftWrite, release, rent, ring, scanCost, snowflake, span, stageAt, storm, suggest, touches, type Breaker, type Slot, findRoute, noShows, ROUTERS, stay } from '../src/lib/models.ts';
 import { PARTS, ALL } from '../src/lib/syllabus.ts';
 import { MOCKS, MUST, PATTERNS, PLANS } from '../src/lib/interview.ts';
+import { EXAM, LEVELS, dueLessons, lessonsOf, reviewed } from '../src/lib/path.ts';
 import { TERMS } from '../src/lib/glossary.ts';
 import { parse, draw, route } from '../src/lib/scene.ts';
 
@@ -175,6 +176,13 @@ test('interview data points only to real lessons, and the year covers the whole 
   const ids = new Set(ALL.map((l) => l.id)), used = [...MUST, ...MOCKS].map((x) => x.id).concat(PLANS.flatMap((p) => p.steps.flatMap((s) => s.ids)), PATTERNS.flatMap((p) => p.ids));
   assert.deepEqual(used.filter((id) => !ids.has(id)), []); assert.equal(new Set(MUST.map((m) => m.id)).size, MUST.length);
   assert.equal(new Set(PLANS[0].steps.flatMap((s) => s.ids)).size, ALL.length); assert.equal(new Set(PLANS[1].steps.flatMap((s) => s.ids)).size, MUST.length);
+});
+test('the path contains every part exactly once', () => { assert.deepEqual(LEVELS.flatMap((l) => l.parts).sort(), PARTS.map((p) => p.slug).sort()); for (const l of LEVELS) assert.ok(lessonsOf(l).length * 3 >= EXAM.questions); });
+test('finished lessons come back later and later, and sooner after a mistake', () => {
+  const day = 864e5, done = { a: 0, b: 1 * day };
+  assert.deepEqual(dueLessons(done, {}, 1.5 * day).due, []); assert.deepEqual(dueLessons(done, {}, 2 * day).due, ['a']); assert.equal(dueLessons(done, {}, 0).next, 2 * day);
+  const once = reviewed(undefined, true, 2 * day); assert.equal(once.at, 9 * day); const twice = reviewed(once, true, once.at); assert.equal(twice.at - once.at, 21 * day);
+  assert.deepEqual(reviewed(twice, false, 0), { step: 0, at: day }); assert.equal(reviewed({ step: 4, at: 0 }, true, 0).at, 180 * day); assert.deepEqual(dueLessons({}, {}, 0), { due: [], next: null });
 });
 test('scene roads are the same in both directions', () => { const a = { x: 0, y: 3 }, b = { x: 3, y: 0 }; assert.deepEqual(route(a, b), route(b, a).reverse()); });
 test('roads avoid other buildings', () => { const r = route({ x: 0, y: 0 }, { x: 3, y: 3 }, [{ x: 3, y: 0 }]); assert.deepEqual(r[1], [0, 3]); assert.throws(() => route({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]), /run through/); });

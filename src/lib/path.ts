@@ -10,12 +10,14 @@ export type Level = {
   /** Things to do away from this website. */
   practice: string[];
   explain: string;
+  /** Capstone projects that fit here: ids in src/content/projects. */
+  projects: string[];
   source: { title: string; year: number; look: string };
 };
 
 export const LEVELS: Level[] = [
   {
-    slug: 'curious', name: 'Curious', parts: ['foundations'],
+    slug: 'curious', projects: [], name: 'Curious', parts: ['foundations'],
     from: 'You use apps every day and have no idea what happens behind the glass.', to: 'You can follow one request all the way there and back, and say how long each step takes.',
     why: 'Everything later is a repair for some weakness of one simple picture: somebody asks, and a machine answers. If this picture is firm, nothing after it is mysterious.',
     can: ['Describe the way of a request from the keyboard to the server and back, without notes', 'Say why an average hides the people who suffer', 'Estimate the traffic of an app you use, to the right number of zeros', 'Explain what “three nines” means in hours', 'Ask five good questions before proposing a solution'],
@@ -25,17 +27,17 @@ export const LEVELS: Level[] = [
     source: { title: 'End-to-End Arguments in System Design, by Saltzer, Reed and Clark', year: 1984, look: 'Read only the first half. Find the one question it asks about every feature: at which end does this belong?' },
   },
   {
-    slug: 'builder', name: 'Builder', parts: ['apis', 'scaling', 'caching'],
+    slug: 'builder', projects: [], name: 'Builder', parts: ['apis', 'scaling', 'caching'],
     from: 'You understand one server.', to: 'You can design an app that survives its first hundred thousand people.',
     why: 'Now things grow. You learn how programs talk to each other, how one server becomes many, and how to avoid doing the same work twice. These three ideas carry most of the websites in the world.',
     can: ['Design an API that a stranger can use without asking you', 'Make any request safe to repeat', 'Say which part of a system will give way first, and how you would find out', 'Choose where to cache, for how long, and what happens when it is wrong', 'Turn off any one server in your design without anybody noticing'],
-    lab: { file: '2_cache', title: 'An LRU cache that survives a crowd', idea: 'You build the famous cache from a dictionary and a chained list, and then send 200 people at once to an empty one. The simple version sends all of them to the database. Eleven more lines fix it.', change: ['Let the database fail every third time. Do all 200 people get an answer? Should they?', 'Give each entry a slightly random lifetime. Why does this help?', 'Return the old value while the new one is being fetched.'] },
+    lab: { file: '2_cache', title: 'An LRU cache that survives a crowd', idea: 'You build the famous cache from a dictionary and a chained list, and then send 200 people at once to an empty one. The simple version sends all of them to the database. A few more lines fix it.', change: ['Let the database fail every third time. Do all 200 people get an answer? Should they?', 'Give each entry a slightly random lifetime. Why does this help?', 'Return the old value while the new one is being fetched.'] },
     practice: ['Take a public API you know and write down what you would design differently, with reasons.', 'Start two copies of your server from level 1, and put nginx or a small Python program in front of them. Stop one copy while requests are running.', 'Look at the caching headers of three large websites. What do they allow, and for how long?'],
     explain: 'Explain why adding a server sometimes makes nothing faster.',
     source: { title: 'Architectural Styles and the Design of Network-based Software Architectures, by Roy Fielding, chapter 5', year: 2000, look: 'The original description of REST. Compare it with what people call REST today.' },
   },
   {
-    slug: 'keeper', name: 'Keeper of data', parts: ['databases', 'scaling-data'],
+    slug: 'keeper', projects: ['url-shortener'], name: 'Keeper of data', parts: ['databases', 'scaling-data'],
     from: 'You can multiply servers, because they remember nothing.', to: 'You know what a database does with your data, and how to spread it over many machines without losing any.',
     why: 'Servers can be thrown away. Data cannot. Here the difficult questions begin, and here professionals and beginners part. Take your time on this level.',
     can: ['Say what is on the disk after an INSERT, and in which order it got there', 'Read a query plan, and add the right index at the first attempt', 'Name three ways to stop two people from buying the last item', 'Choose a shard key and say what it makes difficult', 'Explain what is lost when a leader dies'],
@@ -45,7 +47,7 @@ export const LEVELS: Level[] = [
     source: { title: 'Dynamo: Amazon’s Highly Available Key-value Store', year: 2007, look: 'Section 4. You will recognise the ring, the quorum and the hinted handoff. Then look for what the application has to do itself.' },
   },
   {
-    slug: 'navigator', name: 'Navigator of the uncertain', parts: ['async', 'distributed', 'reliability'],
+    slug: 'navigator', projects: ['chat', 'news-feed'], name: 'Navigator of the uncertain', parts: ['async', 'distributed', 'reliability'],
     from: 'You can keep data on many machines.', to: 'You can build something reliable out of parts that fail, lie about the time and lose messages.',
     why: 'This is the deepest water in the course. Messages get lost, clocks disagree, and machines die in the middle of a sentence. Whoever is calm here has understood distributed systems.',
     can: ['Say what “exactly once” really means, and what it does not', 'Follow Raft through a failed leader on paper', 'Choose the weakest consistency that is still good enough, and defend it', 'List everything that can go wrong with one single network call', 'Stop a small failure from becoming a large one'],
@@ -55,7 +57,7 @@ export const LEVELS: Level[] = [
     source: { title: 'In Search of an Understandable Consensus Algorithm (Raft), by Ongaro and Ousterhout', year: 2014, look: 'Read as far as section 5, with a pencil. After each rule, ask what would go wrong without it.' },
   },
   {
-    slug: 'professional', name: 'Professional', parts: ['architecture', 'operations', 'security'],
+    slug: 'professional', projects: [], name: 'Professional', parts: ['architecture', 'operations', 'security'],
     from: 'You can design systems on paper that are right.', to: 'You can build them with other people, run them at night, and defend them against those who mean harm.',
     why: 'A design is only an opinion until somebody runs it. This level is about teams, releases, alarms, money and attackers. It is less famous than the others, and it is what companies pay for.',
     can: ['Say when microservices are a mistake', 'Release on a Friday afternoon without fear, and explain why', 'Lead the first ten minutes of an outage', 'Look at your own design with the eyes of a thief', 'Say what your system costs for each user'],
@@ -65,7 +67,7 @@ export const LEVELS: Level[] = [
     source: { title: 'The Tail at Scale, by Dean and Barroso', year: 2013, look: 'It is short. Collect the tricks for living with slow machines, instead of trying to have none.' },
   },
   {
-    slug: 'architect', name: 'Architect', parts: ['building-blocks', 'case-studies'],
+    slug: 'architect', projects: ['ticket-booking'], name: 'Architect', parts: ['building-blocks', 'case-studies'],
     from: 'You know the parts and how to run them.', to: 'You can design something you have never seen before, starting from a blank page.',
     why: 'Until now, you learned one idea at a time. Now you combine them. For each design, take a blank page first, and open the lesson only afterwards. The comparison is where you learn.',
     can: ['Begin with questions and sums, not with boxes', 'Find the one difficult place in a design within ten minutes', 'Offer two ways and name the price of each', 'Go through any design and say what happens when each part fails', 'Recognise an old pattern in a new product'],
@@ -75,14 +77,14 @@ export const LEVELS: Level[] = [
     source: { title: 'Spanner: Google’s Globally-Distributed Database', year: 2012, look: 'The opposite answer to Dynamo. Work out what each of the two was looking after, and why both are right.' },
   },
   {
-    slug: 'master', name: 'Master', parts: ['ai-and-data', 'mastery'],
+    slug: 'master', projects: [], name: 'Master', parts: ['ai-and-data', 'mastery'],
     from: 'You can design large systems.', to: 'You judge, decide, teach, and know what you do not know.',
     why: 'The last level is no longer about more knowledge. It is about judgement: what not to build, what a decision will cost in five years, and how to bring other people along.',
     can: ['Say “we do not need that” and give the numbers', 'Write down a decision so that a stranger understands it in two years', 'Lead a review after which the author is stronger, not smaller', 'Test an idea with a simulation or a small experiment before anybody builds it', 'Learn a new system from its paper, and say where it would hurt'],
     lab: { file: '7_simulate', title: 'Ask a simulation before you build', idea: 'Will the page be quick if it needs 50 machines? How full may a server be? You could build it and see. Or you write thirty lines and know this afternoon.', change: ['Ask the second machine after 5 ms or after 200 ms. What is the best moment, and what does it cost?', 'Compare one queue for four servers with a queue for each. Which waits longer, and by how much?', 'Take a question from your own work and answer it this way.'] },
     practice: ['Build the masterpiece from the last lesson, and let real people use it.', 'Read one paper or one outage report each month, and write five lines about it.', 'Teach. Give a talk, answer questions, or guide somebody through level 1. Nothing shows you your own gaps more clearly.'],
     explain: 'Explain the whole road from one server to a billion people in ten minutes, to a beginner, with one comparison from everyday life.',
-    source: { title: 'Time, Clocks, and the Ordering of Events in a Distributed System, by Leslie Lamport', year: 1978, look: 'Keep it for last. It has fourteen lines of real importance, and you will now know which.' },
+    source: { title: 'Time, Clocks, and the Ordering of Events in a Distributed System, by Leslie Lamport', year: 1978, look: 'The idea under all the others. Keep it for last: at the beginning it looks harmless, and now you will see what it changed.' },
   },
 ];
 export const lessonsOf = (l: Level) => l.parts.flatMap((s) => PARTS.find((p) => p.slug === s)!.lessons.map((x) => `${s}/${x.slug}`));

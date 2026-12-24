@@ -1,9 +1,10 @@
 ---
 import { Code } from 'astro:components';
 import { snippet } from '../lib/projects.ts';
-interface Props { file: string; region?: string }
-const { file, region } = Astro.props;
-const code = snippet(file, region), lines = code.split('\n');
+/** Shows a file of a project, or any `text` under the name `file`. */
+interface Props { file: string; region?: string; text?: string }
+const { file, region, text } = Astro.props;
+const code = text ?? snippet(file, region), lines = code.split('\n');
 /** A long line continues below its own beginning, so that Python's indentation stays readable on a phone. */
 const hang = { line(node: { properties: Record<string, unknown> }, n: number) { node.properties.style = `--in:${lines[n - 1].search(/\S|$/) + 2}ch`; } };
 ---
