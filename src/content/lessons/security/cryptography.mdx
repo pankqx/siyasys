@@ -1,0 +1,129 @@
+---
+minutes: 12
+idea: "Four tools cover almost everything - hashes, shared keys, key pairs and signatures. Learn what each can do, and never build your own."
+recap:
+  - "A hash is a fingerprint. It cannot be turned back."
+  - "Symmetric encryption is fast and uses one shared key. Key pairs solve the problem of sharing it."
+  - "A signature proves who wrote something and that it was not changed."
+  - "Use well-known libraries with their recommended settings, and never invent anything yourself."
+quiz:
+  - q: "You want to send Ben a message that only he can read. Which key do you use?"
+    options:
+      - "Ben's public key"
+      - "Your own private key"
+      - "Ben's private key"
+    why: "Anyone may lock with his public key, and only his private key opens it. You never see his private key, and nobody else does either."
+  - q: "What is the difference between encoding, such as Base64, and encryption?"
+    options:
+      - "Encoding has no key, so anyone can turn it back"
+      - "Encoding is a stronger kind of encryption"
+      - "There is none"
+    why: "Base64 only writes data with other characters. A password in Base64 is a password in plain sight."
+  - q: "Why do TLS connections use both key pairs and a shared key?"
+    options:
+      - "Key pairs are slow, so they are only used to agree on a fast shared key"
+      - "One is a spare for the other"
+      - "Browsers demand two passwords"
+    why: "The slow part happens once at the start. All the data afterwards is encrypted with the quick shared key."
+---
+
+You want to send your friend a box that nobody else can open. You could use a padlock with one key, but how do you get the key to your friend without somebody copying it? For two thousand years, this was the great unsolved problem. The answer was found only in the 1970s, and today you use it a thousand times a day.
+
+You do not need the mathematics. You need to know **which tool does what**.
+
+## 1. Hash: a fingerprint
+
+A hash function turns anything into a short, fixed-length value.
+
+```text
+SHA-256("hello")  = 2cf24dba5fb0a30e…
+SHA-256("hello.") = something completely different
+```
+
+- The same input always gives the same result.
+- You cannot calculate back.
+- Nobody can find two inputs with the same result, in practice.
+
+Uses: checking that a file arrived unharmed, finding duplicates, commit numbers in Git. For **passwords** you need a special, slow kind, which comes in the [next lesson](/learn/security/authentication).
+
+MD5 and SHA-1 are broken. Use SHA-256 or BLAKE3.
+
+**HMAC** is a hash with a secret key mixed in. Whoever has the key can prove that a message is genuine. This is how [webhooks](/learn/apis/webhooks) are usually signed.
+
+## 2. One shared key
+
+**Symmetric encryption**: the same key locks and unlocks. It is extremely fast, several gigabytes a second. AES-256-GCM and ChaCha20-Poly1305 are the standards.
+
+Both also notice whether somebody has **changed** the encrypted text. Always choose such a mode, called authenticated encryption.
+
+The problem remains: how do both sides get the key?
+
+## 3. A pair of keys
+
+**Asymmetric encryption**: two keys that belong together. The **public** one may be printed in the newspaper. The **private** one never leaves your side.
+
+What one locks, only the other opens.
+
+<Scene d={`
+a: person 0,0 "Ana"
+l: store 5,0 "Ben's open padlock"
+b: person 10,0 "Ben, has the key"
+e: wall 5,5.4 "Eve listens"
+a > l "locks the message"
+l > b "only Ben can open"
+l x e "sees only noise"
+`} caption="Ben gives open padlocks to everyone. Anyone can click one shut, and only he has the key." />
+
+It is slow. So in practice, both sides use it only to agree on a **shared key**, and then continue with the quick method. TLS does exactly this at the beginning of every [secure connection](/learn/foundations/tcp-udp-tls).
+
+## 4. Signatures
+
+Turn the pair around. Ana signs with her **private** key. Everyone can check it with her **public** key.
+
+It proves two things: **Ana wrote it**, and **nobody changed it**. It does **not** hide the content.
+
+Uses: software updates, [sign-in tokens](/learn/security/oauth-and-sso), certificates.
+
+## Certificates: whose key is this?
+
+You receive a public key and are told that it belongs to your bank. Who says so?
+
+A **certificate** is a public key with a name, signed by a **certificate authority** that your browser already trusts. The authority checks that the applicant really controls the domain. It works like a passport: you do not know the person, but you trust the office.
+
+Certificates expire, and forgetting to renew them has taken down very large companies. Let it happen automatically, for example with Let's Encrypt, and set an alarm.
+
+## Which tool?
+
+| I want to … | Tool |
+|---|---|
+| check that a file is unchanged | SHA-256 |
+| store passwords | Argon2id or bcrypt |
+| encrypt data at rest | AES-256-GCM |
+| exchange data with strangers | TLS 1.3 |
+| prove that a message is from me | HMAC with a shared key, or a signature |
+| create a random token | The system's secure generator |
+
+<Note kind="trap" title="Not every random number is random">
+`Math.random()` is made for games. Its next values can be predicted. For tokens, codes and keys, use `crypto.randomUUID()`, `crypto.getRandomValues()` or what your language offers for security.
+</Note>
+
+<Note title="Do not build it yourself">
+Anyone can invent a lock that they themselves cannot open. The algorithms are solid, and the mistakes are made in how they are put together: a number used twice, a comparison that takes a little longer when the first character is right. Use libraries such as libsodium or Tink, which leave you few chances to go wrong.
+</Note>
+
+<Note title="Quantum computers">
+A large quantum computer could break today's key pairs, but hardly the symmetric methods. Nobody has one yet. However, someone could record data now and decrypt it in fifteen years. So browsers and large services already use new methods, such as ML-KEM, together with the old ones. For you, it means: keep your TLS libraries up to date, and make it possible to change algorithms.
+</Note>
+
+<Fold title="Go deeper: how do two strangers agree on a secret while everyone listens?">
+The idea is called Diffie-Hellman, and it can be explained with paint.
+
+1. Ana and Ben agree **publicly** on yellow.
+2. Each secretly picks a colour. Ana picks red, and Ben picks blue.
+3. Each mixes it with yellow and sends the mixture. Eve sees orange and green.
+4. Ana adds her red to Ben's green. Ben adds his blue to Ana's orange.
+
+Both now have yellow + red + blue, the same brown. Eve has only orange and green. To get the brown, she would have to **un-mix** paint.
+
+In reality the paint is a calculation that is easy forwards and practically impossible backwards. If both sides choose new secret colours for every connection and throw them away afterwards, then even somebody who steals the server's private key next year cannot read what was recorded today. This is called **forward secrecy**, and TLS 1.3 always has it.
+</Fold>

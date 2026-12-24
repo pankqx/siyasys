@@ -1,0 +1,122 @@
+---
+minutes: 11
+idea: "Signing in says who you are. Authorization decides, for every single action, whether you may."
+recap:
+  - "Check on the server, for every request, and for exactly this object."
+  - "Roles are simple, attributes are flexible, and relationships suit sharing."
+  - "Keep the rules in one place, and let missing rules mean no."
+  - "The most common hole is changing a number in the address and seeing somebody else's data."
+quiz:
+  - q: "Ana opens /invoices/1001. She changes it to 1002 and sees Ben's invoice. What was forgotten?"
+    options:
+      - "Checking whether this invoice belongs to Ana"
+      - "Checking whether Ana is signed in"
+      - "Encrypting the connection"
+    why: "She is signed in, but nobody asked about this particular object. It is among the most frequent holes in APIs."
+  - q: "Documents can be shared with people, with groups, and through folders. Which model fits?"
+    options:
+      - "Based on relationships"
+      - "One role for each document"
+      - "Three fixed roles"
+    why: "\"Ana may see it because she is in the group that may see the folder it lies in\" is a chain of relationships."
+  - q: "The admin button is hidden from ordinary users. Is that enough?"
+    options:
+      - "No. Anyone can call the address behind it directly"
+      - "Yes, because they cannot see it"
+      - "Yes, if the button is also grey"
+    why: "Hiding is a courtesy to the user. The check belongs on the server."
+---
+
+Your hotel card proves that you are a guest. It opens **your** room, the gym and the front door. It does not open the room next door or the kitchen. Each door asks for itself: "May this card open **me**, now?"
+
+Imagine a hotel where the card is checked only at the entrance, and all the rooms are open. Many APIs are built that way.
+
+## The hole that is everywhere
+
+```js
+// Signed in? Yes. But is it YOUR invoice?
+const invoice = await db.invoices.find(req.params.id);
+```
+
+Someone changes 1001 to 1002 and reads strangers' invoices. The correct way:
+
+```js
+const invoice = await db.invoices.find({ id: req.params.id, accountId: user.accountId });
+if (!invoice) return notFound();
+```
+
+This is called **broken object level authorization**, and it is number one on the OWASP list of API risks. Random IDs make guessing harder, but they do not replace the check.
+
+Answer "not found" instead of "forbidden", so that nobody learns that the object exists.
+
+## Three models
+
+**RBAC: roles.** Ana is an *editor*, and editors may write articles. It is simple, and everybody understands it. Problem: "Editor, but only for the sports section, and not on Sundays" soon gives you 300 roles.
+
+**ABAC: attributes.** A rule looks at properties: "Allowed if the person's department is the same as the document's, and the document is not secret." Flexible, but it is harder to say **who** can see something.
+
+**ReBAC: relationships.** Rights follow from connections: Ana is a *member* of the team, the team *owns* the folder, the document is *in* the folder. Ideal for sharing, as in Google Docs. Google calls its system Zanzibar, and OpenFGA and SpiceDB follow the same idea.
+
+<Scene d={`
+a: person 0,0 "Ana"
+t: crowd 5,0 "Design team"
+f: store 10,0 "Folder: spring"
+d: store 10,5.6 "Document: poster"
+q: gate 4.4,5.6 "May Ana read?" hot
+a > t "is a member of"
+t > f "may read"
+f > d "contains"
+q > d "follow the chain back"
+`} caption="Nobody ever wrote down that Ana may read the poster. It follows from three relationships." />
+
+Most products begin with a few roles **and** the question of ownership. That takes you a long way.
+
+## Where are the rules?
+
+If `if (user.role === 'admin')` stands in 200 places, nobody can say what the rules are. Bring them together:
+
+```js
+if (!can(user, 'refund', order)) throw new Forbidden();
+```
+
+One function, one place, easy to test. For large companies, there are **policy engines** such as Open Policy Agent or Cedar. The rules are then written in their own language, can be reviewed, and apply to all services.
+
+Whichever you choose:
+
+- **No rule means no.**
+- Check **on the server**, on **every** request.
+- Record important decisions: who, what, when, allowed or not.
+- The service asks again, even if the [gateway](/learn/scaling/reverse-proxy-and-gateway) has already checked.
+
+## Quick, but not out of date
+
+Every request needs several checks, so they must take about a millisecond. People keep decisions in a cache. But then a dismissed employee still gets in for ten minutes.
+
+Decide **for each case** how old an answer may be. Reading an article: some minutes. Transferring money: ask freshly every time.
+
+## The deputy who can be deceived
+
+Your service has broad rights and works **for** many people. A request says, "Create a report from file X and send it to me." The service may read every file. If it only asks, "May **I** read X?", the person gets a file that they themselves could never open.
+
+This is called the **confused deputy**. A service that acts for somebody must check **that person's** rights. It should pass on who is asking.
+
+<Note kind="trap" title="The all-powerful administrator">
+A support account that may see and do everything is what every attacker wants. Divide the rights. Give powerful ones only for an hour, with a reason and a second person's approval. Let staff see customer data only for a specific case, and record it.
+</Note>
+
+<Note title="Tests that try the forbidden">
+For every address in your API, write a test in which **the wrong person** calls it and must be refused. It is dull, and it finds more serious mistakes than nearly any other test.
+</Note>
+
+<Fold title="Practice: rights for a hospital">
+- Doctors may read the files of **their** patients.
+- In an emergency, any doctor may read any file.
+- Receptionists see names and appointments, but no diagnoses.
+- Patients see their own file, except for notes that are not yet approved.
+
+**Roles** give the frame: doctor, reception, patient. **Relationships** decide which file: *treats*. **Attributes** handle the rest: *approved*, and separate access to different fields.
+
+The emergency is the interesting part. If you forbid it, somebody may die. If you allow it to everyone, there are no rules. The solution is called **break glass**: the doctor presses "Emergency access", writes a reason, and gets in **at once**. But it is recorded, the responsible office is informed immediately, and somebody checks every case.
+
+So authorization does not only have "yes" and "no". There is also "**yes, but we will ask you about it**". People behave differently when they know that somebody will look.
+</Fold>

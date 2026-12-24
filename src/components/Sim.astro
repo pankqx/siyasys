@@ -6,11 +6,14 @@ import { Bloom, Election } from './sims/Theory.tsx';
 import { BreakerBox, Shuffle, Storm } from './sims/Safety.tsx';
 import { Replay, RentOrBuy } from './sims/Shapes.tsx';
 import { Budget, Release } from './sims/Ship.tsx';
+import { Crack, Inject } from './sims/Guard.tsx';
 import Overload from './sims/Overload.tsx';
 import { Balancer, CacheBox, Estimator, HumanTime, Journey, Nines, Queueing, Realtime, Ring, TokenBucket } from './sims/Small.tsx';
-interface Props { name: 'release' | 'budget' | 'replay' | 'serverless' | 'storm' | 'breaker' | 'shuffle' | 'bloom' | 'election' | 'backlog' | 'log-tape' | 'quorum' | 'shard-key' | 'index-tree' | 'isolation' | 'overload' | 'balancer' | 'cache' | 'estimator' | 'human-time' | 'journey' | 'nines' | 'queueing' | 'realtime' | 'ring' | 'token-bucket' }
+interface Props { name: 'crack' | 'inject' | 'release' | 'budget' | 'replay' | 'serverless' | 'storm' | 'breaker' | 'shuffle' | 'bloom' | 'election' | 'backlog' | 'log-tape' | 'quorum' | 'shard-key' | 'index-tree' | 'isolation' | 'overload' | 'balancer' | 'cache' | 'estimator' | 'human-time' | 'journey' | 'nines' | 'queueing' | 'realtime' | 'ring' | 'token-bucket' }
 const { name } = Astro.props;
 ---
+{name === 'crack' && <Crack client:visible />}
+{name === 'inject' && <Inject client:visible />}
 {name === 'release' && <Release client:visible />}
 {name === 'budget' && <Budget client:visible />}
 {name === 'replay' && <Replay client:visible />}

@@ -1,0 +1,128 @@
+---
+minutes: 12
+idea: "Prove who is there, then remember it safely. Do not store passwords, and offer something better than passwords."
+recap:
+  - "Store passwords only as a slow, salted hash, with Argon2id or bcrypt."
+  - "Sessions can be ended at once. Signed tokens need no lookup, but remain valid until they expire."
+  - "A second factor stops most attacks, and passkeys also stop false websites."
+  - "Protect resetting and changing as well as the sign-in, because attackers choose the weakest way."
+quiz:
+  - q: "Why does each password get its own random salt?"
+    options:
+      - "So that equal passwords have different hashes, and one calculation cannot be used for all"
+      - "So that the password is longer to type"
+      - "So that it can be decrypted later"
+    why: "Without a salt, a thief calculates the hash of \"123456\" once and finds everybody who uses it. With salts, each person must be attacked separately."
+  - q: "You must be able to throw out a stolen login within seconds. What fits best?"
+    options:
+      - "A session that is stored on the server"
+      - "A signed token that is valid for 30 days"
+      - "A longer password"
+    why: "A session is deleted and is gone. A signed token stays valid until it expires, unless you add a list that you must check each time."
+  - q: "Why can a passkey not be stolen by a false website?"
+    options:
+      - "The device only uses it for the real address, and the secret never leaves the device"
+      - "It is longer than a password"
+      - "False websites cannot use HTTPS"
+    why: "A person can mistake one address for another, but the browser cannot. There is also nothing that could be typed in."
+---
+
+At the door of a club, someone checks your **identity card**. You then get a **stamp on your hand**, so that you need not show the card again at every bar.
+
+**Authentication** is the check at the door: *who are you?* The stamp is the session. What you may do inside is a different question, called [authorization](/learn/security/authorization).
+
+## Storing passwords
+
+Do not store them. Store something with which you can **check** them.
+
+<Sim name="crack" />
+
+- **Plain text** is negligent.
+- **A fast hash** such as SHA-256 is hardly better, because graphics cards calculate billions per second.
+- **A slow hash** is right: **Argon2id**, scrypt or bcrypt. You set the cost so that one check takes roughly a quarter of a second. Nobody notices this when signing in, but the thief notices it a billion times.
+- **A salt**, a random value for each person, makes equal passwords look different. Good libraries add it by themselves.
+
+## Good password rules
+
+Forget "one capital letter, one digit, one special character, new every 90 days". It produces "Summer2026!" and then "Autumn2026!".
+
+Better, as NIST recommends today:
+
+- **Length** counts. At least 8 characters, or rather 12 or more, and allow very long ones.
+- Refuse passwords that are known from **earlier leaks**.
+- Allow pasting, so that password managers work.
+- No forced change without a reason.
+
+## Remembering: session or token
+
+<Scene d={`
+p: phone 0,0 "Browser"
+s: server 5.4,0 "Server"
+d: cache 10.4,0 "Sessions"
+p > s "name and password"
+s > d "k7f… = Ana"
+s > p "cookie k7f…"
+p > s "cookie k7f…"
+s > d "who is k7f?"
+`} caption="A session. The browser holds only a random number, and what it means is stored on the server." />
+
+**Session.** A long random number in a cookie, with the data on the server. To end it, delete it. It needs a quick lookup for every request.
+
+**Signed token**, usually a **JWT**. The information itself, "Ana, until 10:15", with a [signature](/learn/security/cryptography). Any service can check it without asking anybody. But you cannot take it back, and everyone can **read** what is in it.
+
+| | Session | Token |
+|---|---|---|
+| End at once | Yes | Only with extra work |
+| Lookup for each request | Yes, about 1 ms | No |
+| Many separate services | Less practical | Good |
+
+For an ordinary website, take **sessions**. Use tokens between services, and keep them **short-lived**, about 5 to 15 minutes, together with a longer refresh token that can be withdrawn.
+
+Cookies need three settings: `HttpOnly`, so that scripts cannot read it, `Secure`, for HTTPS only, and `SameSite=Lax`, against [forged requests](/learn/security/web-attacks). Give the person a **new** session number after signing in.
+
+## More than a password
+
+People use the same password everywhere. If another site is robbed, thieves try the list on yours. This is **credential stuffing**, and even a perfect hash on your side does not help.
+
+A second factor helps. From weak to strong:
+
+1. **SMS code.** Better than nothing. Phone numbers can be stolen.
+2. **Code from an app**, new every 30 seconds.
+3. **A push message**, with a number to be typed in, so that nobody confirms by mistake.
+4. **Passkeys and security keys.**
+
+## Passkeys
+
+Your device creates a **pair of keys** for each website. The private one stays on the device or in your protected account. When you sign in, the device signs a random challenge after you have confirmed with a finger or your face.
+
+- There is nothing to remember and nothing to guess.
+- The server holds only the public key, so nothing worthwhile can be stolen.
+- It works only for the **real address**. On `my-bank-secure.example`, the device simply offers nothing.
+
+Offer them alongside passwords, and let people store several, in case a device is lost.
+
+<Note kind="trap" title="The back door: 'forgot password'">
+The best sign-in is useless if the reset is weak. It has its own [list of dangers](/learn/security/threat-modelling). Ask for the password or second factor again before someone changes their email address or password.
+</Note>
+
+<Note title="Should you build it yourself?">
+Use a tested library or a service. You will still need to understand everything in this lesson to configure it properly. But sessions, resets, limits and second factors have a hundred details, and others have already fallen into every hole.
+</Note>
+
+<Fold title="Practice: somebody is trying 2 million stolen passwords on your site">
+You see 400 sign-in attempts a second instead of 5. They come from 60,000 addresses, one or two attempts each. 0.4% succeed.
+
+- **Limit by address?** Hardly helps, because each one tries only twice.
+- **Limit by account?** Only one attempt for each account. No.
+- **Lock accounts?** No! Then the attacker can lock out everybody.
+
+What helps, together:
+
+1. Compare with lists of **known stolen passwords**. If one matches, let the person in only after a confirmation by email, and ask for a new password.
+2. Ask for a **second step** when device and place are new, even from people who have not switched on a second factor.
+3. Recognise the **pattern**: the same browser signature, no loading of images, impossible speed. Slow these down or show a puzzle.
+4. Watch the **share of successful sign-ins**. Normally 90% succeed. If it falls to 5%, raise an alarm.
+5. For the 0.4% that succeeded: end their sessions and inform them.
+
+And for the future: passkeys. A stolen list is worthless against them.
+</Fold>

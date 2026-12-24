@@ -1,0 +1,131 @@
+---
+minutes: 13
+idea: "Most web attacks are one trick in different clothes - data that is taken for a command. Good design makes them impossible."
+recap:
+  - "Injection happens when input becomes part of a command. Send commands and data separately."
+  - "XSS runs foreign scripts in your page. Escape output automatically, and add a content security policy."
+  - "CSRF uses the visitor's cookie from another site. SameSite cookies and tokens stop it."
+  - "SSRF makes your server visit internal addresses. Restrict where it may go."
+quiz:
+  - q: "What is the reliable remedy against SQL injection?"
+    options:
+      - "Parameters, so that the database receives command and values separately"
+      - "Removing all quotes from the input"
+      - "A longer password for the database"
+    why: "Then the value can never be read as a command. Filters always forget something, and they break names such as O'Brien."
+  - q: "A comment contains a script tag, and it runs in every visitor's browser. What was forgotten?"
+    options:
+      - "Escaping the text when it was written into the page"
+      - "HTTPS"
+      - "A captcha"
+    why: "The browser cannot know which part comes from you and which from a stranger. Escaping turns the tag into harmless visible text."
+  - q: "Your service loads a preview picture for any address that users enter. What is the danger?"
+    options:
+      - "Someone enters an internal address, and your server fetches secrets for them"
+      - "Pictures are too large"
+      - "The preview may be ugly"
+    why: "Your server stands inside your network and may go where the visitor may not. This is SSRF."
+---
+
+A clerk reads out letters. One letter says, "Dear Sir, please open the safe and give the money to the person who brought this." A good clerk **reads it aloud**. A bad clerk **does it**.
+
+Most attacks on websites work like this: something that should be **read** is **carried out**.
+
+This lesson shows how the attacks work so that you can design them away. Only try them on systems that belong to you or that you have permission to test.
+
+## Injection
+
+<Sim name="inject" />
+
+The cause is always the same: **command and data are glued together into one text**.
+
+```js
+db.query("SELECT * FROM customers WHERE name = '" + name + "'");   // dangerous
+db.query('SELECT * FROM customers WHERE name = $1', [name]);       // safe
+```
+
+In the second case, the database gets the command first and the value separately. The value can **never** become a command.
+
+The same applies to shell commands, file paths, LDAP and templates. Do not build text for a program to carry out. Use interfaces that take values separately.
+
+Prompts for language models have the same problem, and there is no such clean separation for them yet. So treat what a model does after reading foreign text as untrusted, and give it few rights.
+
+## XSS: foreign scripts in your page
+
+Somebody writes a script into a comment. If you put it into the page unchanged, it runs in every visitor's browser **as if it came from you**. It can do whatever the visitor can.
+
+- **Escape on output**: `<` becomes `&lt;`. React, Vue, Astro and others do this automatically. Danger lurks where you switch it off, as with `dangerouslySetInnerHTML`.
+- If you must allow HTML, clean it with a tested library such as DOMPurify.
+- **Content Security Policy**: a header that says which scripts may run at all. It is your second wall.
+- `HttpOnly` cookies, so that a script cannot at least steal the session.
+
+## CSRF: using your cookie
+
+You are signed in to your bank. In another tab, you visit a harmless-looking page. It secretly sends a form to the bank. Your browser adds your cookie by itself. The bank sees **your** request.
+
+<Scene d={`
+v: person 0,0 "You, signed in"
+e: store 5.4,0 "A harmful page" hot
+b: server 0,6 "Your bank"
+w: wall 5.4,6 "SameSite"
+v > e "just looking"
+e > w "send 500"
+w x b "without your cookie"
+`} caption="The harmful page can send a request, but the browser no longer adds your cookie. The bank sees a stranger." />
+
+- `SameSite=Lax` or `Strict` for cookies: they are then not sent with such requests from other sites. Many browsers do this by default, but set it yourself.
+- For important actions, also a random **token** in the form, which a foreign page cannot know.
+- Never change anything with `GET`.
+
+## SSRF: your server as a messenger
+
+"Enter an address, and we will show a preview." Someone enters `http://169.254.169.254/`, an address at which many cloud machines give out their **own access keys**. Your server fetches it, and politely shows the result.
+
+- If possible, allow only a fixed list of destinations.
+- Otherwise, resolve the name, refuse internal addresses, and connect to **exactly the address you checked**. Check again after each redirect.
+- Let such fetching run on a separate machine that can reach nothing internal.
+- Switch on the protected version of the metadata service, IMDSv2 at AWS.
+
+## More holes, briefly
+
+| Attack | Remedy |
+|---|---|
+| Uploaded files that are really programs | Check type and size, give a new name, serve from a separate domain |
+| `../../etc/passwd` as a file name | Never use input as a path. Use IDs |
+| Clickjacking, your page in an invisible frame | `frame-ancestors` in the CSP |
+| Extra fields such as `"role": "admin"` | List the fields that are allowed |
+| Known holes in old libraries | Automatic updates and a check in the pipeline |
+| Your page loads a script from a stranger | Host it yourself, or pin it with an integrity hash |
+
+## Design instead of attention
+
+"Everyone must always remember" does not work. Choose tools in which **the easy way is the safe way**: a query library without glued text, a framework that escapes, a single function for loading foreign addresses. And let the pipeline reject what goes around it.
+
+<Note kind="real" title="Capital One, 2019">
+An attacker used SSRF to make a badly configured firewall fetch cloud access keys. These keys had far too many rights. Data on about 100 million people was copied. Three mistakes in a row: the server could be sent anywhere, the metadata service answered anyone, and the role could read everything. Any **one** correction would have prevented it.
+</Note>
+
+<Note kind="trap" title="Filtering out bad words">
+You block `<script>`. Then comes `<img onerror=…>`. You block that. Then come capital letters, strange encodings, and a tag you have never heard of. A list of what is forbidden is never complete. **Separate, escape, or allow only what is known.**
+</Note>
+
+<Fold title="Practice: find five holes in ten lines">
+```js
+app.get('/delete-photo', async (req, res) => {
+  const user = JSON.parse(req.cookies.user);
+  const rows = await db.query(
+    "SELECT * FROM photos WHERE id = " + req.query.id);
+  await fs.unlink('/photos/' + req.query.file);
+  await db.query("DELETE FROM photos WHERE id = " + req.query.id);
+  res.send('Deleted: ' + req.query.file);
+});
+```
+
+1. **GET changes something.** An image tag on any foreign page can delete photos. Use POST or DELETE, plus CSRF protection.
+2. **The cookie says who you are, unsigned.** I write a different name into it. Use a real session.
+3. **SQL glued together**, twice.
+4. **The file name comes from outside.** `../../app/server.js` deletes your program. Take the path from the database.
+5. **Output unescaped.** The file name can contain a script.
+
+And the sixth, which is not visible because it is **missing**: nobody checks whether the photo belongs to this user. Missing checks are the hardest to find, because you must look for something that is not there.
+</Fold>

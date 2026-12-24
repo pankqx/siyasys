@@ -1,0 +1,120 @@
+---
+minutes: 11
+idea: "Let a person sign in with an account they already have, without your site ever seeing the password."
+recap:
+  - "OAuth gives an app limited access. OpenID Connect adds who the person is."
+  - "The browser carries only a short-lived code. The server exchanges it for tokens."
+  - "PKCE, state and exact redirect addresses close the known holes."
+  - "Single sign-on lets a company switch off a person's access in one place."
+quiz:
+  - q: "What does the browser bring back to your site after signing in with Google?"
+    options:
+      - "A one-time code that your server exchanges for tokens"
+      - "The person's Google password"
+      - "A permanent key"
+    why: "Addresses end up in histories and logs. A code that works once, for a minute, and only together with your secret is of little use to a thief."
+  - q: "An app uses an access token to decide who the person is. Why is that a mistake?"
+    options:
+      - "An access token says what may be done, and may have been issued to a different app"
+      - "Access tokens are too long"
+      - "It is not a mistake"
+    why: "For identity there is the ID token, which names the app it was made for. Otherwise a token from another app could be used to sign in to yours."
+  - q: "What is the greatest security benefit of SSO for a company?"
+    options:
+      - "When someone leaves, one switch ends the access to all programs"
+      - "Staff type less"
+      - "It is cheaper"
+    why: "Without it, forty accounts must be found and closed by hand, and one is always forgotten."
+---
+
+At a hotel, you leave your car with the attendant. You do not give them your whole key ring, with the house and the safe. You hand over a **valet key**: it can drive the car, but it does not open the boot.
+
+In the past, websites said, "Give us your email password, and we will look for your friends." That was the whole key ring. **OAuth** is the valet key.
+
+## Two related things
+
+- **OAuth 2** is about **access**: "This app may read my calendar."
+- **OpenID Connect**, OIDC, is built on top of it and is about **identity**: "This is Ana."
+
+"Sign in with Google" is OIDC. "Let this app publish to your account" is OAuth.
+
+## Who takes part
+
+- the **person**
+- the **app**, your website
+- the **identity provider**, such as Google, Microsoft or your company's
+- the **API** that the app wants to use
+
+## Step by step
+
+<Scene d={`
+p: phone 0,0 "Browser"
+g: gate 5.6,0 "Identity provider"
+s: server 5.6,6 "Your server"
+a: service 10.8,6 "Calendar API"
+p > g "sign in, allow"
+g > p "one-time code"
+p > s "here is the code"
+s > g "code and secret"
+g > s "tokens"
+s > a "access token"
+`} caption="Your server never sees the password. The browser never sees the tokens." />
+
+1. Your site sends the browser to the provider: "I am app 42. I would like to know the name and read the calendar."
+2. The person signs in **there**, on the provider's own page, and agrees.
+3. The provider sends the browser back with a **code**. It is valid once, and for about a minute.
+4. Your **server** exchanges the code, together with its own secret, for tokens. This happens directly and not through the browser.
+5. Now you know who it is, and may use the calendar.
+
+This is the **authorization code flow**. Use it for everything: websites, apps and single-page apps. Older variants, such as the implicit flow, are outdated.
+
+## Three tokens
+
+| Token | Says | Lives |
+|---|---|---|
+| **ID token** | "This is Ana, signed in at 10:02, for app 42" | Minutes |
+| **Access token** | "The bearer may read the calendar" | Minutes to an hour |
+| **Refresh token** | "You may fetch new access tokens" | Days to months |
+
+Check the signature of the ID token, **who issued it**, whether it is **meant for your app**, and whether it has expired. A good library does all of this.
+
+Store refresh tokens like passwords, encrypted and only on the server.
+
+## Three protections
+
+- **state**: a random value that you send along and expect back. Otherwise, an attacker could slip their own sign-in into someone else's browser.
+- **PKCE**: the app makes up a secret for each sign-in and shows only its hash first. Whoever steals the code cannot use it without the secret.
+- **Exact redirect addresses**: the provider sends codes only to addresses that are registered character by character.
+
+And ask only for the **scopes** you need. "Read calendar", and not "Everything".
+
+## SSO in companies
+
+A company with 3,000 employees and 40 programs does not want 120,000 passwords. With **single sign-on**, people sign in to the company's provider, such as Entra ID or Okta, and all programs trust it.
+
+- One place for passwords and [second factors](/learn/security/authentication).
+- One place to stop access when someone leaves.
+- One place to see who signed in where.
+
+For business products, you will be asked about it: **OIDC**, the older **SAML**, which is still widespread, and **SCIM**, which creates and removes accounts automatically. The last is important, because without it, a person who has left can no longer sign in but still has an account, perhaps with open sessions.
+
+<Note kind="trap" title="Joining accounts by email address">
+Someone signs in with a provider that says the address is ana@example.com. You have an account with this address. Do you join them? Only if this provider has really **verified** the address, which is stated in `email_verified`. Otherwise, anyone can take over an account by registering somewhere with a foreign address. Identify people by the provider's fixed user number, `sub`, and not by email.
+</Note>
+
+<Note title="If the provider is down">
+Then nobody can sign in to your site. Existing sessions should continue. Offer a second way, such as a link by email or a passkey, at least for important accounts.
+</Note>
+
+<Fold title="Think first: signing in on a television">
+A television has no keyboard worth mentioning. Typing a password with a remote control is torture, and its browser is poor. How would you solve it?
+
+You know the answer from your own sofa: the screen shows "Go to **example.com/tv** and enter **WDJB-MJHT**".
+
+1. The television asks the provider for a pair: a long secret code for itself, and a short one for the person.
+2. It shows the short one, and asks every five seconds, "Has it been confirmed?"
+3. On their phone, where they are already signed in, the person enters the code and confirms.
+4. At its next question, the television gets its tokens.
+
+This is called the **device flow**. Its weak point is the person: a stranger can write, "Please enter this code to win a prize", and get *their* device confirmed. So the page should clearly say **which device** is being connected and where it is, and the code should expire after a few minutes.
+</Fold>

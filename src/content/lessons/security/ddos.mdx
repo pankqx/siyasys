@@ -1,0 +1,117 @@
+---
+minutes: 10
+idea: "Some attackers do not want to get in. They only want nobody else to. Absorb what you can, and make every request cost them more than it costs you."
+recap:
+  - "Volume attacks fill your connection, protocol attacks fill tables, and application attacks use up your servers with ordinary-looking requests."
+  - "Large networks can absorb volume, so stay behind one and hide your real address."
+  - "Find your expensive endpoints before an attacker does, and limit or cache them."
+  - "Prepare a plan with switches that you can turn at once."
+quiz:
+  - q: "An attack sends 2 Tbit/s to your server, which has a 10 Gbit/s connection. Can a firewall on the server help?"
+    options:
+      - "No, because the connection is already full before the traffic reaches it"
+      - "Yes, if the rules are good"
+      - "Yes, with more memory"
+    why: "The jam is in front of your door. It must be removed further out, by a network that is larger than the attack."
+  - q: "300 requests a second bring your shop to a halt, all of them to /search. What is this?"
+    options:
+      - "An attack on the application, through an expensive endpoint"
+      - "A volume attack"
+      - "A normal day"
+    why: "The number is small, but each request costs a lot of database work. A limit, a cache and a cheaper search will help."
+  - q: "Your site is behind a CDN, but the attack still reaches your server directly. What went wrong?"
+    options:
+      - "The real address of the server is known, and it accepts traffic from anyone"
+      - "The CDN is too small"
+      - "The certificate has expired"
+    why: "Accept connections only from the CDN, and change the address. Otherwise, the attacker simply goes around the shield."
+---
+
+A hundred people stand in front of a small bakery. They do not buy anything. They ask what the bread is made of, let others go ahead, and get back in line. The baker is not robbed. But no real customer gets in.
+
+This is a **denial of service**. If it comes from many places at once, it is **distributed**, a **DDoS**. The senders are usually hijacked cameras, routers and computers, whose owners know nothing about it.
+
+## Three kinds
+
+**1. Volume.** So much data that your connection is full. The attacker often uses **amplification**: a small question to an open server on the internet with a **false sender address**, yours. The large answer goes to you. A few bytes become thousands.
+
+**2. Protocol.** Half-open connections that fill tables. In a SYN flood, somebody rings the bell a million times and runs away. Operating systems have a remedy, SYN cookies, that remembers nothing until the caller is really there.
+
+**3. Application.** Requests that look normal, but are **expensive**: a search without results, a huge export, signing in, since the password check is slow on purpose. A few hundred a second can be enough. This is the hardest kind to recognise.
+
+## Several rings
+
+<Scene d={`
+b: crowd 0,0 "100,000 bots" hot
+e: cdn 5,0 "Large network"
+w: gate 10,0 "WAF and limits"
+s: server 10,5.6 "Your servers"
+d: db 4.6,5.6 "Database"
+b ~ e "a flood"
+e ~ w "a stream"
+w ~ s "a trickle"
+s ~ d
+`} caption="Each ring removes one kind of rubbish. The further out something is stopped, the cheaper it is for you." />
+
+**Outside: a large network.** Cloudflare, Akamai, AWS Shield and Google Cloud Armor have hundreds of terabits per second. They spread the flood over many cities, using the [same address in all of them](/learn/reliability/multi-region), and filter there. You cannot build that yourself.
+
+**Hide your server.** Only the CDN may connect to it. If its address was public before, change it.
+
+**In the middle: a WAF.** A web application firewall looks at the requests and blocks known patterns. It is a useful second layer, but it replaces no [repair in the code](/learn/security/web-attacks).
+
+**Limits.** By address, by account, by key, and by **cost**. A search may count as 20, and an image as 1. The [rate limiting lesson](/learn/apis/rate-limiting) shows how.
+
+**Inside:** short timeouts, bounded queues, and [turning away work early](/learn/reliability/load-shedding).
+
+## Make it expensive for them
+
+The attacker wins when a request costs them nothing and you a lot. Turn this around:
+
+- **Cache** everything that is the same for all.
+- **Sign-in first**, and only then the expensive things.
+- Put hard limits on page size, depth of queries, and time.
+- When something is suspicious, set a **small task** for the browser. People do not notice it, and for a million bots it becomes expensive.
+
+Look at your own endpoints and ask: *what is the most work I can cause with one request?* The attacker asks the same.
+
+## Bots with other plans
+
+Not every bot wants to stop you. Some try stolen passwords, buy up concert tickets, create false accounts, or copy your prices.
+
+They try hard to look human, so no single sign is reliable. Combine: speed, order of pages, age of the account, reputation of the network, behaviour with the mouse. And do not react with "blocked", because that teaches the attacker. Slow them down, or show them an ordinary empty result.
+
+Good bots, such as search engines, identify themselves. Check that their address really belongs to them.
+
+<Note kind="trap" title="Blocking real people">
+Behind one address, there may be a whole university, or half a mobile network. A hard limit for each address shuts out thousands. For signed-in people, count by account. For others, prefer to slow them down or set a task.
+</Note>
+
+<Note kind="trap" title="Autoscaling pays the bill">
+Your system grows bravely with the attack. It survives, and then comes the invoice. Set an upper limit and a [budget alarm](/learn/operations/cost).
+</Note>
+
+<Note kind="real" title="Records keep falling">
+The attack on GitHub in 2018 reached 1.35 Tbit/s and was a record. In 2025, Cloudflare reported attacks above 20 Tbit/s, mostly lasting less than a minute. No person can react that quickly. The defence must be **always on**.
+</Note>
+
+<Fold title="Practice: prepare a plan for a small online shop">
+**Before:**
+
+- Everything goes through a CDN with DDoS protection. The server accepts only its addresses.
+- Product pages can be cached for 60 seconds, even though they are "dynamic".
+- Search has a limit and a time limit of 500 ms.
+- Three prepared switches: *search off*, *task for all new visitors*, *static emergency page*.
+- Phone numbers of the provider, on paper.
+
+**During:**
+
+1. Is it really an attack? Perhaps you were just on television. Look: are people **buying**?
+2. What do the requests have in common? Address, path, browser, country?
+3. The mildest rule that helps comes first. Watch whether orders continue.
+4. Protect paying customers: those who are signed in or have something in the basket go first.
+5. Look **elsewhere** too. A loud attack is sometimes meant to distract from a quiet one.
+
+**Afterwards:** which request was the most expensive for you? Make it cheaper. Every attack is also a free load test, performed by somebody who wishes you ill.
+
+If there is a letter demanding money: do not pay. It brings the next letter.
+</Fold>

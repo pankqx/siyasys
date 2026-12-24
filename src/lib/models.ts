@@ -252,3 +252,20 @@ export function burn(slo: number, errors: number) {
   const rate = errors / (1 - slo);
   return { rate, days: 30 / rate, alarm: rate >= 6 ? 'page' : rate >= 1.001 ? 'ticket' : 'none' } as const;
 }
+
+export const STORES = ['Plain text', 'Fast hash', 'Slow hash'] as const;
+export const ALPHABETS = { 'a to z': 26, 'Letters and digits': 62, 'Everything on the keyboard': 95 };
+/** Average time to guess a random password with eight strong graphics cards: SHA-256 against bcrypt at cost 12. */
+export function crack(how: (typeof STORES)[number], alphabet: number, length: number) {
+  const perSecond = how === 'Slow hash' ? 1.2e4 : 1.7e11;
+  return { perSecond, seconds: how === 'Plain text' ? 0 : alphabet ** length / 2 / perSecond };
+}
+
+const PEOPLE = ['Maria', "O'Brien", 'Chen', 'Amara', 'Lukas'];
+/** A toy customer search. Glued text can break out of its quotes, a parameter cannot. */
+export function lookupUser(input: string, safe: boolean) {
+  const same = PEOPLE.filter((p) => p.toLowerCase() === input.trim().toLowerCase()), start = 'SELECT name FROM customers\nWHERE name = ';
+  if (safe) return { before: `${start}$1;\n\n$1 = `, input, after: '', rows: same, error: false, leak: false };
+  const leak = /'\s*or\s+('?)(\w+)\1\s*=\s*'?\2('?\s*--.*)?$/i.test(input), error = !leak && (input.split("'").length - 1) % 2 === 1;
+  return { before: `${start}'`, input, after: "';", rows: leak ? PEOPLE : error ? [] : same, error, leak };
+}

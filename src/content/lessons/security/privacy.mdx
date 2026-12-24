@@ -1,0 +1,135 @@
+---
+minutes: 10
+idea: "The data you never collected cannot be stolen, demanded or misused. For the rest, know where it is and when it will go."
+recap:
+  - "Collect only what you need for a stated purpose, and decide at once when it will be deleted."
+  - "Keep a map of where personal data lives, including logs, backups and partners."
+  - "Deleting is a feature that must be designed, from search index to backup."
+  - "Data without names is often still personal, because a few details are enough to find someone."
+quiz:
+  - q: "An app needs to know whether a person is an adult. What should it store?"
+    options:
+      - "Only \"over 18\", yes or no"
+      - "The full date of birth"
+      - "A copy of the passport"
+    why: "The question is answered with one bit. All the rest is a risk without a benefit."
+  - q: "You remove names and email addresses from a table and call it anonymous. It still has postcode, date of birth and gender. Is it?"
+    options:
+      - "No, because these three together identify a large share of people"
+      - "Yes, because the names are gone"
+      - "Yes, if the file is encrypted"
+    why: "Combined with another list, the names come back. This has been shown with real medical data."
+  - q: "A person asks for deletion, but the law requires invoices to be kept for ten years. What do you do?"
+    options:
+      - "Delete everything else, and keep the invoices only for that purpose"
+      - "Refuse the whole request"
+      - "Delete the invoices too"
+    why: "A legal duty comes first, but only for what it covers. The invoices should then no longer be used for marketing or analysis."
+---
+
+A friend tells you something in confidence. You do not write it on a postcard, you do not tell a third person because it is "interesting", and if they ask you to forget it, you try.
+
+People tell your system things in confidence every day.
+
+This lesson is about design. Laws such as the GDPR in Europe or the DPDP Act in India differ in their details, so ask someone qualified about your own case.
+
+## What is personal data?
+
+More than you think: not only name and address, but **everything that can be connected with a person**. An IP address, a device number, a customer number, a place at a certain time.
+
+Some kinds are especially sensitive: health, religion, sexuality, biometric data, children's data. They need stronger protection, and often you should not have them at all.
+
+## Collect less
+
+For each field, ask three questions:
+
+1. **What for?** One clear sentence. "Perhaps useful later" is not one.
+2. **Is less enough?** A year instead of a birthday. A district instead of a precise location. A yes or no instead of a document.
+3. **Until when?** Decide it now, not "sometime".
+
+Use data only for the purpose you named. A phone number that was given for security codes must not turn up in advertising. Companies have paid very large fines for exactly this.
+
+## Know where it is
+
+You cannot protect or delete what you do not know about. Make a **map**:
+
+<Scene d={`
+p: person 0,0 "Ana's address"
+s: db 5,0 "Main database"
+i: store 10,-3.8 "Search index"
+w: store 10,0 "Data warehouse"
+l: store 8.6,5.4 "Logs and backups"
+e: service 14.8,0 "Shipping partner"
+p > s "entered once"
+s ~ i
+s ~ w
+s ~ l
+w ~ e
+`} caption="One address, entered once, and now in five places. The map shows them before somebody asks." />
+
+For each kind of data: where, why, how long, who may see it, and which partners get it. Mark the fields in the **schema** itself, for example as `personal`. Then a tool can check that they do not end up in logs.
+
+## Deleting is difficult
+
+"Delete my account" sounds like one line of SQL. In truth:
+
+- **Main database.** Which tables? What about comments in other people's discussions?
+- **Search index, caches, files.** Each needs to be told.
+- **Warehouse and reports.** Often forgotten.
+- **Partners.** They must be told, and must confirm.
+- **Backups.** You cannot cut one person out of them. Let them expire after, say, 30 days, and keep a list of those who were deleted, so that they are removed again after a restore.
+- **[Events that last for ever](/learn/architecture/event-sourcing).** Encrypt with a key for each person, and destroy the key.
+
+Build it as a proper process: a request comes in, each system deletes and **reports back**, and an overview shows what is missing. It is a [saga](/learn/distributed/sagas).
+
+First hide the account, and delete it for good after some days. People change their minds, and accounts get stolen.
+
+And delete **without being asked**. Data that has reached its end should disappear automatically.
+
+## Names removed, person still there
+
+**Pseudonymous** means that the name is replaced by a number, and somewhere a list exists. It is better, but still personal data.
+
+**Anonymous** means that nobody can find the person again, not even with other data. That is hard. In 2006, Netflix published film ratings without names. Researchers identified people by comparing them with public reviews.
+
+What helps for statistics:
+
+- Publish only **groups**, and none with fewer than, say, 20 people.
+- **Differential privacy**: add a little random noise, so that the total is nearly right and nobody can be found in it. Apple, Google and the US census use it.
+
+## Consent that means something
+
+- Ask **when** it is needed and say **what for**. Not everything on the first page.
+- "No" must be as easy as "yes".
+- Without consent, the app should still work, as far as it can.
+- Withdrawing must be possible, and must have an effect **everywhere**.
+- Store **what** was agreed to, when, and in which wording.
+
+## Inside the company
+
+Most curious looks come from within. Support staff do not need the full card number. Developers do not need real data for testing, so make up some. Record who opens which profile, and let people know that you do.
+
+<Note kind="trap" title="Logs collect secretly">
+You were careful with every table. And the whole request, with address and date of birth, is in the logs, which 300 people can read and which are kept for two years. Look there first.
+</Note>
+
+<Note title="It is also good business">
+Less data means lower costs, less damage in a break-in and fewer awkward questions. And people notice when they are treated decently.
+</Note>
+
+<Fold title="Practice: a running app wants to show popular routes">
+The idea: collect all runs and draw a map of where many people run.
+
+**What could go wrong?** Runs begin and end **at home**. A map with fine lines shows where somebody lives and when they are out. In 2018, such a map from Strava showed the outlines of secret military bases, because soldiers were running round them.
+
+**Better:**
+
+1. Cut off the first and last few hundred metres, by a **random** length. If it is always 200 metres, the home can be calculated.
+2. Show a route only if at least 20 **different** people have run it. Not 20 runs by one person.
+3. Leave out areas such as clinics, women's shelters and military sites.
+4. No exact times, only "mornings".
+5. Taking part is **off** by default, with a clear question.
+6. Those who leave are no longer counted in the next calculation.
+
+After this, the map still shows the beautiful path along the river. The feature is just as good. All that has been lost is what nobody should have seen.
+</Fold>

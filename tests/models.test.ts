@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { burn, release, CART, project, rent, blast, breakerCall, RETRIES, storm, type Breaker, bloomBits, raftFlip, raftStart, raftTick, raftWrite, assign, backlog, play, quorum, SHARD_KEYS, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
+import { ALPHABETS, crack, lookupUser, burn, release, CART, project, rent, blast, breakerCall, RETRIES, storm, type Breaker, bloomBits, raftFlip, raftStart, raftTick, raftWrite, assign, backlog, play, quorum, SHARD_KEYS, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
 import { PARTS, ALL } from '../src/lib/syllabus.ts';
 import { TERMS } from '../src/lib/glossary.ts';
 import { parse, draw, route } from '../src/lib/scene.ts';
@@ -112,6 +112,15 @@ test('a canary hurts far fewer people than a big bang', () => {
 test('burn rates choose the right alarm', () => {
   assert.equal(Math.round(burn(0.999, 0.001).rate), 1); assert.equal(Math.round(burn(0.999, 0.001).days), 30);
   assert.equal(burn(0.999, 0.02).alarm, 'page'); assert.equal(burn(0.99, 0.02).alarm, 'ticket'); assert.equal(burn(0.99, 0.001).alarm, 'none');
+});
+test('slow hashes and long passwords resist guessing', () => {
+  const day = 86400;
+  assert.ok(crack('Fast hash', ALPHABETS['a to z'], 8).seconds < 60); assert.ok(crack('Slow hash', ALPHABETS['a to z'], 8).seconds > 30 * day);
+  assert.equal(crack('Plain text', 26, 16).seconds, 0); assert.ok(crack('Fast hash', 95, 16).seconds > 1e6 * 365 * day);
+});
+test('glued SQL leaks or breaks, and parameters do neither', () => {
+  assert.deepEqual(lookupUser('maria', false).rows, ['Maria']); assert.equal(lookupUser("O'Brien", false).error, true);
+  assert.equal(lookupUser("' OR '1'='1", false).leak, true); assert.equal(lookupUser("' OR '1'='1", true).rows.length, 0); assert.deepEqual(lookupUser("O'Brien", true).rows, ["O'Brien"]);
 });
 test('scene roads are the same in both directions', () => { const a = { x: 0, y: 3 }, b = { x: 3, y: 0 }; assert.deepEqual(route(a, b), route(b, a).reverse()); });
 test('roads avoid other buildings', () => { const r = route({ x: 0, y: 0 }, { x: 3, y: 3 }, [{ x: 3, y: 0 }]); assert.deepEqual(r[1], [0, 3]); assert.throws(() => route({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]), /run through/); });

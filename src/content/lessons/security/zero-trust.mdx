@@ -1,0 +1,126 @@
+---
+minutes: 9
+idea: "Being inside the network proves nothing. Check every request as if it came from the open internet."
+recap:
+  - "The old model was a castle with a soft inside. One stolen laptop was enough."
+  - "Each request must show who is asking, from what device, and whether they may do exactly this."
+  - "Services have identities too, with short-lived certificates instead of shared passwords."
+  - "Divide the network, so that a break-in stays in one room."
+quiz:
+  - q: "What is the weakness of a classic VPN?"
+    options:
+      - "Whoever is in can often reach far more than they need"
+      - "It is not encrypted"
+      - "It only works in an office"
+    why: "It opens the gate to the whole castle. With zero trust, access is given to one application, and checked each time."
+  - q: "The order service calls the payment service. How should payments know that it is really orders?"
+    options:
+      - "By a certificate that belongs to the order service, checked for every connection"
+      - "By its internal IP address"
+      - "By a header with the name \"orders\""
+    why: "Addresses change and headers can be written by anyone. A certificate signed by your own authority cannot be made up."
+  - q: "Where does a small company begin sensibly with zero trust?"
+    options:
+      - "One central sign-in with a strong second factor for all tools"
+      - "A service mesh with 200 rules"
+      - "A new office network"
+    why: "Stolen sign-ins are the most common way in. This step is cheap, and stops the most."
+---
+
+A medieval castle has a moat, a high wall and one gate. Whoever gets past the guard walks freely through kitchen, treasury and bedroom.
+
+A modern office building works differently. Your card opens the front door, your floor and your room, and every door asks again. Being in the building means nothing.
+
+Many company networks are still castles.
+
+## Why the castle fell
+
+- People work from home, on trains, on their own phones.
+- The programs are in three clouds and with twenty suppliers. Where is "inside"?
+- One click on a false email, and the attacker **is** inside. From there, they move quietly from machine to machine. This is called **lateral movement**.
+
+**Zero trust** draws the conclusion: **never trust because of the place, always check.** It is a way of thinking and not a product, although many products carry the name.
+
+## Every request is checked
+
+<Scene d={`
+p: person 0,0 "Ana, at home"
+g: gate 5.2,0 "Checks each request" hot
+a: server 10.4,0 "Payroll"
+b: server 9.6,-4 "Wiki"
+i: service 5.2,5.4 "People and devices"
+p ~ g "payroll, please"
+g ~ i "who? which device?"
+g ~ a "only this"
+g ~ b
+`} caption="There is no inside. The gate asks about the person, the device and the purpose, and opens only one door." />
+
+Before each access, something asks:
+
+- **Who** is it? With a [strong second factor](/learn/security/authentication).
+- **Which device?** Known, encrypted, up to date?
+- **What** do they want? Do they need it for their work?
+- **Is it unusual?** From a new country, at 4 a.m., for the first time?
+
+If something is odd, ask for one more proof, or refuse. Google moved its whole company to this model after an attack in 2009. It calls it BeyondCorp, and staff work without a classic VPN.
+
+## Services need passports too
+
+Between your own services, the castle often still stands. "The request comes from 10.0.x.x, so it is one of us."
+
+Better: every service has an **identity**, a short-lived certificate that is renewed automatically. With **mTLS**, both sides show theirs. SPIFFE is a standard for it, and a [service mesh](/learn/architecture/service-discovery) can do it for you.
+
+Then simple rules can be written:
+
+```text
+orders   may call  payments: POST /charges
+reports  may call  payments: GET  /totals
+everyone else: no
+```
+
+## Least privilege
+
+Everyone and everything gets the **smallest** right that is enough, for the **shortest** time that is enough.
+
+- The report service can read three tables, not the whole database.
+- An administrator has no permanent rights, and gets them for an hour when needed. This is **just-in-time access**.
+- Rights that have not been used for 90 days are removed.
+
+Look at what is really **used**, and compare it with what is **allowed**. The gap is usually enormous.
+
+## Segmentation: many small rooms
+
+Ships have watertight compartments, and one hole does not sink them. Divide the network in the same way: databases accept connections only from their own service. Test cannot reach production. The office Wi-Fi reaches no server at all.
+
+Also restrict the way **out**. A payment service needs to talk to two addresses on the internet, not to all. Then an attacker who gets in cannot carry anything away.
+
+## How do you get there?
+
+Not in one go. In order of usefulness:
+
+1. One sign-in for everything, with [SSO](/learn/security/oauth-and-sso) and passkeys.
+2. A list of devices, and rules for them.
+3. Bring internal programs behind a checking gateway, one after the other. Begin with the most sensitive.
+4. Identities for services.
+5. Fewer rights, and smaller rooms.
+6. Record everything, and look at what is unusual.
+
+<Note kind="trap" title="Checking so much that people go around it">
+If staff have to confirm on their phone twenty times a day, they will confirm **everything**, including the attacker's request. In 2022, an attacker reportedly got into Uber by sending push messages for so long that an exhausted contractor finally agreed. Ask rarely, but with something that cannot be confirmed by mistake.
+</Note>
+
+<Note title="The network still has its place">
+Zero trust does not mean pulling down all walls and putting the database on the internet. A private network remains a good layer. You only no longer rely on it **alone**.
+</Note>
+
+<Fold title="Think first: the checking gateway itself is taken over. What then?">
+It sees all requests and decides on all of them. It is the most valuable target you have, and also a [single point of failure](/learn/foundations/availability).
+
+- **Keep it small.** The less it does, the fewer holes it has.
+- **Separate deciding from passing through.** The gateway asks a policy service. Whoever takes over the gateway cannot change the rules.
+- **Do not let the gateway speak in anyone's name.** It passes on the person's **signed** token, and the service behind checks it itself. A gateway in enemy hands then cannot simply claim, "This is the managing director."
+- **Watch it from outside**, with records it cannot delete.
+- **Have an emergency key** for the day when it does not work: two people, a sealed envelope, and an alarm when it is opened.
+
+You see that the question "And if this very part is evil?" can be asked of everything, including the part that protects you. Whoever asks it about each box in the drawing has understood zero trust.
+</Fold>

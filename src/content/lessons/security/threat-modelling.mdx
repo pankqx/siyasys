@@ -1,0 +1,115 @@
+---
+minutes: 9
+idea: "Before you choose locks, ask what is valuable, who would want it, and which way they would come in."
+recap:
+  - "Ask four questions - what are we building, what can go wrong, what will we do about it, and did it work."
+  - "Draw the trust boundaries. Everything that crosses one must be checked."
+  - "STRIDE is a list of six kinds of trouble that helps you forget nothing."
+  - "Use several layers, so that one mistake alone is not a catastrophe."
+quiz:
+  - q: "Where should you look most carefully in a diagram of your system?"
+    options:
+      - "Where data crosses from a less trusted place to a more trusted one"
+      - "At the most expensive server"
+      - "At the newest code"
+    why: "Attacks enter at these crossings. A browser sending data to your server is the classic one."
+  - q: "What does defence in depth mean?"
+    options:
+      - "Several independent protections, so that the failure of one does not open everything"
+      - "One very strong wall"
+      - "Keeping the design secret"
+    why: "Every protection fails at some time. If the next one is of a different kind, the attacker needs several mistakes at once."
+  - q: "An internal report tool is only reachable from the office network, so it has no sign-in. What is wrong with that?"
+    options:
+      - "One infected laptop in the office is enough to read everything"
+      - "Nothing, since the network is private"
+      - "Reports should not exist"
+    why: "\"Inside\" is a place where attackers also arrive. The network can be one layer, but it should not be the only one."
+---
+
+You want to protect your house. Do you buy a stronger lock? A burglar looks at it, shrugs, and climbs through the open bathroom window.
+
+Security does not begin with locks. It begins with walking around the house and thinking like someone who wants to get in.
+
+## Four questions
+
+This is **threat modelling**. It takes an hour with a whiteboard, and you need no special knowledge.
+
+1. **What are we building?** Draw it.
+2. **What can go wrong?**
+3. **What will we do about it?**
+4. **Did we do a good job?**
+
+Do it while you are designing. An hour now replaces weeks later.
+
+## Assets, attackers, ways in
+
+**Assets** are what is worth protecting: money, passwords, addresses, messages, your good name, and also simply being available.
+
+**Attackers** differ. A bored teenager tries the handle of every door. A criminal wants money and compares effort with profit. A dismissed employee knows the building. A state has time. You cannot stop everyone, so decide whom you mean.
+
+**Ways in**, together called the **attack surface**: every form, every API, every open port, every library, every person who can be phoned. What does not exist cannot be attacked. **Removing things is the best security measure.**
+
+## Trust boundaries
+
+<Scene d={`
+a: person 0,0 "Anyone at all"
+w: wall 4.8,0 "Boundary 1"
+s: server 9.6,0 "Your server"
+g: gate 9.6,5.6 "Boundary 2"
+d: db 4.2,5.6 "Customer data"
+a > w "a form"
+w > s "checked"
+s > g "who is it?"
+g > d "only theirs"
+`} caption="At each boundary, you ask again. What came through the first one is not automatically right for the second." />
+
+A **trust boundary** is a line where data comes from a place that you trust less. Between browser and server. Between your server and a partner. Between one customer and another.
+
+At each one: **check who it is, check whether they may, check what they send.** And the most important rule: whatever comes from the browser may have been written by an attacker, including hidden fields and cookies.
+
+## STRIDE: six kinds of trouble
+
+Go through your drawing and ask, for each part:
+
+| Letter | Threat | Question | Remedy |
+|---|---|---|---|
+| **S** | Spoofing | Can someone pretend to be another? | [Authentication](/learn/security/authentication) |
+| **T** | Tampering | Can someone change data on the way? | Signatures, TLS |
+| **R** | Repudiation | Can someone deny having done it? | A log that cannot be changed |
+| **I** | Information disclosure | Can someone see too much? | [Authorization](/learn/security/authorization), encryption |
+| **D** | Denial of service | Can someone make it unusable? | [Limits](/learn/apis/rate-limiting) |
+| **E** | Elevation of privilege | Can someone become an administrator? | Few permissions, checked every time |
+
+You will find more than you can fix. Sort them by **how likely** and **how bad**. Fix the top ones, and write down what you accept.
+
+## Principles that always help
+
+- **Defence in depth.** Several layers of different kinds.
+- **Least privilege.** Everyone and everything gets only what it needs. The report program may read, and not delete.
+- **Safe defaults.** If somebody forgets a setting, the door should be closed.
+- **Fail closed.** If the permission service does not answer, the answer is no.
+- **No secret designs.** Assume that the attacker has read your code. Only the keys must be secret.
+- **Keep it simple.** Nobody can check what nobody understands.
+
+<Note kind="real" title="A casino and an aquarium">
+In 2017, the security company Darktrace described how attackers got into a casino's network through the internet-connected thermometer of a fish tank, and carried data out the same way. Nobody had seen the thermometer as a door.
+</Note>
+
+<Note kind="trap" title="Only looking at clever attacks">
+Teams talk about quantum computers and are then broken into because an old test server had the password "admin". Most real incidents come from stolen passwords, missing updates, deceived people and wrong settings. Do the dull things first.
+</Note>
+
+<Fold title="Practice: think like an attacker about 'forgot my password'">
+The design: the person enters an email address, gets a link with a code, and sets a new password. What can go wrong?
+
+- **The page says "no such account".** Now I can find out who is registered. *Always give the same answer, equally quickly.*
+- **The code has 4 digits.** I try all 10,000. *A long random code, few attempts.*
+- **The code is valid for ever.** I find it in an old mailbox. *15 minutes, once only.*
+- **I ask for 10,000 emails** to annoy someone. *A limit for each address.*
+- **The link is made from the address the browser sent**, so I can make it point to my site. *Use a fixed address.*
+- **The new password is set, but old sessions go on.** The thief who was already in stays in. *End all sessions.*
+- **I phone support** and cry a little. *Support needs a fixed procedure, too.*
+
+Seven weaknesses in a feature that looks like an afternoon's work. This is what threat modelling is: not paranoia, just asking "And then?" before someone else does.
+</Fold>
