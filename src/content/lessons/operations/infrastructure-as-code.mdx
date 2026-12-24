@@ -1,0 +1,132 @@
+---
+minutes: 9
+idea: "Write down your servers, networks and databases as text. Then you can review, repeat and rebuild them."
+recap:
+  - "Describe what should exist, and let the tool work out the steps."
+  - "Always read the plan before applying it, above all every line that says destroy or replace."
+  - "Changes by hand cause drift, so close that door and check regularly."
+  - "Protect the state file, and keep environments and important data apart."
+quiz:
+  - q: "A plan shows \"1 to add, 0 to change, 1 to destroy\" for your database. What does this probably mean?"
+    options:
+      - "It will delete the database and create a new, empty one"
+      - "It will make a backup"
+      - "It will add a replica"
+    why: "Some properties cannot be changed on something that exists, so the tool replaces it. For a database, this means that the data is gone."
+  - q: "Someone changed a firewall rule by hand during an incident. What happens at the next apply?"
+    options:
+      - "The tool changes it back, because the text does not contain the rule"
+      - "The tool keeps the change"
+      - "The tool deletes the firewall"
+    why: "The text is the truth. After an emergency, bring the change into the code, or it will vanish at the worst moment."
+  - q: "What does declarative mean?"
+    options:
+      - "You describe the result you want, and not each step"
+      - "You write a list of commands"
+      - "You explain the code in comments"
+    why: "A wish for three servers works whether there are now zero, two or five. A script that creates three servers would turn two into five."
+---
+
+Two people build a wall unit. One goes by feeling. It is lovely, but they could never build it again, and only they know which screw holds what. The other works from a drawing. Anyone can check the drawing, improve it, and build ten more.
+
+If your cloud was put together by clicking, you are the first person.
+
+## Everything as text
+
+```hcl
+resource "aws_db_instance" "shop" {
+  engine              = "postgres"
+  instance_class      = "db.r6g.large"
+  allocated_storage   = 200
+  multi_az            = true
+  deletion_protection = true
+}
+```
+
+This lives in Git, like your program. So you get for free:
+
+- **Review**: a colleague sees that the database would be open to the internet, before it is.
+- **History**: who opened this port, when, and why?
+- **Repetition**: a second region, or a copy for tests, in an hour.
+- **Recovery**: after a [disaster](/learn/reliability/disaster-recovery), you rebuild from the text.
+
+Well-known tools are Terraform and OpenTofu, Pulumi, and the cloud companies' own, such as CloudFormation.
+
+## What, not how
+
+A script says **how**: create a server, then a disk, then join them. If it stops halfway, it is hard to repeat.
+
+A **declarative** description says **what** shall exist. The tool compares it with reality and works out the steps. If everything is already right, it does nothing.
+
+<Scene d={`
+c: person 0,0 "You change the text"
+g: store 5,0 "Git, with review"
+p: worker 10,0 "Plan"
+w: server 10,6 "Your cloud"
+s: db 4.4,6 "State file"
+c > g "add a replica"
+g > p "wants 2, has 1"
+p > w "add one"
+w > s "now there are 2"
+`} caption="Text, plan, apply. The plan shows in advance what would happen, and this is the moment to look carefully." />
+
+## Plan, read, apply
+
+`plan` shows the differences. `apply` carries them out.
+
+**Read the plan.** "Change" is usually harmless. "**Replace**" and "**destroy**" are not. Renaming something in the text can look to the tool like "delete the old one, make a new one". For databases, use protection against deletion, so that the tool refuses.
+
+Let the [pipeline](/learn/operations/ci-cd) apply it, not your laptop. It posts the plan in the pull request, someone approves it, and then it runs.
+
+## The state
+
+The tool remembers what it has created, in a **state file**. It connects the name in your text with the real thing in the cloud.
+
+- Keep it in shared, encrypted storage, not on a laptop. It can contain passwords.
+- **Lock** it, so that two people cannot apply at the same time.
+- Keep old versions.
+- **Divide it.** One file for the network, one for databases, one for each service. Then a mistake in one cannot destroy everything, and plans are quick.
+
+## Drift
+
+At 3 a.m., somebody opens the web console and changes a setting by hand. Now text and reality differ: **drift**. With the next apply, the change vanishes, or something unexpected is replaced.
+
+- Give people **read** access in the console, and write access only for emergencies.
+- Run a plan every night and report differences.
+- After an emergency, bring the change into the text the next day.
+
+## Environments and modules
+
+Test and production should be as similar as possible: the same **module**, with different sizes.
+
+```hcl
+module "shop" {
+  source   = "../modules/shop"
+  replicas = 1        # production: 3
+  size     = "small"  # production: "large"
+}
+```
+
+Use separate cloud accounts for them. Then a mistake in test **cannot** reach production.
+
+Do not build modules too early. One with 60 settings is harder to understand than the thing it wraps.
+
+<Note title="Cattle, not pets">
+A pet server has a name, and somebody cares for it by hand for years. When it is ill, everybody is worried. Cattle have numbers. If one server is ill, it is replaced by a new one from the same description. Never log in to repair a server. Change the description, and replace the server.
+</Note>
+
+<Note kind="trap" title="Secrets in the text">
+Passwords do not belong in Git, not even for a minute. Refer to a secret store by name. If one does get in, treat it as stolen: change it, since deleting it from the newest version does not remove it from the history.
+</Note>
+
+<Fold title="Practice: everything was clicked together. How do you begin?">
+Do not try to describe everything at once. That project will never end.
+
+1. **Anything new** is written as text, from today.
+2. **Import** the things that are hard to rebuild or often changed: network, databases, permissions. The tools can take over existing things, and then the plan must say "no changes". This proves that your text is right.
+3. **Leave** what is old and will soon be switched off.
+4. **Close the door**: write access in the console only for emergencies.
+5. **Prove it.** Build the whole test environment from the text, in an empty account. You will find at least five things that nobody wrote down. Those are exactly the things that would have cost you the day in a real disaster.
+
+Repeat step 5 every few months. An untested description is like an untested backup.
+</Fold>

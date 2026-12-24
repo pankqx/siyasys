@@ -1,12 +1,12 @@
 ---
 import Base from '../layouts/Base.astro';
 import Sim from '../components/Sim.astro';
-const rest = [['journey', 'foundations/journey-of-a-request'], ['human-time', 'foundations/numbers-to-know'], ['queueing', 'foundations/latency-and-throughput'], ['estimator', 'foundations/estimation'], ['nines', 'foundations/availability'], ['realtime', 'apis/realtime'], ['token-bucket', 'apis/rate-limiting'], ['balancer', 'scaling/balancing-algorithms'], ['cache', 'caching/eviction'], ['ring', 'caching/redis'], ['index-tree', 'databases/indexes'], ['isolation', 'databases/isolation'], ['quorum', 'scaling-data/multi-leader-and-leaderless'], ['shard-key', 'scaling-data/partitioning'], ['backlog', 'async/backpressure'], ['log-tape', 'async/kafka'], ['election', 'distributed/consensus-raft'], ['bloom', 'distributed/probabilistic-structures'], ['storm', 'reliability/timeouts-and-retries'], ['breaker', 'reliability/circuit-breakers'], ['shuffle', 'reliability/cells'], ['replay', 'architecture/event-sourcing'], ['serverless', 'architecture/serverless']] as const;
+const rest = [['journey', 'foundations/journey-of-a-request'], ['human-time', 'foundations/numbers-to-know'], ['queueing', 'foundations/latency-and-throughput'], ['estimator', 'foundations/estimation'], ['nines', 'foundations/availability'], ['realtime', 'apis/realtime'], ['token-bucket', 'apis/rate-limiting'], ['balancer', 'scaling/balancing-algorithms'], ['cache', 'caching/eviction'], ['ring', 'caching/redis'], ['index-tree', 'databases/indexes'], ['isolation', 'databases/isolation'], ['quorum', 'scaling-data/multi-leader-and-leaderless'], ['shard-key', 'scaling-data/partitioning'], ['backlog', 'async/backpressure'], ['log-tape', 'async/kafka'], ['election', 'distributed/consensus-raft'], ['bloom', 'distributed/probabilistic-structures'], ['storm', 'reliability/timeouts-and-retries'], ['breaker', 'reliability/circuit-breakers'], ['shuffle', 'reliability/cells'], ['replay', 'architecture/event-sourcing'], ['serverless', 'architecture/serverless'], ['release', 'operations/deploy-strategies'], ['budget', 'operations/slos-and-alerting']] as const;
 ---
 <Base title="The lab" description="Interactive system design simulators: overload a system, balance traffic, fill a cache, move keys around a hash ring and more.">
   <div class="wrap page">
     <h1>The lab</h1>
-    <p class="intro">Twenty-four small machines to play with. Nothing here can go wrong, so push every control to its end and see what gives.</p>
+    <p class="intro">Twenty-six small machines to play with. Nothing here can go wrong, so push every control to its end and see what gives.</p>
     <Sim name="overload" />
     <div class="grid">{rest.map(([n, l]) => <div><Sim name={n} /><p><a href={`/learn/${l}`}>Read the lesson behind this</a></p></div>)}</div>
   </div>

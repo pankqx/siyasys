@@ -1,0 +1,127 @@
+---
+minutes: 12
+idea: "Tell it what you want to have. It compares that with reality, again and again, and repairs the difference."
+recap:
+  - "You describe a desired state, and controllers work constantly to reach it."
+  - "Pods come and go. Deployments keep the right number, and services give them a fixed name."
+  - "The scheduler places pods by what they request, so honest requests are essential."
+  - "Readiness decides who gets traffic. Liveness decides who is restarted. Do not confuse them."
+quiz:
+  - q: "You asked for 5 copies. One machine dies, and 3 copies remain. What does Kubernetes do?"
+    options:
+      - "It notices the difference and starts 2 more on other machines"
+      - "It sends you an email and waits"
+      - "It restarts the whole cluster"
+    why: "The desired state is 5, and reality is 3. A controller does whatever closes the gap, with no one having to ask."
+  - q: "The readiness probe of a pod fails. What happens to the pod?"
+    options:
+      - "It gets no more traffic, but it keeps running"
+      - "It is deleted"
+      - "The machine is restarted"
+    why: "Not ready means \"do not send me anyone now\". Only a failing liveness probe leads to a restart."
+  - q: "Your liveness probe checks the database. The database is slow for a minute. What is the result?"
+    options:
+      - "All pods are restarted at once, which makes things worse"
+      - "Nothing"
+      - "The database is restarted"
+    why: "The pods were healthy, and restarting them cures nothing. A liveness probe should only ask whether this process itself is stuck."
+---
+
+You set a thermostat to 21 degrees. You do not say, "Turn the heating on for eleven minutes." It measures, compares and acts, all day long. If someone opens a window, it deals with that too.
+
+**Kubernetes** is a thermostat for programs. You say, "I want five copies of the shop." It sees to it that there are five.
+
+## Why you might need it
+
+One container on one machine needs no help. With 200 containers on 30 machines, questions arise. Which machine has room? What if one dies? How does search find the shop? How do we replace a version without a break?
+
+## The main pieces
+
+| Piece | Job |
+|---|---|
+| **Pod** | The smallest unit: one container, or a few that belong closely together |
+| **Deployment** | Keeps N identical pods running, and replaces versions step by step |
+| **Service** | One fixed name and address in front of changing pods |
+| **Ingress** or **Gateway** | The door from the internet |
+| **ConfigMap, Secret** | Settings and secrets |
+| **StatefulSet** | Pods with a lasting name and disk, for databases |
+| **Job, CronJob** | Work that ends, once or by the clock |
+
+```yaml
+kind: Deployment
+metadata: { name: shop }
+spec:
+  replicas: 5
+  template:
+    spec:
+      containers:
+        - name: shop
+          image: registry.example/shop:8.2.1
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            limits: { memory: 512Mi }
+```
+
+## The loop
+
+<Scene d={`
+y: person 0,0 "You"
+a: gate 5,0 "API server"
+s: db 10,0 "etcd: what you want"
+c: clock 5,5.6 "Controllers"
+n: server 10,5.6 "Machines with pods"
+y > a "I want 5 copies"
+a > s "written down"
+c > a "want 5, have 3"
+c > n "add 2"
+`} caption="Nobody gives the order to repair. A loop notices that the wish and the world differ, and closes the gap." />
+
+- **etcd** stores the desired state, using [Raft](/learn/distributed/consensus-raft).
+- **Controllers** compare it with reality.
+- The **scheduler** chooses a machine for each new pod.
+- A **kubelet** on every machine starts and watches the containers there.
+
+If the control plane is down, running programs go on. Only changes and repairs must wait.
+
+## Requests and limits
+
+A **request** says, "I need at least this." The scheduler uses it like a seat reservation. A **limit** says, "Never more than this."
+
+- Requests too high: the machines look full and are idle. This is the most common waste in clusters.
+- Requests too low: too many pods on one machine, and they fight.
+- **Memory** over the limit means the container is killed. **CPU** over the limit means it is slowed down.
+
+Measure real use, then set requests a little above it.
+
+## Two probes that are often confused
+
+- **Readiness**: "Can I take requests now?" If not, no traffic is sent.
+- **Liveness**: "Am I hopelessly stuck?" If yes, restart.
+
+Keep liveness simple. It must not check databases or other services, or a small problem elsewhere will restart everything you have.
+
+There is also a **startup probe**, for programs that need time to wake up.
+
+## Keep copies apart
+
+Five copies on the same machine die together. Tell Kubernetes to **spread** them over machines and zones. And set a **disruption budget**, such as "never fewer than 3 at the same time", so that maintenance work goes step by step.
+
+<Note title="Do you need it at all?">
+For a small team, simpler things are often better: a platform such as Cloud Run, Fly, Render or ECS, or two servers and a script. Kubernetes becomes worthwhile when many services and several teams share machines, and somebody has time to look after it. If you do use it, take a **managed** version, and do not operate the control plane yourself.
+</Note>
+
+<Note kind="trap" title="Databases in the cluster">
+It is possible, with StatefulSets and good operators, and some teams do it well. But a pod may be moved at any time, and your database does not like moving. Until you have real experience with both, use a managed database outside.
+</Note>
+
+<Fold title="Practice: why does each deploy cause a few errors?">
+You replace pods one by one, and still there are 40 failed requests each time.
+
+**Cause 1: traffic comes too early.** The new pod's process has started, but it is not yet connected to the database. Remedy: a readiness probe that is only green when it can really work.
+
+**Cause 2: traffic comes too late.** When a pod is ended, two things happen **at the same time**: it receives SIGTERM, and it is removed from the service's list. The second takes a moment to reach every machine. Meanwhile, requests arrive at a program that has already closed. Remedy: wait for some seconds before you stop accepting, for example with a `preStop` pause of 5 seconds.
+
+**Cause 3: it is cut off.** Long requests need more time than the grace period. Remedy: a longer grace period, or shorter requests.
+
+With all three fixed, you can deploy at noon on the busiest day and nobody will notice.
+</Fold>

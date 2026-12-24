@@ -1,0 +1,119 @@
+---
+minutes: 11
+idea: "Metrics tell you that something is wrong, traces show where, and logs explain why."
+recap:
+  - "Metrics are cheap numbers over time, logs are detailed notes, and traces follow one request through all services."
+  - "Watch traffic, errors, duration and how full things are, before anything else."
+  - "Never put user IDs into metric labels, because each new value costs a new series."
+  - "Give each request an ID that appears in every log line and every service."
+quiz:
+  - q: "Checkout is slow, and it calls seven services. What shows you which one is guilty?"
+    options:
+      - "A trace of a slow request"
+      - "The number of requests per second"
+      - "The size of the log files"
+    why: "A trace is a timeline of one request, with a bar for each step. The long bar stands out at once."
+  - q: "Somebody adds the user ID as a label to a metric. You have 5 million users. What happens?"
+    options:
+      - "Millions of new series are created, and the metrics system collapses or becomes very expensive"
+      - "The metric becomes more precise at no cost"
+      - "Nothing, because labels are free"
+    why: "Each combination of labels is a separate series. Details about single users belong in logs and traces."
+  - q: "The average response time is 90 ms, but people complain. What should you look at?"
+    options:
+      - "The slowest 1%, or p99"
+      - "The average over a longer time"
+      - "The number of servers"
+    why: "An average hides the unlucky ones. If one request in a hundred takes 8 seconds, the average hardly moves."
+---
+
+You feel ill. The **thermometer** says 39 degrees, so something is wrong. An **X-ray** shows where. And a **conversation** with the doctor reveals why: you ate old fish on Tuesday.
+
+A system also needs three instruments. Being able to understand from outside what is going on inside is called **observability**.
+
+## Metrics: the thermometer
+
+A metric is a number, measured again and again: requests per second, errors, memory. It takes little space, however many people visit, and is ideal for charts and alarms.
+
+There are three common forms. A **counter** only goes up. A **gauge** goes up and down, like the length of a queue. A **histogram** sorts values into buckets, so that you can calculate p95 and p99.
+
+What to measure first, for each service:
+
+- **Traffic**: how much is asked?
+- **Errors**: how much fails?
+- **Duration**: how long does it take, at p50 and p99?
+- **Saturation**: how full is the tightest resource?
+
+These are often called the **four golden signals**.
+
+## Logs: the diary
+
+A log line says what happened at one moment, with details. Write them as data, not as prose:
+
+```json
+{"time":"2026-05-04T10:12:03Z","level":"error","msg":"payment failed",
+ "request_id":"r-77a","order_id":81,"provider":"acme","code":"timeout","ms":3000}
+```
+
+Now you can ask, "All timeouts from this provider in the last hour." With `"Something went wrong :("` you cannot.
+
+Logs are the most expensive of the three. Keep all errors and a sample of the rest. Delete after a few weeks, or move them to cheap storage.
+
+## Traces: the X-ray
+
+A trace follows **one request** through all services. Each step is a **span** with a start and a duration.
+
+<Scene d={`
+u: phone 0,0 "Checkout: 2,340 ms"
+g: gate 4.8,0 "Gateway: 5 ms"
+o: service 9.6,0 "Orders: 45 ms"
+s: service 9.6,5.6 "Stock: 2,210 ms" hot
+d: db 4,5.6 "SQL: 2,190 ms" hot
+u > g "trace 77a"
+g > o "trace 77a"
+o > s "trace 77a"
+s > d "trace 77a"
+`} caption="The same ID travels with the request. The trace shows that nearly all the time was spent in one database query." />
+
+For this, each service must pass the trace ID on, normally in the HTTP header `traceparent`. With queues, put it into the message.
+
+You cannot store every trace. Keep a small random share, and **all** that were slow or failed. For that, the decision must be made at the end of the request. This is called tail sampling.
+
+## They work together
+
+An alarm from a **metric**: checkout is slow. You open a **trace** of a slow request: stock takes 2.2 s. You open its **logs** by the same ID: "full table scan, index missing". Three clicks. Without a shared ID, it would be an evening.
+
+## Cardinality
+
+Each combination of labels makes its own series.
+
+```text
+5 methods × 40 routes × 6 status groups × 30 servers = 36,000 series    fine
+… × 5,000,000 users                                                     impossible
+```
+
+Use only labels with **few** possible values. The route must be `/orders/:id`, never `/orders/81`.
+
+## OpenTelemetry
+
+This is a common standard for all three. You instrument your code once and can send the data to any tool: Prometheus, Grafana, Jaeger, Datadog, Honeycomb. Most web frameworks and database clients are supported automatically. Begin with it, and you will not be tied to one supplier.
+
+<Note kind="trap" title="Secrets in the log">
+Someone logs the whole request "to be safe", and now passwords, card numbers and tokens are stored in plain text, readable by the entire company. List the fields that **may** be logged. Several large companies have had to ask millions of people for new passwords because of this.
+</Note>
+
+<Note title="Fewer dashboards">
+Forty charts on one page help nobody at 3 in the morning. For each service, make one page with the four signals at the top. Everything else goes below.
+</Note>
+
+<Fold title="Practice: 'the site was strange yesterday afternoon'">
+That is all the support team knows. How do you proceed?
+
+1. **Metrics, wide.** Look at errors and p99 between 12:00 and 18:00. There is a small rise from 14:10 to 14:35: errors from 0.1% to 0.9%.
+2. **Divide it.** By route: only `/search`. By region: all. By version: only 9.4, which was on 10% of the servers at that time.
+3. **What changed?** Mark every deploy on the charts. 9.4 started at 14:08 and was withdrawn at 14:36.
+4. **A trace** of a failed search: the call to the suggestions service stops after exactly 1,000 ms.
+5. **Logs** with that trace ID: "timeout 1000 ms". In 9.3, the timeout was 3,000 ms.
+
+From "strange" to one line of code. Step 3 helped most. Most problems begin with a change, so make changes **visible** wherever you look.
+</Fold>

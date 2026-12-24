@@ -1,0 +1,97 @@
+---
+minutes: 10
+idea: "Every release may contain a mistake. Let few people meet it, notice quickly, and be able to go back at once."
+recap:
+  - "Rolling replaces servers step by step, blue-green switches between two complete sets, and canary lets a few people go first."
+  - "Deploying puts code on servers. Releasing lets people use it. Feature flags separate the two."
+  - "Going back should be one quick, practised action."
+  - "Old and new versions run side by side during any deploy, so they must be able to live together."
+quiz:
+  - q: "What is a canary release?"
+    options:
+      - "The new version goes to a small share of people first, and is watched before it goes further"
+      - "A release at night"
+      - "A release without tests"
+    why: "Miners once took canaries underground, because the birds noticed bad air first. A small group notices a bad version first."
+  - q: "A new feature behind a flag causes errors. What is the quickest remedy?"
+    options:
+      - "Turn the flag off"
+      - "Build and deploy the previous version"
+      - "Restart the servers"
+    why: "The code stays where it is, and the feature vanishes in seconds. That is the great advantage of flags."
+  - q: "Your canary receives 1% of visitors, which is about 30 an hour. After ten minutes there are no errors. What do you know?"
+    options:
+      - "Very little, because about five visitors prove nothing"
+      - "The release is safe"
+      - "The canary is broken"
+    why: "You need enough requests to see a difference. With low traffic, give the canary a larger share or much more time."
+---
+
+A cook has a new recipe for soup. They could pour it into all 300 bowls and then taste it. Or they could give one spoonful to a colleague first. The soup is the same in both cases. The damage is not.
+
+Try it. The new version contains a bug. How many people will meet it?
+
+<Sim name="release" />
+
+## Four ways
+
+**All at once.** Stop the old one, start the new one. Simple, with a short break. Fine for internal tools.
+
+**Rolling.** Replace servers in small groups. It needs no additional machines, and it is the standard in [Kubernetes](/learn/operations/kubernetes). Going back means rolling again, in the other direction.
+
+**Blue-green.** Two complete sets of servers. Blue is live, and you put the new version on green, test it and move the traffic. Going back is one switch. You need twice the machines for a while.
+
+**Canary.** 1% of visitors get the new version, then 10%, then 50%. Between the steps, you compare errors and speed with the old version. It hurts the fewest people, and it needs good measurements.
+
+<Scene d={`
+u: crowd 0,0 "Visitors"
+g: gate 5,0 "Splits the traffic"
+o: big 10.4,0 "Version 8: 99%"
+n: server 9,5.6 "Version 9: 1%" hot
+u ~ g
+g ~ o "nearly everybody"
+g ~ n "a few"
+`} caption="A canary release. If version 9 has more errors than version 8, the gate sends everybody back." />
+
+## What to compare
+
+Compare the canary with the old version **at the same time**, not with yesterday. Look at errors, slow requests and memory, and at what the business cares about: are as many orders completed as before? A button that has become invisible causes no errors at all.
+
+Let a machine do it: "If the error rate is twice as high for five minutes, go back." It does not hesitate, and it is awake at night.
+
+## Deploying is not releasing
+
+A **feature flag** is a switch in the code:
+
+```js
+if (flags.isOn('new-checkout', user)) return newCheckout();
+return oldCheckout();
+```
+
+The code can be on every server for days with the switch off. Then you turn it on: for yourself, for the staff, for 5%, for all. If it goes wrong, switch it off within seconds.
+
+Marketing can choose the day, and you can deploy whenever you like. But flags are borrowed: every one makes the code more complicated. When a feature is live for everyone, **remove the flag**, ideally within weeks.
+
+<Note kind="real" title="Knight Capital, 2012">
+A trading company deployed new code to eight servers, but one was forgotten. The new code used an **old flag** again that had once meant something else. On the forgotten server, it woke up a function that had been dead for years. In 45 minutes, it sent millions of wrong orders and lost over 400 million dollars. Two lessons: deploy automatically, and never reuse a flag.
+</Note>
+
+## Two versions at the same time
+
+During any of these methods, old and new run side by side for minutes or hours. One visitor may meet the new one first and the old one next. Therefore:
+
+- Both must understand the **same database**. How to do that is the subject of the [next lesson](/learn/operations/schema-migrations).
+- Both must understand each other's messages in queues and caches.
+- Keep a visitor on one version if possible.
+
+<Note title="Forward or back?">
+In an emergency, **back** is nearly always right. Do not write a quick repair at midnight and send it out untested. Return to the version that worked, sleep, and then repair it. That is only possible if your last release did not burn the bridge behind it.
+</Note>
+
+<Fold title="Think first: is it wrong to deploy on a Friday?">
+"No deploys on Friday" is a common rule, and it tells you something about the team. Usually it says, "We are afraid that something will break, that we will notice too late, and that we cannot go back."
+
+With small changes, canaries, automatic return and good alarms, a Friday is like any other day. Teams that ban it often gather a big heap for Monday, and big heaps are what fails.
+
+Still, there is an honest reason for care: the people who understand a change should be reachable for the hours afterwards. So deploy on Friday **morning** without a worry, and leave the large database change for Tuesday. That is not fear, it is politeness towards whoever is on call.
+</Fold>

@@ -1,0 +1,108 @@
+---
+minutes: 11
+idea: "Decide how good is good enough. Then wake people only when that promise is in danger."
+recap:
+  - "An SLI is what you measure, an SLO is your own goal, and an SLA is a contract with a penalty."
+  - "The error budget is what may go wrong. While some remains, ship boldly."
+  - "The burn rate says how quickly you are using it, and it is the best basis for alarms."
+  - "Alert on what people feel, and make sure that each alarm calls for an action."
+quiz:
+  - q: "Your goal is 99.9% of 10 million requests a month. How many may fail?"
+    options:
+      - "10,000"
+      - "1,000"
+      - "100,000"
+    why: "0.1% of 10 million is 10,000. That is your budget for experiments, deploys and bad luck."
+  - q: "An alarm fires at 3 a.m. because one server's CPU is at 92%. No visitor notices anything. What is wrong?"
+    options:
+      - "It reports a cause that may be harmless, and not a problem that people feel"
+      - "The limit should be 95%"
+      - "It should have come earlier"
+    why: "A busy processor can be perfectly healthy. Wake somebody when requests fail or become slow, whatever the reason."
+  - q: "The error budget is used up after ten days. What does the team do?"
+    options:
+      - "Pause risky releases and work on reliability until things recover"
+      - "Change the goal to a lower number"
+      - "Nothing, since budgets are only for managers"
+    why: "That was agreed beforehand, so there is no quarrel. The number decides whether features or stability come first."
+---
+
+You promise a friend, "I am never late." You will break that promise. But "I am on time on 19 days out of 20" is honest. Your friend can rely on it, and you do not have to sleep outside their door.
+
+Systems need honest promises too.
+
+## Three abbreviations
+
+- **SLI**, the indicator: *what we measure*. "The share of checkout requests answered correctly within 500 ms."
+- **SLO**, the objective: *what we want*. "99.9% over 30 days."
+- **SLA**, the agreement: *what we owe*. "Below 99.5%, you get money back." It should be looser than the SLO, so that you notice a problem before the lawyers do.
+
+Measure as near to people as possible. The best SLI is one that goes down exactly when somebody is annoyed.
+
+## Why not 100%?
+
+Because nobody would notice. The person's Wi-Fi fails more often than 0.1% of the time. And each additional nine costs roughly ten times as much. 100% also means never changing anything.
+
+## The error budget
+
+If 99.9% must succeed, then **0.1% may fail**. That is your **error budget**. With 10 million requests, it is 10,000 failures a month.
+
+It settles an old quarrel. Developers want to ship, and operators want peace. Now they have one shared number:
+
+- **Budget left?** Ship, try things out, take risks.
+- **Budget gone?** Repair and strengthen first.
+
+And if you have used none of it for months, you are probably too careful.
+
+## Burn rate
+
+How fast are you spending? A **burn rate** of 1 uses the budget in exactly 30 days. At 10, it is gone in 3 days.
+
+<Sim name="budget" />
+
+This gives alarms that fit the danger:
+
+| Burn rate | Budget gone in | What to do |
+|---|---|---|
+| 14 and more | 2 days | Wake someone now |
+| 6 | 5 days | Wake someone, if it lasts for hours |
+| 1 to 3 | 10 to 30 days | A ticket for working hours |
+| Below 1 | Never | Nothing |
+
+Use **two windows** together: a long one, such as 1 hour, to be sure that it is serious, and a short one, such as 5 minutes, so that the alarm stops soon after the problem does.
+
+## Alarms worth waking up for
+
+Each alarm that wakes a person must pass three questions:
+
+1. **Do people feel it**, or will they very soon?
+2. **Can I do something** about it?
+3. **Must it be now?**
+
+If one answer is no, it belongs in a ticket or on a dashboard.
+
+So alert on **symptoms**: checkout fails, pages are slow. Do not alert on **causes**: CPU, one dead server, a restarted pod. There are hundreds of causes, and most of them heal by themselves. A few exceptions are worth it, for things that will certainly go wrong: "The disk is full in 4 hours", or "The certificate expires in 14 days".
+
+Every alarm needs a link to a short guide: what it means, what to look at, what usually helps.
+
+<Note kind="trap" title="Alarm fatigue">
+With 60 alarms a night, people put the phone under a pillow, and the 61st was the real one. Review every alarm from the last week. If nobody had to act, change it or delete it. Two disturbed shifts a week are a problem in the **system**, not in the person.
+</Note>
+
+<Note title="Being on call, decently">
+At least six people in the rotation. Pay for it. Time off after a bad night. And those who write the code are on call for it, because nothing improves software as quickly.
+</Note>
+
+<Fold title="Practice: define SLOs for a video platform">
+Do not take every endpoint. Ask what people come for.
+
+**1. Playing a video.** SLI: the share of plays that start within 2 seconds. SLO: 99%. This is the heart of the product.
+
+**2. No stopping.** SLI: the share of watched minutes without buffering. SLO: 99.5%. It is measured in the player on people's devices, because the server knows nothing about it.
+
+**3. Uploading.** SLI: the share of uploads that can be watched within 10 minutes. SLO: 95%. Creators are patient, but they want to rely on it.
+
+**4. Comments.** 99%, and nobody is woken at night.
+
+Four are enough. Note how different the numbers are. Giving everything 99.99% "to be safe" would mean that you have not decided what matters. And when all four are green while people still complain, your SLIs measure the wrong thing.
+</Fold>

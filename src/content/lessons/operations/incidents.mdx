@@ -1,0 +1,124 @@
+---
+minutes: 9
+idea: "When it burns, first put out the fire. Look for the cause later, calmly and without blaming anyone."
+recap:
+  - "Mitigate first. Going back to the last version solves most incidents faster than understanding them."
+  - "One person leads, others investigate, and someone keeps everyone informed."
+  - "A good postmortem asks how the system made the mistake easy, not who made it."
+  - "Follow-up tasks need an owner and a date, or the incident will come again."
+quiz:
+  - q: "Errors rise sharply two minutes after a deploy. What do you do first?"
+    options:
+      - "Go back to the previous version"
+      - "Search the new code for the bug"
+      - "Wait to see if it calms down"
+    why: "Every minute hurts people. Going back is quick and safe, and you can search for the bug in peace afterwards."
+  - q: "What should the incident leader avoid?"
+    options:
+      - "Disappearing into the logs to look for the bug personally"
+      - "Asking for regular reports"
+      - "Deciding between two options"
+    why: "Whoever is deep in the details has lost the overview. The leader coordinates and lets others dig."
+  - q: "A postmortem says, \"Cause - Sam ran the wrong command.\" What is missing?"
+    options:
+      - "Why the system allowed one wrong command to do so much damage"
+      - "Sam's full name"
+      - "A warning to Sam"
+    why: "The next person will make the same mistake. A confirmation step, a permission or a safer tool prevents it. A warning does not."
+---
+
+When the fire brigade arrives, nobody stands before the burning house and discusses the wiring. First water, then questions. And everyone knows their role before they get out of the car.
+
+Every system fails at some time. The difference between good and bad teams lies in the next thirty minutes.
+
+## The first minutes
+
+1. **Notice.** An [alarm](/learn/operations/slos-and-alerting) or a customer.
+2. **Declare it.** "This is an incident." Better once too often. Open a channel for it.
+3. **How bad is it?** Use simple levels, agreed in advance:
+
+| Level | Meaning | Reaction |
+|---|---|---|
+| 1 | Many people cannot use the main thing, or data is in danger | Everybody who is needed, at any hour |
+| 2 | An important part is broken, or slow for many | Whoever is on call, now |
+| 3 | A small part, with a way around it | During working hours |
+
+4. **Mitigate.** Make it stop hurting.
+
+## Mitigate before you understand
+
+Your first question is not "Why?" but **"What makes it better at once?"**
+
+- Something was changed → **undo it**. This is the cause so often that you should always look here first.
+- A part is broken → **switch it off**, or [move the traffic](/learn/reliability/multi-region) elsewhere.
+- Too much load → **more machines**, or [turn some away](/learn/reliability/load-shedding).
+- One customer causes it → limit that one.
+
+Save the evidence before you restart: logs, a memory dump, the time. A few seconds are enough.
+
+## Clear roles
+
+<Scene d={`
+l: person 0,0 "Leads" hot
+a: person 5,-3.6 "Investigates"
+b: person 5,0 "Makes changes"
+c: person 3.8,5.4 "Informs"
+u: crowd 9.4,5.4 "Customers"
+s: big 10,0 "The system"
+l ~ a
+l ~ b
+l ~ c
+b ~ s
+c ~ u "every 30 minutes"
+`} caption="The leader does not repair anything. They keep the overview, decide, and make sure that only one thing is changed at a time." />
+
+- The **leader** has the overview, and decides. They need not be the most experienced.
+- **Investigators** search and report what they find.
+- **One person** makes changes, and says each one aloud. Five people who repair at the same time make a second incident.
+- The **communicator** keeps staff and customers informed, so that nobody has to ask the leader every three minutes.
+
+In a small team, one person has several roles. But say it: "I am leading now."
+
+Write down everything with the time. You will need it later, and your memory will not be reliable.
+
+## Talking to customers
+
+Quick, honest and regular. "Since 10:12, payments by card have been failing. We are working on it. PayPal works. Next update at 11:00."
+
+Say what is affected and what still works. Do not guess about causes or times. Keep the status page somewhere that does **not** depend on the system that is down.
+
+## Afterwards: the postmortem
+
+Within a few days, write down what happened. What people felt, a timeline, causes, what went well, and what will be done.
+
+It must be **blameless**. This is not about being nice. If people are punished for honesty, they will hide things, and you will learn nothing.
+
+Assume that everyone acted sensibly **with what they knew at that moment**. Then ask, "Why did it look right?" The interesting answers are there: two servers had nearly the same name. The tool did not ask. The guide was out of date.
+
+There is seldom **one** root cause. Usually, several small gaps lie in a row, like the holes in slices of cheese.
+
+<Note kind="real" title="GitLab, 2017">
+Late in the evening, a tired engineer deleted the data directory on the wrong database server. Then the team found that five backup methods were not working. They lost about six hours of data. GitLab streamed the rescue live and published a very open report. Nobody was dismissed. The question was why the backups had failed for so long **without anyone noticing**.
+</Note>
+
+## The part that counts
+
+Each lesson becomes a task with an **owner** and a **date**. Good tasks change the system: "The tool asks for the server's name before it deletes." Poor ones change people: "Be more careful."
+
+Three good tasks that are done are better than fifteen that are forgotten.
+
+<Note title="Practise">
+Do a rehearsal every few months. Take an old incident, and let new people play the leader. Combine it with [chaos experiments](/learn/reliability/chaos). The first incident that you lead should not be a real one.
+</Note>
+
+<Fold title="Practice: 09:41. Lead this incident">
+The alarm says that 30% of sign-ins have been failing since 09:38. Three colleagues join. What do you say?
+
+A good opening: "I am leading. Priya, look at what has been changed since 09:15. Tom, look at a failed sign-in and find out where it stops. Lin, put a notice on the status page: sign-in is disturbed, and people already signed in are not affected. We meet again here at 09:50. **Nobody changes anything without saying so here first.**"
+
+09:46. Priya: "There was a deploy at 09:35, by the profile team. Unrelated, I think." You: "Undo it anyway."
+
+"I think it is unrelated" is one of the most expensive sentences in this profession. Undoing costs two minutes, and an argument costs ten.
+
+09:49. Errors go down. The profile page had started to open three times as many database connections, and sign-in shared the same pool. The connection was not visible to anyone. The postmortem will ask why two services share a pool. But that is for Thursday. Now you watch for another 30 minutes, thank everyone, and close the incident.
+</Fold>

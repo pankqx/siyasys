@@ -49,6 +49,6 @@ export function mixTones(a: Tones, b: Tones, t: number): Tones {
   return out as unknown as Tones;
 }
 
-/** Inline style that hands a part's colours to CSS and to SVG scenes. */
+/** Inline style that hands a part's colours to CSS and to SVG scenes. `ink` is for text on the sky, so it must not replace the page's own `--ink`. */
 export const cssVars = (i: number) =>
-  Object.entries(PALETTES[i % PALETTES.length]).filter(([, v]) => typeof v === 'string').map(([k, v]) => `--${k}:${v}`).join(';');
+  Object.entries(PALETTES[i % PALETTES.length]).filter(([k, v]) => k !== 'ink' && typeof v === 'string').map(([k, v]) => `--${k}:${v}`).join(';');

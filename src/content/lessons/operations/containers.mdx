@@ -1,0 +1,115 @@
+---
+minutes: 10
+idea: "Pack a program with everything it needs, so that it runs the same on your laptop and on a thousand servers."
+recap:
+  - "An image is the packed program, and a container is that image running."
+  - "Images are built in layers, so put what changes rarely first and what changes often last."
+  - "Containers share the kernel of the host. They are light, but the walls are thinner than a virtual machine's."
+  - "Always set limits for memory and CPU, and keep nothing important inside."
+quiz:
+  - q: "What is the main difference between a container and a virtual machine?"
+    options:
+      - "Containers share the host's kernel, while each virtual machine brings its own"
+      - "Containers are only for Linux beginners"
+      - "Virtual machines cannot use a network"
+    why: "Without a kernel of its own, a container is just a process with walls. It starts in a moment and takes little space."
+  - q: "Every small code change makes your image reinstall all libraries. What is wrong?"
+    options:
+      - "The code is copied before the libraries are installed, so the layer is never reused"
+      - "The image has too few layers"
+      - "The computer is too slow"
+    why: "When a layer changes, all layers after it are built again. Copy the list of libraries first, install, and copy the code last."
+  - q: "A container saves uploaded photos to its own disk. What happens at the next deploy?"
+    options:
+      - "The photos are gone"
+      - "They are copied to the new container"
+      - "The deploy is refused"
+    why: "A new container starts fresh from its image. Files that matter belong in object storage or on a separate volume."
+---
+
+Before 1956, goods travelled in sacks, barrels and crates. Every ship was loaded by hand, and it took a week. Then came the steel container: one standard shape. Ship, train and lorry do not care whether it holds bananas or televisions.
+
+Software had the same trouble. "It works on my machine" meant that the server had another version of something. A **container** packs the program **with** its surroundings.
+
+## Image and container
+
+- An **image** is the closed package: your program, its libraries, some system files. It never changes.
+- A **container** is an image that is running. You can start fifty from one image.
+- A **registry** is the harbour, where images are stored and fetched by name.
+
+```dockerfile
+FROM node:24-slim
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY . .
+USER node
+CMD ["node", "server.js"]
+```
+
+## Layers
+
+Each instruction makes a **layer**, like the floors of a cake. Unchanged layers are used again. If one changes, everything **above** it is made anew.
+
+That is why the list of libraries is copied before the code. Libraries change once a week, and code changes every hour. With the right order, a build takes 5 seconds instead of 3 minutes.
+
+## What a container really is
+
+There is no box. It is an ordinary process, for which Linux puts up two kinds of walls:
+
+- **Namespaces** decide what it can **see**: its own files, its own processes, its own network.
+- **Cgroups** decide how much it can **use**: 512 MB of memory, half a processor.
+
+<Scene d={`
+h: big 0,0 "One machine, one kernel"
+a: server 5.4,-3.8 "Shop, version 8"
+b: server 5.4,0 "Search, version 3"
+c: server 4,5.4 "Emails, version 5"
+r: store 10.6,0 "Image registry"
+r ~ b "images"
+h ~ a
+h ~ b
+h ~ c
+`} caption="Three programs on one machine. Each believes it is alone, and each may only use its share." />
+
+| | Container | Virtual machine |
+|---|---|---|
+| Has its own kernel | No | Yes |
+| Starts in | Well under a second | Many seconds |
+| Size | 20 to 500 MB | Several GB |
+| Walls | Good | Stronger |
+
+If you run code from strangers, use something with stronger walls, such as Firecracker or gVisor. They combine both ideas.
+
+## Good habits
+
+- **One main process** for each container.
+- **Small images.** Less to download, and fewer holes for attackers. Build in one stage and copy only the result to the next.
+- **Not as root.** Use an ordinary user.
+- **Settings from outside.** The same image runs in test and in production, with different environment variables.
+- **Logs to standard output**, so that the platform collects them.
+- **Exact versions.** `latest` means something else tomorrow. Refer to images by version, or better, by their digest.
+- **Nothing valuable inside.** A container may vanish at any moment.
+
+<Note kind="trap" title="Killed without a word">
+A container that uses more memory than its limit is ended by the kernel at once. The exit code is 137, and your log has no last message. If your program believes that it has the whole machine's memory, it will walk into this wall. Tell your language runtime about the limit, too.
+</Note>
+
+<Note kind="trap" title="Secrets in a layer">
+You copy a key into the image, use it, and delete it in the next line. It is **still in the earlier layer**, for everyone who has the image. Use the build tool's secret feature, or better, give secrets only when the container starts.
+</Note>
+
+<Fold title="Think first: the program ignores the stop signal. What happens?">
+When a container is to be replaced, the platform sends it SIGTERM, which means "please finish". After a grace period, often 30 seconds, it sends SIGKILL, and that is the end.
+
+A polite program does this on SIGTERM:
+
+1. Stop accepting new requests.
+2. Finish those that are running.
+3. Close connections to the database and the queue.
+4. Exit.
+
+If it ignores the signal, each deploy cuts off requests in the middle, and people see errors several times a day.
+
+A typical cause is that the program was started through a shell, as in `CMD node server.js` without brackets. The **shell** gets the signal and does not pass it on. With brackets, your program receives it directly.
+</Fold>

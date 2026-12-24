@@ -232,3 +232,23 @@ export function rent(p: { perMonth: number; ms: number; gb: number }) {
   const atOnce = ((p.perMonth * 4) / (30 * 86400)) * (p.ms / 1000), machines = Math.max(2, Math.ceil(atOnce / 20));
   return { functions, servers: machines * 35, machines, atOnce };
 }
+
+export const RELEASES = ['All at once', 'Rolling', 'Blue-green', 'Canary'] as const;
+type Release = (typeof RELEASES)[number];
+/** Share of visitors on the new version after `t` minutes. */
+export const onNew = (k: Release, t: number) => (k === 'Rolling' ? Math.min(1, (Math.floor(t) + 1) / 20) : k === 'Canary' ? (t < 10 ? 0.01 : t < 20 ? 0.1 : t < 30 ? 0.5 : 1) : 1);
+const UNDO: Record<Release, number> = { 'All at once': 12, Rolling: 5, 'Blue-green': 1, Canary: 1 };
+/** A new version fails for one visitor in five. 10,000 visitors a minute. Counts failures until the old version is back. */
+export function release(k: Release, notice: number) {
+  let hurt = 0;
+  for (let t = 0; t < notice; t++) hurt += 10000 * 0.2 * onNew(k, t);
+  const share = onNew(k, notice - 1), undo = UNDO[k];
+  hurt += 10000 * 0.2 * share * undo * (k === 'Rolling' ? 0.5 : 1);
+  return { share, undo, hurt: Math.round(hurt) };
+}
+
+/** How quickly an error rate uses up a 30-day error budget, and which alarm it deserves. */
+export function burn(slo: number, errors: number) {
+  const rate = errors / (1 - slo);
+  return { rate, days: 30 / rate, alarm: rate >= 6 ? 'page' : rate >= 1.001 ? 'ticket' : 'none' } as const;
+}

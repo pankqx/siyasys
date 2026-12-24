@@ -1,0 +1,127 @@
+---
+minutes: 10
+idea: "Cost is a property of the design, like speed. Know what one order costs you, and look for the large, dull items first."
+recap:
+  - "Calculate the cost for each customer or each order, because the total alone tells you little."
+  - "The usual waste is idle machines, forgotten things, traffic between places, and data that nobody reads."
+  - "Buy steady load in advance, and use cheap interruptible machines for work that can be repeated."
+  - "Your time costs money as well. Do not save 50 dollars with a week of work."
+quiz:
+  - q: "The monthly bill rose from 20,000 to 30,000 dollars, while the number of orders doubled. How do you judge that?"
+    options:
+      - "Each order has become cheaper, which is a good sign"
+      - "The team is wasting money"
+      - "The cloud company made a mistake"
+    why: "The cost of one order fell by a quarter. Without this unit, you would have been worried about a success."
+  - q: "Which work suits spot machines, which are cheap but may be taken away at any time?"
+    options:
+      - "Converting videos from a queue"
+      - "The main database"
+      - "The only web server"
+    why: "If a machine vanishes, the job goes back to the queue and another one takes it. A database would lose its leader in the middle of the day."
+  - q: "Your servers read 100 TB a month from another region. What do you look at first?"
+    options:
+      - "The charge for traffic between regions, and whether the data could be nearer"
+      - "The programming language"
+      - "The size of the log files"
+    why: "Traffic between places is billed by the gigabyte and is easy to miss, because no server shows it."
+---
+
+At home, you do not save money by switching off a night light while the window is open and the heating is running. First you find the window.
+
+Most cloud bills have an open window.
+
+## The unit that counts
+
+"We spend 30,000 dollars a month" says little. "**One order costs us 4 cents, and we earn 90 on it**" says everything.
+
+Choose a unit that suits your business: an order, an active user, a gigabyte processed. This is called **unit economics**. If the unit cost falls as you grow, the design is healthy. If it rises, something in it does not scale.
+
+To find out, each resource needs a **label** with its team and service. Otherwise, a third of the bill belongs to "unknown".
+
+## Where the money goes
+
+**Idle machines.** Servers that are 8% busy, day and night. Reduce the size, use [autoscaling](/learn/scaling/autoscaling), and switch off test environments at night and at weekends. That alone saves about 65% of their hours.
+
+**Forgotten things.** Disks without a server, old snapshots, a load balancer for a project that ended last year. Look once a month.
+
+**Traffic.** Data coming in is usually free. Going **out to the internet** often costs 5 to 9 cents a gigabyte, and between regions or zones, a few cents or less. It is easily overlooked.
+
+<Scene d={`
+u: crowd 0,0 "People"
+c: cdn 5,0 "CDN, 95% from here"
+s: server 10,0 "Your servers"
+d: db 10,5.6 "Data, same zone"
+x: store 4.4,5.6 "Another region" hot
+c > u "cheap"
+s > c "only 5%"
+d > s "free or nearly"
+x > d "costly, all day"
+`} caption="The same byte has very different prices, depending on which road it takes. Keep big streams short." />
+
+**Data nobody reads.** Logs from 2023 at the price of fast storage. Move them automatically: after 30 days to a cheaper class, after a year to an archive, or delete them.
+
+| Storage class | Rough price for 1 TB a month | Reading |
+|---|---|---|
+| Fast disk | $80 to $125 | At once |
+| Object storage | $23 | At once |
+| Rarely used | $4 to $13 | At once, with a fee |
+| Deep archive | $1 | After hours |
+
+**Logs and metrics.** In some companies, watching the system costs as much as the system. Sample, and shorten the storage time.
+
+Prices change. Look them up before you decide.
+
+## Three ways to buy a machine
+
+- **On demand**: full price, no promise. For the unknown.
+- **Reserved**: promise one to three years, and pay about 30 to 60% less. For the load that is **always** there.
+- **Spot**: up to 90% cheaper, but it can be taken away within minutes. For [work from a queue](/learn/async/message-queues), tests, and calculations that can be repeated.
+
+A healthy mixture: the constant base is reserved, the daily waves are on demand, and background work is on spot.
+
+## Design decisions that cost money
+
+- Asking a service every second, when an event would do.
+- 200 tiny functions that call each other.
+- Every file in three regions, although one would be enough.
+- Paying per request, for something that is called a billion times.
+- [99.99%](/learn/foundations/availability) for a report that is read on Mondays.
+
+In a design review, ask next to "How fast?" and "How safe?" also "**What will it cost with ten times as many people?**"
+
+## Your time
+
+Someone saves 40 dollars a month with two weeks of work. It will pay off in several decades.
+
+A managed database costs twice as much as the bare machine, but includes backups, repairs, and your sleep. For small teams, this is nearly always a good deal. At a very large size, it can turn round.
+
+<Note kind="real" title="Leaving the cloud">
+37signals, the company behind Basecamp and HEY, moved to its own hardware in 2023 and reported saving millions of dollars. It had a steady, predictable load and experienced people. The other way round, a young company with wild ups and downs would have made a poor bargain. The right answer depends on the **shape** of your load.
+</Note>
+
+<Note kind="trap" title="The surprise bill">
+A loop, a stolen key or a forgotten test cluster can cost more overnight than you spend in a year. Set a budget alarm on day one, with several levels, and give new accounts strict limits. An alarm at 50% of the monthly budget on the 3rd is worth gold.
+</Note>
+
+<Fold title="Practice: reduce this bill">
+A photo app pays 48,000 dollars a month:
+
+- 18,000 servers, on demand, 15% busy on average
+- 14,000 traffic to the internet
+- 9,000 object storage, 390 TB
+- 5,000 logs
+- 2,000 database
+
+**Traffic:** the original photos go out at 6 MB, but the app shows them at 300 KB. Send suitable sizes through a CDN. 14,000 become perhaps 3,000, and the app is faster too.
+
+**Servers:** halve the number, reserve the base, and convert photos on spot machines. 18,000 become about 6,000.
+
+**Storage:** 80% of the photos have not been opened for 90 days. A cheaper class saves about 4,000.
+
+**Logs:** keep all errors and 5% of the rest. 5,000 become 1,000.
+
+**Database:** leave it alone. It is only 4% of the bill, and the riskiest part to touch.
+
+About 17,000 remain. Notice the order: we did not begin with the most interesting item, but with the largest one that is easy. And one change, the right photo size, helped the bill **and** the people.
+</Fold>

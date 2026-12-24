@@ -1,0 +1,121 @@
+---
+minutes: 10
+idea: "Never change a table in one big step. Add the new, move over, and only then remove the old."
+recap:
+  - "During a deploy, old and new code use the same database, so every state must suit both."
+  - "Expand, migrate, contract: add the new form, copy the data, and later remove the old form."
+  - "Fill old rows in small batches, with pauses."
+  - "Some changes lock a table. Know which ones, and set a short lock timeout."
+quiz:
+  - q: "You rename a column and deploy the code that uses the new name. What happens during the rolling deploy?"
+    options:
+      - "Servers with the old code fail, because their column has vanished"
+      - "Nothing, because the change is quick"
+      - "The database keeps both names"
+    why: "For some minutes, both versions run. Whichever name you choose, one of them is wrong. That is why a rename takes several steps."
+  - q: "Why update 50 million rows in batches of 1,000?"
+    options:
+      - "One huge update holds locks, delays replicas and cannot be paused"
+      - "Databases can only change 1,000 rows"
+      - "It is quicker overall"
+    why: "It is actually slower. But the rest of the system does not notice it, and you can stop at any time."
+  - q: "When may you drop the old column?"
+    options:
+      - "When no running code reads or writes it, and you no longer need to go back"
+      - "In the same release that adds the new one"
+      - "As soon as the copy has finished"
+    why: "Dropping is the only step that cannot be undone. Wait for days, check that nobody uses it, and only then remove it."
+---
+
+A town wants to replace a bridge that 10,000 cars cross every day. Nobody would tear it down on Monday and begin building on Tuesday. You build the new one **beside** it, lead the cars over, and later take the old one down.
+
+Do the same with tables.
+
+## Why simple changes break things
+
+You want to split `name` into `first_name` and `last_name`. So: change the table, deploy the code.
+
+But for ten minutes, both versions are running. The old code writes to `name`, which is gone. And if the new version has a bug and you go back, the old code finds a table that it does not know.
+
+**The rule: each step must work with the code before it and the code after it.**
+
+## Expand, migrate, contract
+
+<Scene d={`
+a: db 0,0 "Old column only"
+b: db 5,0 "Both, new is empty"
+c: db 10,0 "Both, filled"
+d: db 10,5.6 "Both, new is used"
+e: db 4.4,5.6 "New column only"
+a > b "expand"
+b > c "copy in batches"
+c > d "read the new"
+d > e "contract"
+`} caption="Four small steps. You can stop after each of them, and you can go back from all but the last." />
+
+1. **Expand.** Add the new columns, empty. The old code does not notice.
+2. **Write to both.** New code writes the old **and** the new columns. It still reads the old one.
+3. **Fill the rest.** A job copies the old rows, piece by piece.
+4. **Check.** Do both sides agree? Count the differences.
+5. **Read the new.** If something is wrong, go back. The old column is still up to date.
+6. **Stop writing the old.**
+7. **Contract.** Drop the old column, days later.
+
+That is several deploys for one rename. It sounds like a lot, but each is small and dull, and dull is what you want.
+
+## Filling without disturbing
+
+```sql
+UPDATE users SET first_name = split_part(name, ' ', 1)
+WHERE id BETWEEN 1000001 AND 1001000 AND first_name IS NULL;
+```
+
+Do this in small batches, with a short pause after each. Watch the [replication lag](/learn/scaling-data/replication-lag), and pause if it grows. Remember how far you got, so that the job can continue after a crash.
+
+## Locks: the silent danger
+
+Some changes need the whole table for themselves. Usually this lasts a millisecond. The trouble is the **waiting**.
+
+A report is reading the table for 5 minutes. Your change waits behind it. And now **every other query waits behind your change**. A change that takes 1 millisecond has stopped the shop for 5 minutes.
+
+```sql
+SET lock_timeout = '2s';  -- give up, and try again later
+```
+
+In PostgreSQL:
+
+| Change | Safe way |
+|---|---|
+| Add a column that may be empty | Quick |
+| Add a column with a fixed default | Quick since version 11 |
+| Create an index | `CREATE INDEX CONCURRENTLY` |
+| Add a rule such as NOT NULL or a foreign key | First as `NOT VALID`, then `VALIDATE` |
+| Change a type | Usually rewrites the table. Use a new column |
+
+For large MySQL tables, gh-ost and pt-online-schema-change build a copy beside the table and swap at the end.
+
+## Migrations are code
+
+Keep them as numbered files with the code, review them, and run them automatically. Test them with a copy of the **real size**. A change that takes 20 ms with 100 rows can take 40 minutes with 80 million.
+
+<Note kind="trap" title="Migrating when the program starts">
+Twenty servers start, and all of them try to change the table. Or the change takes long, the platform thinks the server is dead and restarts it, again and again. Run migrations as **one separate step** before the deploy.
+</Note>
+
+<Note title="It applies to more than tables">
+The same dance works for [API fields](/learn/apis/versioning), message formats, cache keys and even whole databases: write to both, copy, compare, switch, remove.
+</Note>
+
+<Fold title="Practice: move orders from an integer ID to a 64-bit ID">
+The `orders.id` column is a 32-bit integer, which ends at 2,147,483,647. You are at 1.9 billion, and you add 4 million a day. About 60 days remain.
+
+1. **Expand:** add `id_new bigint`. A trigger fills it for every new or changed row.
+2. **Fill** the 1.9 billion old rows. At 10,000 rows per second that is about 53 hours. Start today.
+3. **The same for each table that points to it**: order_lines, payments, refunds. This is the part that people forget to count.
+4. **Create a unique index** on `id_new`, concurrently.
+5. **Swap** the names in one short transaction, with a lock timeout.
+6. **Check everything outside the database.** Does an app store the ID in 32 bits? A partner? A report?
+7. **Contract** weeks later.
+
+Then find out which other tables will reach the limit, and set an alarm at 70%. Several well-known companies have been stopped for hours by this very number. Begin new tables with 64 bits, and you will never have to read this again.
+</Fold>

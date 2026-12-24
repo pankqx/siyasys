@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CART, project, rent, blast, breakerCall, RETRIES, storm, type Breaker, bloomBits, raftFlip, raftStart, raftTick, raftWrite, assign, backlog, play, quorum, SHARD_KEYS, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
+import { burn, release, CART, project, rent, blast, breakerCall, RETRIES, storm, type Breaker, bloomBits, raftFlip, raftStart, raftTick, raftWrite, assign, backlog, play, quorum, SHARD_KEYS, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
 import { PARTS, ALL } from '../src/lib/syllabus.ts';
 import { TERMS } from '../src/lib/glossary.ts';
 import { parse, draw, route } from '../src/lib/scene.ts';
@@ -104,6 +104,14 @@ test('replaying events gives the state at any moment', () => {
 test('functions win when quiet and servers win when busy', () => {
   const quiet = rent({ perMonth: 1e5, ms: 100, gb: 0.5 }), busy = rent({ perMonth: 1e9, ms: 100, gb: 0.5 });
   assert.ok(quiet.functions < quiet.servers); assert.ok(busy.functions > busy.servers);
+});
+test('a canary hurts far fewer people than a big bang', () => {
+  const at = (k: Parameters<typeof release>[0]) => release(k, 5).hurt;
+  assert.ok(at('Canary') < at('Rolling') / 10); assert.ok(at('Rolling') < at('Blue-green')); assert.ok(at('Blue-green') < at('All at once'));
+});
+test('burn rates choose the right alarm', () => {
+  assert.equal(Math.round(burn(0.999, 0.001).rate), 1); assert.equal(Math.round(burn(0.999, 0.001).days), 30);
+  assert.equal(burn(0.999, 0.02).alarm, 'page'); assert.equal(burn(0.99, 0.02).alarm, 'ticket'); assert.equal(burn(0.99, 0.001).alarm, 'none');
 });
 test('scene roads are the same in both directions', () => { const a = { x: 0, y: 3 }, b = { x: 3, y: 0 }; assert.deepEqual(route(a, b), route(b, a).reverse()); });
 test('roads avoid other buildings', () => { const r = route({ x: 0, y: 0 }, { x: 3, y: 3 }, [{ x: 3, y: 0 }]); assert.deepEqual(r[1], [0, 3]); assert.throws(() => route({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]), /run through/); });

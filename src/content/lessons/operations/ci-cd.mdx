@@ -1,0 +1,106 @@
+---
+minutes: 9
+idea: "Every change goes through the same automatic checks and the same road to production. Small steps, many times a day."
+recap:
+  - "Continuous integration means that everybody's work comes together at least daily, and is tested each time."
+  - "Build once, and move that same artifact through all stages."
+  - "Small changes are safer than large ones, because they are easy to understand and easy to undo."
+  - "The pipeline has the keys to production, so protect it like production."
+quiz:
+  - q: "Why should you not build again for production what you tested before?"
+    options:
+      - "The new build may differ, so you would release something that was never tested"
+      - "Building costs too much electricity"
+      - "Production cannot run builds"
+    why: "A library may have released a new version in between. Test one artifact, and release exactly that one."
+  - q: "Two teams release. One ships 200 changes once a month, the other ships 10 changes each day. Who finds the cause of a failure sooner?"
+    options:
+      - "The second, because only 10 changes can be guilty"
+      - "The first, because it tests longer"
+      - "Both take the same time"
+    why: "The search is smaller, and undoing it hardly hurts anyone. Studies of many teams agree that frequent releases and stability go together."
+  - q: "A test fails about once in twenty runs, for no reason. What is the danger?"
+    options:
+      - "People learn to press \"run again\" and ignore real failures"
+      - "The pipeline becomes too quick"
+      - "The test is too strict"
+    why: "A test nobody trusts is worse than none. Repair it soon or remove it, and then write a better one."
+---
+
+In a car factory, each car passes the same stations. Brakes are tested on every car, not on those where somebody remembers. If a station finds a fault, the car stops there, and not on the motorway.
+
+A **pipeline** does this for software.
+
+## CI: come together often
+
+Imagine that five people each work alone for three weeks, and then put everything together. It takes a week, and it hurts.
+
+**Continuous integration** means that everyone brings their work into the shared main branch at least once a day, in small pieces. Every piece is built and tested automatically.
+
+This style is called **trunk-based development**. Branches live for hours, not weeks. Unfinished work may be in the main branch, hidden behind a [feature flag](/learn/operations/deploy-strategies).
+
+## CD: always ready to ship
+
+**Continuous delivery**: every change that passes all checks **could** go live at the press of a button. **Continuous deployment**: it **does**, with no button.
+
+<Scene d={`
+d: person 0,0 "A small change"
+c: worker 4.6,0 "Build and quick tests"
+r: store 9.4,0 "One artifact"
+s: server 9.4,5.6 "Staging"
+p: big 3.8,5.6 "Production"
+d > c "pushed"
+c > r "stored once"
+r > s "tried out"
+s > p "the very same one"
+`} caption="Built once, and then moved along. What reaches production is exactly what was tested." />
+
+## What belongs in a pipeline?
+
+Quick and cheap checks first, so that people hear about a mistake within minutes.
+
+1. **Format and types**, in seconds.
+2. **Unit tests**, in one to three minutes.
+3. **Build the artifact**, for example a [container image](/learn/operations/containers), and give it an unchangeable number.
+4. **Tests with real parts**, such as a database.
+5. **Security checks** on libraries and images.
+6. **Release to a few**, watch, and then to all.
+
+Aim for less than ten minutes from push to answer. Beyond that, people start something else, forget what they were doing, and put more into each change.
+
+## Which tests, and how many?
+
+Think of a pyramid. **Many** small tests that check rules in milliseconds. **Some** that check whether parts fit together. **A few** that click through the whole product, for the paths that earn your money: signing up, buying, paying.
+
+If the pyramid stands on its head, with hundreds of slow click tests, the pipeline takes an hour and is always a bit red.
+
+## Four numbers to watch
+
+The DORA research programme has compared thousands of teams. It uses these measures:
+
+- How **often** do you release?
+- How long from commit to production?
+- What share of releases causes a failure?
+- How quickly do you recover?
+
+The remarkable finding: the teams that are quick are usually also the **stable** ones. Small steps serve both.
+
+<Note kind="trap" title="The pipeline has all the keys">
+Whoever controls the pipeline controls production. Attackers know that. Give it short-lived access instead of permanent keys, use third-party steps only in a fixed version, do not run code from strangers with your secrets, and let nobody change the pipeline without review.
+</Note>
+
+<Note kind="real" title="SolarWinds, 2020">
+Attackers got into the build system of a software company and added a back door while the program was being built. The source code looked clean. About 18,000 customers installed the update, correctly signed. Since then, many companies record for each artifact how and from what it was built. This is called **provenance**.
+</Note>
+
+<Fold title="Practice: a pipeline takes 48 minutes. Where do you start?">
+Measure each step first. A typical picture: 6 minutes installing libraries, 9 building, 25 testing, 8 waiting for a free machine.
+
+1. **Keep what does not change.** Cache libraries and image layers. 15 minutes become 4.
+2. **Side by side.** Split the tests over five machines. 25 become 6.
+3. **Only what is affected.** If only the invoice module has changed, do not test the search. Run everything after merging or at night.
+4. **Throw out slow tests with little use.** Look at the ten slowest. Often three of them just wait with `sleep(30)`.
+5. **More machines** at busy times, so that nobody queues.
+
+Result: about 11 minutes. And the order matters. Most teams begin by buying faster machines, which is the least effective step here, since most of the time was spent on doing unnecessary things.
+</Fold>
