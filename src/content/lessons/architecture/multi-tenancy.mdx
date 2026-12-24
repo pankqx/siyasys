@@ -1,0 +1,125 @@
+---
+minutes: 10
+idea: "Many companies use the same software, and each must feel that it is alone. Decide how much they share, and never mix up their data."
+recap:
+  - "A tenant is one customer organisation, with its own users and data."
+  - "Sharing everything is cheap, separating everything is safe, and most products mix the two."
+  - "Let the database enforce the separation, because one forgotten filter is enough for a disaster."
+  - "Give each tenant limits, so that one noisy neighbour cannot disturb the rest."
+quiz:
+  - q: "All tenants share one table with a tenant_id column. What is the greatest danger?"
+    options:
+      - "One query without the filter shows a company the data of another"
+      - "The table grows too large"
+      - "The column uses too much space"
+    why: "It is the worst bug a business product can have. Row-level security makes the database add the filter itself."
+  - q: "A bank wants its data on its own database, and 3,000 small customers want a low price. What fits?"
+    options:
+      - "A shared pool for the small ones, and a separate silo for the bank"
+      - "One shared database for all"
+      - "3,001 separate databases"
+    why: "Mixing models by customer is common. The bank pays for its silo, and the pool keeps the small ones cheap."
+  - q: "One tenant imports ten million rows, and everybody else becomes slow. What was missing?"
+    options:
+      - "Limits and fair scheduling for each tenant"
+      - "A second region"
+      - "A better tenant_id"
+    why: "This is the noisy neighbour problem. Without limits, whoever pushes hardest gets everything."
+---
+
+You can live in a shared flat, in an apartment block, or in your own house. The shared flat is cheap, and you hear the neighbour's music. The house is quiet and costs ten times as much. In the apartment block, you share the roof and the pipes, but you have your own door with a lock.
+
+Software for companies has the same three options. Each customer company is called a **tenant**.
+
+## Pool, bridge, silo
+
+| | Pool | Bridge | Silo |
+|---|---|---|---|
+| Servers | Shared | Shared | Own |
+| Database | Shared tables | Shared machine, own schema or database | Own |
+| Cost for each tenant | Lowest | Medium | Highest |
+| Separation | By code and rules | Better | Strongest |
+| Adding a tenant | Insert a row | Run a script | Build everything |
+| Updating | Once | Once for each schema | Once for each tenant |
+
+<Scene d={`
+g: gate 0,0 "Who are you?"
+a: server 5,-3.4 "Shared servers"
+p: db 10,-3.4 "Pool: 3,000 small tenants"
+b: server 5,3.4 "Servers for one bank"
+s: db 10,3.4 "Silo: only the bank"
+g ~ a
+g ~ b
+a ~ p
+b ~ s
+`} caption="A common mixture. Most customers share, and a few with special needs have their own house." />
+
+Most products begin with a pool and offer a silo to customers who need it and pay for it. It is important that both run **the same code**, only placed differently.
+
+## Never mix up the data
+
+In a pool, every table has a `tenant_id`, and every query must filter by it. One forgotten `WHERE`, and company A sees the salaries of company B. That may end a business.
+
+Do not rely on attention. Build several walls:
+
+**The database adds the filter itself.** PostgreSQL calls this row-level security.
+
+```sql
+ALTER TABLE invoices ENABLE ROW LEVEL SECURITY;
+CREATE POLICY own_rows ON invoices
+  USING (tenant_id = current_setting('app.tenant_id')::bigint);
+```
+
+**The tenant comes from the sign-in**, never from something the user can change, such as a field in the request.
+
+**Keys include the tenant.** A cache key `invoice:42` is a leak waiting to happen. Use `t7:invoice:42`. The same goes for files, search indexes and queues.
+
+**Tests try to break in.** Sign in as A and ask for something of B. This test should run with every change.
+
+## Noisy neighbours
+
+One tenant runs an enormous import, and everyone else waits. So give each tenant limits:
+
+- requests per second
+- jobs running at the same time
+- storage, and rows in one export
+- a maximum time for each query
+
+For queues, do not simply use one line. If one tenant adds a million jobs, the next must wait behind all of them. Take jobs **in turn from each tenant**, so that somebody with a single job is served at once.
+
+Measure cost and load **for each tenant**. You will find that a few use half of everything, and you will learn whether your prices are right.
+
+## Growing
+
+When one pool is full, open a second one. Each pool is then a [cell](/learn/reliability/cells) with its own group of tenants. The `tenant_id` is also an ideal [shard key](/learn/scaling-data/partitioning): nearly every question concerns one tenant.
+
+You will need a tool for **moving** a tenant from one place to another. Build it early.
+
+## Everyone wants something special
+
+"Our invoices need an additional field." "We want our own logo." "Our staff must sign in with our system."
+
+Offer **settings**, not special versions. As soon as there is an `if (tenant === 'acme')` in the code, there will be fifty of them. Prepare for custom fields, themes, feature switches and single sign-on as normal, documented options.
+
+<Note kind="trap" title="Deleting a tenant">
+A customer leaves and demands that everything be deleted. It is in twelve tables, a search index, object storage, logs, backups and the data warehouse. If you never planned for this, it takes weeks. Keep a list of every place where tenant data lives, and test the deletion with a sample tenant.
+</Note>
+
+<Note title="Export is a feature">
+Companies ask before signing: "Can we get our data out?" A good export makes the decision to buy easier, and you can use the same tool for moving tenants and for copies on request.
+</Note>
+
+<Fold title="Practice: 5,000 schools use your timetable app, and all of them start on the same Monday">
+**Model:** a pool. Schools are small and similar, and the price must be low. Shard key: the school.
+
+**Problem:** the load is not spread over time. All schools print timetables at 08:00 on the same Monday. A neighbour is not noisy, **everybody** is.
+
+What helps:
+
+- Prepare the timetables as files during the weekend, and serve them from a CDN on Monday.
+- Group schools into cells by region. Holidays differ, so the peaks do too.
+- Add machines beforehand. You know the date, so do not wait for autoscaling to notice.
+- Limit each school to a few large exports at the same time.
+
+**A special wish:** one country requires that pupils' data stays inside it. That is a separate cell in that country, with the same code. Because you planned for cells, it is a new entry in the router and not a new product.
+</Fold>

@@ -1,0 +1,108 @@
+---
+minutes: 8
+idea: "The best shape for changing data is seldom the best shape for showing it. So keep one of each."
+recap:
+  - "Commands change something and enforce rules. Queries only read."
+  - "Read models are prepared answers, each shaped for one screen."
+  - "They are usually updated a moment later, so the interface must cope with that."
+  - "Use it where reading and writing really differ, not everywhere."
+quiz:
+  - q: "What does CQRS separate?"
+    options:
+      - "The model for changing data and the model for reading it"
+      - "The frontend and the backend"
+      - "Old data and new data"
+    why: "The letters stand for command query responsibility segregation. Each side can then be shaped for its own job."
+  - q: "A read model is damaged by a bug. What do you do?"
+    options:
+      - "Fix the bug and build it again from the write side"
+      - "Restore the write side from backup"
+      - "Ask users to enter their data again"
+    why: "A read model holds nothing original. It is a prepared answer that can be thrown away and calculated again."
+  - q: "A simple settings page saves and shows ten fields. Is CQRS a good idea here?"
+    options:
+      - "No. The shapes are the same, so it would only add work"
+      - "Yes, every page should use it"
+      - "Yes, but only with Kafka"
+    why: "There is no tension to resolve. One table and two queries are perfect."
+---
+
+In a restaurant kitchen, ingredients are stored for **cooking**: flour by the sack, knives by the stove. The menu is arranged for **choosing**: starters, main courses, desserts, with pictures. Nobody asks the guests to choose from the shelf of flour.
+
+Yet many programs do just that. They use one model for both.
+
+## Two different jobs
+
+**Writing** needs rules. "An order can only be cancelled before it is shipped." The data should be [normalised](/learn/databases/data-modelling), so that each fact has one place. There are few writes, and they must be right.
+
+**Reading** needs speed and convenience. "Show the last 20 orders with pictures, the state, and the driver's name." That may need seven joins. There are many reads, and they need no rules at all.
+
+**CQRS** gives each its own model.
+
+<Scene d={`
+u: person 0,0 "Person"
+c: server 5,0 "Commands: rules"
+w: db 10,0 "Write model"
+q: server 0,6 "Queries: quick"
+r: cache 10,6 "Read models"
+u > c "cancel order 81"
+c > w "allowed, saved"
+w > r "order 81 changed"
+u > q "show my orders"
+q > r "ready-made list"
+`} caption="Commands go one way, and questions go the other. The read side is prepared before anybody asks." />
+
+- **Command**: "cancel order 81". It is checked, and it is accepted or refused.
+- **Query**: "my last orders". It changes nothing, and it can be repeated at will.
+
+## Three levels
+
+You do not have to do everything at once.
+
+**1. Separate code.** The same database, but reading code does not go through the heavy objects that enforce the rules. It uses plain, direct queries. This is nearly free and often enough.
+
+**2. Separate shapes.** The same database, with additional tables or materialised views that are prepared for particular screens.
+
+**3. Separate stores.** Write to PostgreSQL, and read from Elasticsearch, Redis or a [column store](/learn/databases/how-databases-store-data). They are kept up to date by events or by [change data capture](/learn/async/outbox).
+
+One write model can feed **many** read models: a list for the app, a search index, a dashboard. Each is thrown away and built again whenever its shape must change.
+
+## A moment late
+
+With levels 2 and 3, the read side usually lags behind by some milliseconds to seconds. A person cancels an order, goes to the list, and it still says "active". That looks like a bug.
+
+What helps:
+
+- Show the result directly from the **command's answer**, without asking the read side.
+- Update the screen at once and correct it if necessary.
+- Let the command return a version number, and let the page wait until the read model has reached it.
+- For the page straight after a change, read from the write side.
+
+## When is it worth it?
+
+| Good reason | Poor reason |
+|---|---|
+| Reads are 1,000 times more frequent than writes | "It is a clean architecture" |
+| Screens need data from many places | A simple form |
+| Writing has complicated rules | The rules are "save it" |
+| Search or reports hurt the live database | One slow query, which needs an index |
+
+Use it for the **one** or two areas that need it. A whole system built this way becomes tiring.
+
+<Note title="CQRS and event sourcing are not the same">
+They are often mentioned together, because they fit well. But you can have either one alone. CQRS says "read and write with different models". [Event sourcing](/learn/architecture/event-sourcing) says "store the changes instead of the result".
+</Note>
+
+<Note kind="trap" title="Rules on the read side">
+"The list hides cancelled orders older than a year" is fine. "The list decides whether a refund is allowed" is not, because the list may be old. Every **decision** belongs to the command side, which knows the truth.
+</Note>
+
+<Fold title="Think first: is a cache not the same thing?">
+They are relatives. Both keep a prepared answer close at hand. The difference is **who acts**.
+
+A cache is filled when somebody asks, and it forgets after a while. The first person waits. It holds copies of answers to questions that have been asked.
+
+A read model is **pushed**: it is updated whenever the source changes, whether anyone asks or not. It is complete, so you can search and sort in it. Nobody meets an empty one.
+
+If you find that a cache has to be filled in advance, kept up to date by events, and must never be empty, then you have been building a read model all along. Call it one, and treat it with the same care as a table: with a schema, with a way to rebuild it, and with an alarm if it falls behind.
+</Fold>

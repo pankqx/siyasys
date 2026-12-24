@@ -208,3 +208,27 @@ export function blast(kind: (typeof LAYOUTS)[number], bad: number) {
   const all = layout(kind), broken = all[bad], hit = all.map((w) => w.filter((x) => broken.includes(x)).length / w.length);
   return { broken, hit, down: hit.filter((h) => h === 1).length, half: hit.filter((h) => h > 0 && h < 1).length };
 }
+
+export type CartEvent = { type: 'Added' | 'Removed'; item: string; price: number; at: string } | { type: 'Paid'; at: string };
+export const CART: CartEvent[] = [
+  { type: 'Added', item: 'Tea', price: 6, at: '10:02' }, { type: 'Added', item: 'Mug', price: 14, at: '10:03' }, { type: 'Added', item: 'Tea', price: 6, at: '10:05' },
+  { type: 'Removed', item: 'Mug', price: 14, at: '10:09' }, { type: 'Added', item: 'Honey', price: 9, at: '10:11' }, { type: 'Paid', at: '10:12' },
+];
+/** Folds the first `n` events into different views of the same history. */
+export function project(events: CartEvent[], n: number) {
+  const count: Record<string, number> = {}, removed: Record<string, number> = {}; let total = 0, paid = false;
+  for (const e of events.slice(0, n)) {
+    if (e.type === 'Paid') { paid = true; continue; }
+    const by = e.type === 'Added' ? 1 : -1;
+    count[e.item] = (count[e.item] ?? 0) + by; total += by * e.price;
+    if (by < 0) removed[e.item] = (removed[e.item] ?? 0) + 1;
+  }
+  return { items: Object.fromEntries(Object.entries(count).filter(([, c]) => c > 0)), removed, total, paid };
+}
+
+/** Rough monthly cost in dollars: functions at typical list prices, against always-on machines at 35 dollars that handle 20 requests at a time. Peak is four times the average. */
+export function rent(p: { perMonth: number; ms: number; gb: number }) {
+  const functions = (p.perMonth / 1e6) * 0.2 + p.perMonth * (p.ms / 1000) * p.gb * 0.0000166667;
+  const atOnce = ((p.perMonth * 4) / (30 * 86400)) * (p.ms / 1000), machines = Math.max(2, Math.ceil(atOnce / 20));
+  return { functions, servers: machines * 35, machines, atOnce };
+}

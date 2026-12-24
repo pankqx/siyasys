@@ -1,0 +1,122 @@
+---
+minutes: 12
+idea: "The browser is part of your system. Decide where pages are made, how much code people download, and what works without a network."
+recap:
+  - "Pages can be made in advance, on each request, or in the browser, and each suits different content."
+  - "JavaScript is the most expensive thing you send, because it must be read and run as well."
+  - "Most \"state\" is really a copy of server data, so treat it like a cache."
+  - "Measure on an ordinary phone, with the three Core Web Vitals."
+quiz:
+  - q: "A blog changes twice a week and must appear quickly everywhere. How should its pages be made?"
+    options:
+      - "In advance, when it is published, and served from a CDN"
+      - "In the browser, after loading a large script"
+      - "On the server, new for each visitor"
+    why: "The page is the same for all and seldom changes. Making it once and copying it everywhere is the quickest and the cheapest."
+  - q: "Why is 300 KB of JavaScript worse than a 300 KB image?"
+    options:
+      - "The phone must also read, compile and run it, and the page cannot respond meanwhile"
+      - "JavaScript cannot be cached"
+      - "Images are always loaded first"
+    why: "On a modest phone this can take a second or more. An image is decoded in the background, and nothing waits for it."
+  - q: "Two parts of a page show the same user's name, and one is out of date. What is the likely cause?"
+    options:
+      - "Each keeps its own copy of server data"
+      - "The browser is too old"
+      - "The server sent two different names"
+    why: "Keep server data in one shared cache with a key, and let every part read from it. Then they cannot disagree."
+---
+
+A restaurant can cook in its own kitchen and serve the finished plate. Or it can send you a box of ingredients and a recipe, and you cook at home. The box may be clever, but if your kitchen is small, you wait a long time for dinner.
+
+Web pages have the same choice, and many of them send a very large box to a very small kitchen.
+
+## Where is the page made?
+
+| Way | When it is made | Good for | Weak point |
+|---|---|---|---|
+| **Static** (SSG) | Once, when publishing | Articles, documentation, shop windows | Old until published again |
+| **On the server** (SSR) | For each request | Personal or quickly changing pages | The server has work for every visit |
+| **In the browser** (CSR) | After the script has loaded | Tools behind a login | An empty screen at first |
+| **Static with refresh** (ISR) | In advance, renewed now and then | Large catalogues | Sometimes a bit old |
+
+You can mix them. The product page is static, the basket comes from the server, and the editor runs in the browser.
+
+## Waking up the page
+
+The server sends finished HTML. You can see it at once, but nothing reacts yet. The script must load and attach itself to the page. This is called **hydration**, and during that time a button looks alive and is dead.
+
+Modern approaches reduce this:
+
+- **Islands.** Most of the page is plain HTML, and only a few parts, such as a search box, bring a script. This very website works like that.
+- **Server components.** Parts of the page run only on the server and never send their code.
+- **Streaming.** The top of the page is sent at once, and slow parts follow.
+
+<Scene d={`
+c: cdn 0,0 "CDN: ready-made HTML"
+b: phone 5.4,0 "Browser"
+s: server 5.4,5.6 "Your API"
+i: worker 10.4,0 "One island: the basket" hot
+c > b "page, visible at once"
+b > i "wake up only this part"
+b > s "what is in my basket?"
+s > b "2 items"
+`} caption="Most of the page needs no script at all. Only the interactive island is woken up." />
+
+## The weight of a page
+
+JavaScript costs three times: download, reading, running. On an inexpensive phone, everything takes four to five times as long as on your laptop.
+
+- **Split the code**, so that each page loads only what it needs.
+- **Load late** what is seldom used, such as an editor or a map.
+- **Look before you install.** A library for one small function can weigh 70 KB.
+- Set a **budget**, for example 170 KB of compressed script, and let the build fail when it is exceeded.
+
+Images are usually the largest files. Send the right size, use modern formats, state width and height so that nothing jumps, and load those below the fold later.
+
+## Four kinds of state
+
+People put everything into one big store and then suffer. Sort it first:
+
+- **Server data**: products, messages. It belongs to the server, and you hold a **copy**. Use a library that caches it, such as TanStack Query, with keys and lifetimes. Everything from the [caching part](/learn/caching/why-caching) applies.
+- **Address**: search text, filters, page number. Put it in the **URL**, so that links and the back button work.
+- **Form input**: lives in the form until it is sent.
+- **Shared interface state**: theme, open panels. Usually there is little of it.
+
+## Without a network
+
+A **service worker** is a small program in the browser that sits between the page and the network. It can answer from a cache, so that the app opens in a tunnel.
+
+For real offline work, save changes locally, put them in a queue, and send them later. Now you have two copies that may disagree, and you are back at [conflicts](/learn/distributed/crdts). Decide early whether you really need it.
+
+## Measure what people feel
+
+Three numbers, called **Core Web Vitals**:
+
+| Name | Question | Good |
+|---|---|---|
+| LCP | When is the main content visible? | Under 2.5 s |
+| INP | How quickly does the page react to a tap? | Under 200 ms |
+| CLS | Does the page jump about? | Under 0.1 |
+
+Measure with **real** visitors, and look at the slowest quarter. Your own phone on office Wi-Fi tells you nothing.
+
+## Micro-frontends
+
+With ten teams on one website, each may own a part of the page and release it alone. It is the idea of [microservices](/learn/architecture/microservices) in the browser, with the same prices, and one more: people may download the same framework four times. With fewer than several teams, one well-divided app is better.
+
+<Note kind="trap" title="Safety in the browser">
+Anything in the browser can be read and changed by the person using it. Hiding a button is not protection. The server must check every action again. And never put a secret key into frontend code.
+</Note>
+
+<Fold title="Practice: design the frontend of a news site with 5 million readers a day">
+- **Articles:** static, renewed within a minute after a change, from a CDN. They are the same for everybody.
+- **Front page:** the same, renewed every 30 seconds.
+- **"Breaking news" bar:** a small island that asks for one tiny file every 30 seconds, also from the CDN.
+- **Comments:** loaded only when the reader scrolls to them.
+- **Subscribers:** an edge function checks the sign-in and decides whether to send the full text or the beginning. Do not send the full text and hide it with CSS, because people will find it.
+- **Advertising:** the most difficult part. Reserve the space so that nothing jumps, load it after the text, and give it a budget.
+- **Goal:** the article is readable without any JavaScript at all.
+
+Look at what is missing: there is no large client-side app. For a site that people **read**, the best frontend architecture is mostly HTML.
+</Fold>

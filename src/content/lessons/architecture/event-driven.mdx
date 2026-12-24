@@ -1,0 +1,122 @@
+---
+minutes: 10
+idea: "Services announce what has happened, and others react. It keeps them independent, and it makes the whole harder to see."
+recap:
+  - "An event states a fact. A command asks for something. Do not disguise one as the other."
+  - "Events can be thin, carrying only an ID, or fat, carrying the data that receivers need."
+  - "Choreography suits side effects, and orchestration suits important processes."
+  - "Treat event formats as a public contract, and make the flow visible with IDs and tracing."
+quiz:
+  - q: "The customer service is down for an hour. Shipping has kept its own copy of addresses from events. What happens to shipping?"
+    options:
+      - "It carries on with the addresses it has"
+      - "It stops"
+      - "It deletes its copy"
+    why: "This is the great strength of fat events. The price is that a very recent change of address may not have arrived."
+  - q: "Which of these is a command disguised as an event?"
+    options:
+      - "InvoiceEmailShouldBeSent"
+      - "OrderShipped"
+      - "PriceChanged"
+    why: "It tells one particular receiver what to do. A real event would say what happened, and let the receiver decide."
+  - q: "How do you add a new field to an event that ten teams read?"
+    options:
+      - "Add it as optional, so that old readers can ignore it"
+      - "Rename an existing field to make room"
+      - "Ask everybody to update at the same moment"
+    why: "Adding is safe, and renaming or removing breaks somebody. Everyone updating together is exactly what events were meant to avoid."
+---
+
+In an orchestra, everyone watches the conductor. In a jazz group, everyone **listens** to the others and responds. Both can make wonderful music. But if something sounds wrong, it is much easier to find out why in the orchestra.
+
+In an **event-driven architecture**, services listen to each other.
+
+## Asking or announcing
+
+With **requests**, the order service calls shipping: "Please send this." It must know shipping, wait for it, and decide what to do when it is down.
+
+With **events**, it announces: "Order 81 was paid." Then it goes on with its work. Whoever is interested reacts.
+
+You know the machinery already: [publish and subscribe](/learn/async/pub-sub), [logs](/learn/async/kafka) and the [outbox](/learn/async/outbox). This lesson is about designing **with** it.
+
+## Three different things called "event"
+
+**A notification.** Thin: "Order 81 was paid." Receivers must call back for details. It is small and always fresh, but everybody who receives it calls you at the same moment.
+
+**Carrying state.** Fat: the event includes the items, the address and the total. Receivers keep what they need and never have to ask. They work even when you are down, and there are many slightly old copies.
+
+**A domain record.** The event **is** the stored truth, from which the state is calculated. This is [event sourcing](/learn/architecture/event-sourcing), and it is something else entirely.
+
+Many arguments about events come from people meaning different ones of these three.
+
+## Dance or conductor
+
+<Scene d={`
+o: service 0,0 "Orders"
+b: queue 5,0 "Events"
+p: service 10,-3.8 "Packing"
+l: service 10,0 "Loyalty points"
+m: service 8.6,5.4 "Emails"
+o > b "order 81 was paid"
+b ~ p "reacts"
+b ~ l "reacts"
+b ~ m "reacts"
+`} caption="Orders does not know who is listening. Adding a fourth listener needs no change here at all." />
+
+**Choreography.** Each service reacts to events and sends new ones. It is easy to extend. But nobody can see the whole process, because it is written down nowhere.
+
+**Orchestration.** One service knows the steps and gives commands. The process is visible and easy to change. That service must know the others.
+
+A good rule: **between** contexts, use events. **Inside** an important process that must be completed, use an orchestrator, as in a [saga](/learn/distributed/sagas).
+
+## Events are a public contract
+
+Once others read your event, you can no longer change it freely.
+
+- **Add** optional fields. Never rename or remove without a plan.
+- Keep a **schema** for each event in a shared registry, and let the build check that a change is compatible.
+- For a real break, publish `OrderPaid.v2` **beside** the old one until everybody has moved.
+- Announce only what others should know. Your table structure is private.
+
+Give every event the same envelope:
+
+```json
+{
+  "id": "evt_9f2",
+  "type": "OrderPaid",
+  "version": 1,
+  "occurredAt": "2026-05-04T10:12:00Z",
+  "correlationId": "req_77a",
+  "data": { "orderId": 81, "totalCents": 4200 }
+}
+```
+
+The `correlationId` is passed along from event to event. With it, you can find everything that a single click caused, across all services.
+
+## The things that surprise people
+
+- **Everything is a bit late.** A person pays and sees "0 points". Tell them that points appear within a minute, or show a guess.
+- **Events arrive twice, or in the wrong order.** Every receiver must [handle that](/learn/async/delivery-guarantees).
+- **Loops.** A reacts to B, and B reacts to A. Your bill will tell you.
+- **A forgotten listener.** Someone changes an event, and the monthly tax report is wrong three weeks later.
+
+<Note kind="trap" title="Events for questions">
+"PriceRequested", then wait for "PriceProvided". That is a question and an answer, made slow and difficult. If you need the answer **now**, make an ordinary call. Events are for telling, not for asking.
+</Note>
+
+<Note title="You can do this inside a monolith">
+Modules can publish events to each other within one program, through a table or a simple in-memory bus. You get the clean separation without the network. If you split later, the events are already there.
+</Note>
+
+<Fold title="Practice: 'my order is stuck'. How do you find it?">
+A customer paid an hour ago, and nothing happened. In a choreography of six services, where do you look?
+
+Prepare these before you need them:
+
+1. **A correlation ID** on every event and log line. Search for it, and you see the last step that worked.
+2. **A small observer** that listens to all order events and keeps the state of each: paid at 10:12, packed: not yet. It gives no commands. It only watches.
+3. **An alarm on silence.** "Paid more than 30 minutes ago and not packed" is a list that should be empty.
+4. **A way to send again.** Support can publish the last event once more, and nothing breaks, because receivers ignore repeats.
+
+The observer in step 2 is the sober answer to "nobody sees the whole". You keep independent services, and you add one place that can tell the story.
+</Fold>

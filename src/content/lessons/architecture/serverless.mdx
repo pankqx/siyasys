@@ -1,0 +1,122 @@
+---
+minutes: 10
+idea: "Hand over a function, and the cloud runs it when needed. You pay for moments instead of machines, and you accept its limits."
+recap:
+  - "Functions scale from zero to thousands by themselves, and cost nothing while idle."
+  - "A cold start is the delay when a new copy must first be prepared."
+  - "They forget everything between calls, and thousands of copies can overwhelm a database."
+  - "Edge functions run close to people. They are quick, small and limited."
+quiz:
+  - q: "What is a cold start?"
+    options:
+      - "The extra delay when no ready copy exists and one must be prepared"
+      - "The first deploy of a project"
+      - "A server that has been switched off for the night"
+    why: "The platform loads your code, starts the language, and runs your setup. After that, the copy stays warm for a while."
+  - q: "A function opens a database connection, and suddenly 2,000 copies are running. What breaks first?"
+    options:
+      - "The database, which cannot accept 2,000 connections"
+      - "The function platform"
+      - "The user's browser"
+    why: "The functions scale and the database does not. Put a pooler between them, or limit how many copies may run."
+  - q: "Which work suits functions badly?"
+    options:
+      - "A service that is busy all day and all night"
+      - "Making thumbnails when photos arrive"
+      - "A report that runs once a day"
+    why: "Constant load is where paying by the moment costs the most. The other two are idle most of the time."
+---
+
+You need a car twice a month. Buying one means paying for it on all the other days too. So you take a taxi. It costs more for each kilometre and nothing while you sleep. A salesperson who drives all day would be foolish to do the same.
+
+That is **serverless**. There are servers, of course. They are just not **your** concern.
+
+## Functions as a service
+
+You upload a function. The platform runs it for each event: a web request, a new file, a message in a queue, a time of day.
+
+```js
+export async function handler(event) {
+  const photo = await storage.get(event.key);
+  await storage.put(`small/${event.key}`, await shrink(photo, 400));
+}
+```
+
+A thousand photos arrive, and a thousand copies run side by side. A minute later there are none, and you pay nothing.
+
+## What does it cost?
+
+Two things are counted: the number of calls, and **memory × time**. Move the sliders and find the point where it changes.
+
+<Sim name="serverless" />
+
+Quiet, irregular or unpredictable work favours functions. Steady work favours servers. And there is a third party on the scales: **your time**. For a small team, not having to look after servers can be worth more than the difference in price.
+
+## Cold starts
+
+If no copy is ready, the platform must fetch your code, start the language and run your setup. This takes from 100 ms to a few seconds. Then the copy stays warm for some minutes and serves further calls quickly.
+
+To reduce it:
+
+- Keep the package small, and load only what you need.
+- Choose a language that starts quickly.
+- Prepare connections **outside** the handler, so that warm copies can use them again.
+- Pay to keep a few copies always warm, where it matters.
+
+With steady traffic, perhaps one call in a hundred or fewer is cold. For a page that is opened once an hour, it is **every** call.
+
+## The limits
+
+- **Time.** Often 15 minutes at most. Not for long calculations.
+- **No memory between calls.** Anything important goes into a database or storage.
+- **No lasting connections**, which makes [real-time](/learn/apis/realtime) features harder.
+- **Everything else must keep up.**
+
+<Scene d={`
+u: crowd 0,0 "A sudden rush"
+f: worker 5,-3.6 "Copy 1"
+g: worker 5,0 "Copy 2"
+h: worker 3.6,5.4 "Copy 2,000"
+p: gate 10,0 "Connection pooler" hot
+d: db 14.6,0 "Database"
+u ~ f
+u ~ g
+u ~ h
+f ~ p
+g ~ p
+p ~ d
+`} caption="The functions can grow without limit, and the database cannot. A pooler, or a limit on copies, protects it." />
+
+## At the edge
+
+**Edge functions** run in a hundred or more places, close to people. They often start in a few milliseconds, because they use very light containers. In return, they have little memory, short time limits, and only part of the usual libraries.
+
+They are excellent for checking a sign-in, redirecting by country, small changes to a page, or A/B tests.
+
+But beware of distance on the **other** side. An edge function in Sydney that asks a database in Paris four times is slower than a function in Paris that is called once from Sydney. Put code near **what it talks to most**.
+
+## Not only functions
+
+The idea "I do not manage it, and I pay for use" exists for more:
+
+- **Containers without machines**: Cloud Run and AWS Fargate. Ordinary programs, no time limit of minutes, and some scale to zero. For many teams, this is the pleasant middle.
+- **Databases, queues and storage** that grow and shrink by themselves.
+
+<Note kind="trap" title="Functions that call functions">
+A calls B and waits, and B calls C and waits. You pay for A and B **while they do nothing**. Connect them with queues or a workflow engine instead, or simply put them in one function.
+</Note>
+
+<Note kind="trap" title="No limit means no limit">
+A bug makes a function trigger itself. By morning it has run 400 million times. Set a maximum number of copies, a budget alarm, and never let a function write to the place that triggers it.
+</Note>
+
+<Fold title="Practice: which parts of a small shop should be serverless?">
+- **Pages that are the same for all:** neither. Static files on a CDN.
+- **The shop's API, 50 requests a second all day:** containers. It is steady, and it needs database connections.
+- **Thumbnails when a seller uploads photos:** functions. Rare, in bursts, independent of each other.
+- **Webhooks from the payment company:** functions that put the message into a queue and answer at once.
+- **The nightly report, 40 minutes long:** a container job, since it is too long for most functions.
+- **Redirecting visitors to their language:** an edge function.
+
+A mixture is normal. "Serverless or not?" is a question for each **piece of work**, and hardly ever for the whole company.
+</Fold>

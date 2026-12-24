@@ -1,0 +1,121 @@
+---
+minutes: 11
+idea: "Cut where the business has natural borders, so that most changes stay inside one piece."
+recap:
+  - "A good boundary has much going on inside and little crossing it."
+  - "The same word can mean different things in different parts of a business, and that is a border."
+  - "Give each piece of data one owner. Others may hold copies, but only the owner decides."
+  - "Do not cut by nouns or by technical layers. Cut by what the business does."
+quiz:
+  - q: "Sales calls someone a \"customer\" when they might buy. Support says \"customer\" for someone with a contract. What does this suggest?"
+    options:
+      - "They are two contexts, each with its own model of a customer"
+      - "One of the departments is wrong"
+      - "You need one large customer table with every field"
+    why: "Forcing one model on both gives a monster with 90 fields that fits neither. Two small models that share an ID work better."
+  - q: "You planned a \"validation service\", a \"database service\" and a \"logic service\". What is wrong?"
+    options:
+      - "Every feature changes all three, because the cut follows technology instead of business"
+      - "Nothing, since each has one job"
+      - "There should be more of them"
+    why: "A boundary should keep changes inside. This one guarantees that every change crosses it twice."
+  - q: "The order service shows the product's name in an order. Where should that name come from?"
+    options:
+      - "A copy saved in the order when it was placed"
+      - "The catalogue's tables, read directly"
+      - "The customer's browser"
+    why: "The catalogue owns the present name. The order keeps what was true at the time of sale, and does not need the catalogue to be running."
+---
+
+Cut an orange across the segments, and juice runs everywhere. Pull it apart **along** the segments, and it comes away clean. The segments were there all along. You only had to look.
+
+Businesses have segments too.
+
+## Why this decides everything
+
+A bad boundary inside a program is annoying. A bad boundary **between services** costs you years. Each change needs two teams, two releases, and a conversation about versions.
+
+Good boundaries have two properties:
+
+- **High cohesion**: things that change together live together.
+- **Low coupling**: little is known about the others, and little is needed from them.
+
+A practical test: look at the last twenty features. How many needed changes in **more than one** piece? If it is most of them, the cuts are in the wrong places.
+
+## Listen to the words
+
+**Domain-driven design**, or DDD, is a way of finding the segments by listening to the people who do the work.
+
+Take the word **"product"** in a shop:
+
+| Who | What a product is for them |
+|---|---|
+| Catalogue | A name, pictures, a description |
+| Warehouse | A box with a size, a weight and a shelf |
+| Pricing | A cost, discounts, tax rules |
+| Shipping | Something that may be fragile or forbidden on planes |
+
+If you force all of this into one `Product` with 80 fields, everybody depends on everybody.
+
+Instead, let each have its **own** small model, and share only the ID. Such an area, where every word has one clear meaning, is called a **bounded context**. When the meaning of a word changes, you have found a border.
+
+<Scene d={`
+a: store 0,0 "Catalogue: name, pictures"
+b: store 5.4,0 "Warehouse: size, shelf"
+c: store 0,5.6 "Pricing: cost, tax"
+d: store 5.4,5.6 "Shipping: weight, risks"
+a ~ b "product 42"
+a ~ c "product 42"
+b ~ d "product 42"
+`} caption="Four small models of the same thing. They share a number and nothing else, so each can change alone." />
+
+## Find them with events
+
+A method that works well is called **event storming**. Invite the people who know the business. Give everyone sticky notes and ask: "What happens here?" Write events in the past tense: *order placed, payment received, parcel packed, refund approved*.
+
+Put them in order along a wall. Soon you see clusters, and places where one group hands over to the next. Those **handovers** are your candidates for borders.
+
+## Who owns the data?
+
+For each piece of information, there must be **one** owner who may change it. Others may:
+
+- **ask** the owner when they need it, which is always fresh, but depends on the owner being up
+- **keep a copy**, updated by events, which is independent, but slightly late
+- **keep what was true then**, such as the price on an old invoice
+
+The third is often overlooked. It is not a copy that must be updated. It is a **different fact**.
+
+## Which way do dependencies point?
+
+Let the unstable depend on the stable. The basic things that rarely change, such as identity, should not know about the things built on them. If "customers" calls "campaigns" and "campaigns" calls "customers", you have a circle, and they are really **one** piece.
+
+When you must talk to an old or foreign system with strange words, put a translator in between, so that its words do not leak into yours. This is an **anti-corruption layer**.
+
+## Warning signs
+
+- Two services that always change together. **Join them.**
+- One request that goes back and forth ten times. **Join them.**
+- A service that only stores data and has no rules, such as a "customer data service". The logic lives elsewhere, so every change needs both.
+- A "common" library with business rules, used by everyone. Now everybody must update at once.
+
+Joining two services is not a defeat. It is often the best improvement you can make in a week.
+
+<Note title="Start with fewer">
+It is easier to split a large piece once you understand it than to join two that have grown apart. If you are unsure whether something is one context or two, begin with **one**.
+</Note>
+
+<Fold title="Practice: find the boundaries in a food delivery company">
+Events: *menu changed, order placed, payment held, order accepted, meal ready, driver assigned, meal collected, meal delivered, driver paid, review written.*
+
+Possible contexts:
+
+- **Menus**: restaurants manage dishes and opening hours. Read constantly, changed seldom.
+- **Ordering**: basket, order, its state. The heart of the business.
+- **Payments**: holding, charging and refunding money. Strict rules, and few people may touch it.
+- **Dispatch**: where drivers are, and who takes what. Very quick changes, and a completely different kind of data.
+- **Payouts**: what restaurants and drivers earn, week by week.
+
+Note the word **"order"**. For Ordering it is dishes and a price. For Dispatch it is two addresses and a time. For Payouts it is a line in a statement. Same number, three models.
+
+And is "driver" one thing? For Dispatch, it is a moving dot. For Payouts, it is a person with a bank account. The words lead you to the borders again.
+</Fold>

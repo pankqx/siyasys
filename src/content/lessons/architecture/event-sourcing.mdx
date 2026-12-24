@@ -1,0 +1,129 @@
+---
+minutes: 11
+idea: "Do not store how things are. Store everything that happened, and work out how things are from that."
+recap:
+  - "Events are facts that are added and never changed. The current state is calculated from them."
+  - "You gain a perfect history, and you can answer questions you did not think of before."
+  - "Snapshots keep replaying quick, and projections give readers convenient views."
+  - "Old events live for ever, so changing their format and deleting personal data need planning."
+quiz:
+  - q: "How do you correct a wrong booking of 100 in an event-sourced account?"
+    options:
+      - "Add a new event that reverses it"
+      - "Edit the old event"
+      - "Delete the old event"
+    why: "Accountants have worked this way for centuries. The mistake and its correction both remain visible."
+  - q: "What does a snapshot do?"
+    options:
+      - "It saves the state at some point, so that only later events need replaying"
+      - "It deletes old events"
+      - "It is a picture for the user"
+    why: "Replaying two million events for each request would be too slow. Start from the latest snapshot and add the few that follow."
+  - q: "Someone demands that their personal data be deleted, but events cannot be changed. What is a common solution?"
+    options:
+      - "Encrypt each person's data with their own key, and destroy the key"
+      - "Refuse, because the design does not allow it"
+      - "Delete the whole event store"
+    why: "Without the key, the data can no longer be read, and the sequence of events stays intact. This is called crypto-shredding."
+---
+
+Your bank does not store only "balance: 240". It stores every payment, in order, and the balance is simply the sum. If you ask, "Why 240?", it can show you. If a clerk makes a mistake, nobody uses an eraser. They add a correction.
+
+Most programs do the opposite. They overwrite the number, and the story is gone.
+
+## State or story
+
+An ordinary table says:
+
+```text
+basket 7: 2 × Tea, 1 × Honey
+```
+
+An event store says:
+
+```text
+10:02 Added Tea
+10:03 Added Mug
+10:05 Added Tea
+10:09 Removed Mug
+10:11 Added Honey
+```
+
+Both lead to the same basket. Only the second knows that somebody **almost** bought a mug.
+
+<Sim name="replay" />
+
+## How it works
+
+1. A command arrives: "remove the mug".
+2. Load the events of basket 7, and replay them to get the current state.
+3. Check the rules. Is there a mug in it?
+4. If so, **add** a new event, `Removed Mug`.
+
+To make sure that two commands do not collide, each event has a number within its basket. "Add this as number 6, unless a number 6 exists." If it does, load again and repeat. It is the same optimistic check as in [isolation](/learn/databases/isolation).
+
+## Projections
+
+Replaying is awkward for questions such as "all baskets that contain tea". So listeners build **projections**: ordinary tables, kept up to date by the events.
+
+<Scene d={`
+c: server 0,0 "Commands"
+e: queue 4.8,0 "Event store, the truth"
+a: cache 9.8,-3.8 "Current baskets"
+b: cache 9.8,0 "Often put back"
+d: cache 8.4,5.4 "Sales by hour"
+c > e "Removed Mug"
+e ~ a
+e ~ b
+e ~ d
+`} caption="One history, many views. A new view can be built today from events that are three years old." />
+
+This is where [CQRS](/learn/architecture/cqrs) joins in. Projections are read models. If one is wrong, fix the code, delete the table, and replay.
+
+## Snapshots
+
+A bank account may have 50,000 events. Save the calculated state from time to time, say after every 500 events. To load it, take the latest snapshot and replay only what came after.
+
+A snapshot is only a shortcut. It can always be thrown away.
+
+## What you gain
+
+- **A complete history.** Auditors love it. So does everyone who has ever asked, "How did this happen?"
+- **Time travel.** What did the account look like on 31 March?
+- **New questions about the past.** The mug was thrown out of 3,000 baskets last year. Nobody planned to measure that.
+- **Finding bugs.** Copy the events and replay exactly what happened.
+
+## What it costs
+
+- **An unfamiliar way of thinking** for the whole team.
+- **Reading is indirect.** You always need projections, and they are a little late.
+- **Events live for ever.** An event from 2026 must still be readable in 2036.
+- **Mistakes stay.** A wrong event cannot be edited, only corrected by another one.
+
+## When the format changes
+
+After two years, `Added` needs a currency. The old events do not have one.
+
+- Give new fields a sensible default when reading old events.
+- For larger changes, use an **upcaster**: a small function that turns version 1 into version 2 while loading. The stored event stays as it is.
+- Choose event names from the **business**. "OrderPaid" lasts for decades. "RowUpdated" is meaningless after a month.
+
+<Note kind="trap" title="Personal data in events that last for ever">
+Laws give people the right to have their data deleted. Do not put names and addresses into events if you can avoid it. Store them in an ordinary table and put only the ID into the event. Or encrypt them with a key for each person, and destroy the key when asked.
+</Note>
+
+<Note title="When should you use it?">
+It fits where the **history itself has value**: money, bookings, stock, medical records, games. For user profiles and settings, it is far too much. You can use it for one part of the system and ordinary tables for the rest.
+</Note>
+
+<Note kind="trap" title="Replaying causes things to happen again">
+You replay a million events to repair a projection, and the email service sends a million old confirmations. Keep code that **calculates** apart from code that **acts**. Only the first may take part in a replay.
+</Note>
+
+<Fold title="Think first: would an audit table do the same job?">
+Often, yes. Keep your ordinary tables, and write each change into a history table in the same transaction. You can then see who changed what, and when. It is far simpler, and it is enough for many audit requirements.
+
+The difference lies in **which one is the truth**. With an audit table, the state is the truth, and the history is a by-product that nobody checks. If a script changes the state directly, the history is silently wrong. In event sourcing, the state **comes from** the history, so they can never disagree.
+
+Ask yourself: "If state and history contradicted each other, which would I believe?" If the answer is the history, event sourcing deserves a serious look. If it is the state, take the audit table and go home early.
+</Fold>

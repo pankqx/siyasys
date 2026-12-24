@@ -1,0 +1,127 @@
+---
+minutes: 9
+idea: "Put your business rules in the middle and let the tools plug in from outside. Then you can test the rules alone and change the tools later."
+recap:
+  - "The core knows nothing about databases, web frameworks or other companies."
+  - "It describes what it needs as a port, and an adapter provides it with a real tool."
+  - "Dependencies always point inwards, towards the rules."
+  - "It is worth the effort where there are real rules, and too much for simple forms."
+quiz:
+  - q: "Which way may dependencies point?"
+    options:
+      - "From the tools towards the core"
+      - "From the core towards the database"
+      - "In both directions"
+    why: "The core must not know which database is used. The adapter knows the core, and not the other way round."
+  - q: "What is the greatest everyday benefit?"
+    options:
+      - "The business rules can be tested in milliseconds, without a database or network"
+      - "The program runs faster"
+      - "There is less code"
+    why: "People change databases rarely, but they run tests all day. The code is usually a little longer, not shorter."
+  - q: "Your app has forms that save fields to tables, with no rules. Should you use this style?"
+    options:
+      - "No. There is no core to protect"
+      - "Yes, always"
+      - "Only if it uses Java"
+    why: "Without rules in the middle, you get three layers that each pass the same data along. Keep simple things simple."
+---
+
+A lamp has a plug. It does not know whether the power comes from wind, coal or a bicycle. The socket is a **promise**: this shape, this voltage. You can take the lamp to another house, and you can test it with a battery on your desk.
+
+Now imagine a lamp whose cable is welded to one particular power station.
+
+Much business code is welded like that. The rule "orders above 100 ship free" sits in the middle of a web handler, between two SQL statements. You cannot run it, test it or read it without all the rest.
+
+## Inside and outside
+
+**Hexagonal architecture**, also called **ports and adapters**, draws one line:
+
+- **Inside**: the rules of your business. *What is an order? When may it be cancelled?*
+- **Outside**: everything technical. Web, database, email, payment companies, the clock.
+
+The inside must **not mention** the outside.
+
+<Scene d={`
+w: phone 0,2.4 "Web requests"
+t: worker 1.2,7.4 "Tests"
+c: big 6,2.4 "The rules" hot
+d: db 11.6,2.4 "PostgreSQL"
+m: store 11,-2.6 "Fake store, in memory"
+w ~ c "place an order"
+t ~ c
+c ~ d "save an order"
+c ~ m
+`} caption="The rules offer doors and ask for doors. Whether a real database or a fake one stands behind them makes no difference to the rules." />
+
+## Ports and adapters
+
+A **port** is a promise, written in the words of the business. An **adapter** fulfils it with a real tool.
+
+```ts
+// Inside: the rules, and what they need
+interface Orders {
+  find(id: string): Promise<Order>;
+  save(order: Order): Promise<void>;
+}
+
+async function cancelOrder(id: string, orders: Orders, now: Date) {
+  const order = await orders.find(id);
+  if (order.shippedAt) throw new AlreadyShipped(id);
+  await orders.save({ ...order, cancelledAt: now });
+}
+
+// Outside: one possible way to fulfil the promise
+class PostgresOrders implements Orders { /* SQL lives here */ }
+```
+
+Look at `cancelOrder`. You can read it aloud to someone from the business. There is no SQL, no HTTP, and even the time comes from outside.
+
+## What this gives you
+
+**Tests in milliseconds.** Pass in a simple list held in memory instead of a database. A thousand rules can be checked in a second.
+
+**Freedom to change.** A new payment company means one new adapter. The rules are not touched.
+
+**Late decisions.** Begin with a simple store, and choose the real one when you know more.
+
+**Clarity.** New colleagues find the rules in one place.
+
+Do not oversell the second point. Few teams ever replace their database. The tests are what you will enjoy every day.
+
+## Relatives
+
+**Clean architecture** and **onion architecture** draw more rings, but they follow the same single rule: **dependencies point inwards**. Do not lose sleep over the names.
+
+## Do not overdo it
+
+Every line you draw costs something: more files, more names, and more places to look.
+
+| Worth it | Not worth it |
+|---|---|
+| Prices, bookings, insurance, medicine | Pages that only show and save fields |
+| Several entrances: web, app, queue, import | One small internal tool |
+| A system that will live for ten years | An experiment for next week |
+
+You can use it for the **one** module full of rules, and write the rest as simply as possible.
+
+<Note kind="trap" title="Three identical objects">
+`OrderRow`, `OrderEntity` and `OrderDto`, all with the same twelve fields, and code that copies between them all day long. If they are always equal, one is enough. Separate them on the day when they begin to **differ**, and that day may never come.
+</Note>
+
+<Note kind="trap" title="Hiding what must be known">
+A port called `save()` hides whether the data goes to memory or across an ocean. But the core may need to know that this can fail, or that two saves should happen together. Do not pretend. Give the port an honest shape, such as `saveAll(orders)` in one transaction, or a result that can be "not available now".
+</Note>
+
+<Fold title="Practice: pull a rule out of a tangle">
+You find this in a web handler: it reads a customer from the database, looks up whether today is a holiday, calculates a discount, writes the order, sends an email, and returns HTML.
+
+Do not rebuild everything. Go step by step:
+
+1. Find the pure decision: *given a customer, a basket and a date, what is the discount?*
+2. Move it into a function that takes these three and returns a number. No `await` in it.
+3. Write ten small tests for it. You will probably find a mistake on the way.
+4. The handler now does three things: **collect** the data, **ask** the rule, **act** on the answer.
+
+This pattern has a name too: "functional core, imperative shell". It gives you about 80% of the benefit of hexagonal architecture, with one function and no diagrams. Start there.
+</Fold>

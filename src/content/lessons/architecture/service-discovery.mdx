@@ -1,0 +1,106 @@
+---
+minutes: 9
+idea: "Servers appear and vanish all day. Services need a living address book, and sometimes a helper beside each of them that handles the calls."
+recap:
+  - "Service discovery turns a name into the addresses of healthy copies."
+  - "It can be done by the client, by a load balancer, or by the platform's DNS."
+  - "A sidecar is a small proxy beside each service that handles retries, encryption and measurements."
+  - "A service mesh is all the sidecars together, with one place to give them rules."
+quiz:
+  - q: "Why not write the addresses of other services into a settings file?"
+    options:
+      - "With autoscaling and deploys, they change many times a day"
+      - "Files are too slow"
+      - "Addresses are secret"
+    why: "The list would be wrong within minutes. A registry is updated by the machines themselves as they come and go."
+  - q: "What does mTLS add to ordinary TLS?"
+    options:
+      - "Both sides prove who they are, not only the server"
+      - "It is twice as fast"
+      - "It works without certificates"
+    why: "The payment service can then be sure that it is really the order service calling, and refuse everybody else."
+  - q: "You have four services in one language. Do you need a service mesh?"
+    options:
+      - "Probably not. A shared library gives you the same with much less to run"
+      - "Yes, from the first service"
+      - "Yes, because Kubernetes requires it"
+    why: "A mesh pays off with many services in many languages. With four, it is mostly another thing that can break."
+---
+
+You want to call a friend who changes their phone number every day. Learning numbers by heart is hopeless. What you need is somebody who always knows the current number.
+
+Servers change their addresses with every deploy, every failure and every autoscaling step. So services call each other by **name**, and something translates.
+
+## The registry
+
+A **service registry** is the living address book: which copies of `payments` exist, where they are, and whether they are healthy.
+
+Copies register when they start, and confirm regularly that they are alive. If the confirmations stop, they are removed. Consul, etcd and ZooKeeper can do this, and Kubernetes has it built in.
+
+## Who looks it up?
+
+**The client.** Your service gets the list, chooses a copy and calls it directly. There is no extra stop, but every language needs a library that does it well.
+
+**A load balancer in between.** Your service calls one fixed address. It is simple, with one more hop.
+
+**The platform.** In Kubernetes, you call `http://payments`, and the network brings you to a healthy copy. This is what most people use today, and you may never have to think about it.
+
+<Note kind="trap" title="DNS remembers too long">
+DNS is a handy address book, but many programs keep an answer for a long time, some of them until they are restarted. Copies that are gone still get calls, and new ones get none. Use short lifetimes, and check what your language really does.
+</Note>
+
+## The same work, again and again
+
+Every service that calls another needs timeouts, [retries with jitter](/learn/reliability/timeouts-and-retries), [circuit breakers](/learn/reliability/circuit-breakers), encryption, and measurements. With 60 services in five languages, you would write and update all this five times.
+
+## Sidecars and the mesh
+
+So take this work out of the services. Place a small proxy beside each one. All calls go through it. It is called a **sidecar**, like the little carriage on a motorcycle.
+
+<Scene d={`
+a: service 0,0 "Orders"
+p: gate 4,0 "Its sidecar"
+q: gate 9,0 "Its sidecar"
+b: service 13,0 "Payments"
+c: big 6.5,6 "Control plane"
+a ~ p
+p ~ q "encrypted, retried, measured"
+q ~ b
+c ~ p
+c ~ q "rules"
+`} caption="The services speak plainly with their own helper. The helpers handle the difficult part, following rules from one place." />
+
+All sidecars together, with a **control plane** that gives them rules, form a **service mesh**. Istio and Linkerd are well known, and many of them use the proxy Envoy.
+
+What you get for **every** service, without changing its code:
+
+- **mTLS**: all traffic is encrypted, and both sides prove who they are.
+- **Rules about who may call whom**: "only orders may call payments".
+- **Traffic control**: send 5% to the new version.
+- **The same measurements everywhere**: requests, errors and duration for each pair of services.
+
+## What it costs
+
+- A bit more time for each call, often 1 to 3 ms, and memory for each proxy.
+- A powerful, complicated system that needs people who understand it.
+- A new suspect whenever something is slow: "Is it the service, or the mesh?"
+
+Newer versions reduce the cost by using one shared proxy for each machine, or by doing part of the work in the operating system's kernel.
+
+| Situation | Sensible choice |
+|---|---|
+| A few services | The platform's DNS and a good library |
+| Many services in one language | A shared library |
+| Dozens of services in several languages, strict security | A mesh |
+
+<Note title="Library or mesh?">
+A mesh does not know what your calls **mean**. It cannot know whether a payment may be repeated, or what to show when the breaker is open. Those decisions stay in your code, with or without a mesh.
+</Note>
+
+<Fold title="Think first: the registry itself goes down. What should happen?">
+If every call asks the registry first, everything stops, and the address book has become the most dangerous part of your system.
+
+A good client keeps the **last known list** and goes on using it. Some addresses will be out of date, so it tries another when one does not answer. New copies are not found, but the old ones still work. The system slowly gets worse instead of falling over.
+
+There is a second trap. The registry is overloaded and misses the confirmations of healthy copies. It concludes that **all** of them are dead and hands out an empty list. Good registries have a rule against this: if more than a certain share seems to vanish at once, keep the list as it is and raise an alarm. It is more likely that the observer is ill than that everybody died in the same minute.
+</Fold>

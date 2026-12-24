@@ -1,0 +1,102 @@
+---
+minutes: 9
+idea: "One program, one deploy, clear rooms inside. For most products, this is the right way to begin and often the right way to stay."
+recap:
+  - "A monolith is one unit to deploy. It does not have to be a mess inside."
+  - "Divide it by business topic, and let modules talk only through small, public doors."
+  - "It scales by running many copies, just like anything else that is stateless."
+  - "Leave it when teams block each other, not because it is unfashionable."
+quiz:
+  - q: "What makes a monolith modular?"
+    options:
+      - "Modules use each other only through a small public interface, and each owns its tables"
+      - "The code is stored in many folders"
+      - "It is written in several languages"
+    why: "Folders alone do not stop anybody from reaching inside. The rule about doors does, especially when a tool checks it."
+  - q: "Can a monolith serve millions of people?"
+    options:
+      - "Yes, by running many identical copies behind a load balancer"
+      - "No, only microservices can"
+      - "Only with a very fast language"
+    why: "Copies share the traffic. The database usually becomes the limit first, and it would do so with microservices as well."
+  - q: "Which sign suggests that it is time to split something off?"
+    options:
+      - "Several teams wait for each other before every deploy"
+      - "The code has passed 100,000 lines"
+      - "A competitor uses microservices"
+    why: "The real pain is people waiting for people. Size alone is not a problem when the inside is tidy."
+---
+
+A house has one front door, one roof and one heating system. Inside are separate rooms: you sleep in one and cook in another. Nobody says, "This house is too big, so let us build twelve small ones and run between them in the rain."
+
+Yet a house without inner walls, where the bed stands beside the oven, is horrible too.
+
+A **monolith** is the house. The word only means that everything is **deployed together**. Whether it has walls inside is up to you.
+
+## Why start here
+
+- A call from one part to another takes nanoseconds and never fails because of a network.
+- One [transaction](/learn/databases/transactions) covers everything.
+- You can follow a problem from the button to the database in one place.
+- Moving a boundary is a simple change in the editor. This matters most of all, since at the beginning your boundaries **will** be wrong.
+- One thing to deploy, watch and pay for.
+
+## Layers and modules
+
+Many people divide code by **technical layer**: all the pages here, all the logic there, all the database code over there. Then a single feature is spread over the whole building.
+
+It is better to divide by **topic** first, and to have layers inside each.
+
+<Scene d={`
+g: gate 0,0 "One program"
+a: service 5,-3.8 "Catalogue"
+b: service 5,0 "Orders"
+c: service 3.8,5.2 "Payments"
+d: db 10,0 "One database, separate tables"
+g ~ a
+g ~ b
+g ~ c
+b ~ d
+`} caption="A modular monolith. Each topic has a public door, its own rules and its own tables, but they are all shipped together." />
+
+Three rules keep the walls standing:
+
+1. **A small public door.** Other modules may call `orders.place()`. They may not touch the inside.
+2. **Own your tables.** Payments never reads the tables of orders directly. It asks.
+3. **No circles.** If A needs B, then B must not need A.
+
+People forget rules on a Friday evening. So let a tool check them on every change. ArchUnit, dependency-cruiser and Packwerk do this.
+
+## But does it scale?
+
+Yes. Run ten copies behind a load balancer. Different needs are not a problem either. Start some copies with the setting "handle web requests" and others with "work through the queue". It is the same code in two roles.
+
+Shopify, GitHub, Stack Overflow and Basecamp have all served enormous traffic with a monolith at the centre.
+
+## When does it hurt?
+
+| Pain | First remedy |
+|---|---|
+| Building and testing take an hour | Run only the tests that are affected, in parallel |
+| Teams wait for one another to deploy | Feature flags, and smaller, more frequent deploys |
+| One part needs far more machines | Run it as a separate role |
+| One part keeps crashing the rest | Move **that part** into its own service |
+| Two teams need different languages | A separate service, if the reason is a good one |
+
+Notice how often the first remedy is not "split everything".
+
+<Note title="A good exit">
+A tidy module with a small door and its own tables can be moved into a separate service within weeks. A tangled one takes years. So good modules are not only pleasant today, they also keep the future open.
+</Note>
+
+<Note kind="trap" title="The big ball of mud">
+"We will clean it up later." After three years, changing the address form breaks the invoices. This is where the bad name of monoliths comes from. But splitting a ball of mud into services does not clean it. You get the same mud, now with network cables between the lumps.
+</Note>
+
+<Fold title="Think first: may two modules join their tables in one query?">
+It is tempting. One database, one query, very quick.
+
+But the day you do it, orders can no longer rename a column without breaking payments, and the wall is gone. Ask for the data through the door instead, or let payments keep its own copy of the few fields it needs.
+
+Reports are the usual exception. They want everything together. Give them a **read-only view** made for this purpose, which the owner promises to keep stable. Then you have an official door for reports instead of a hole in the wall.
+</Fold>

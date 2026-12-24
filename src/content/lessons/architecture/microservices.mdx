@@ -1,0 +1,116 @@
+---
+minutes: 11
+idea: "Small, separate services let many teams move without waiting for each other. You pay for that freedom with a distributed system."
+recap:
+  - "The main benefit is independent teams, not speed."
+  - "Each service owns its data, and nobody else may touch it."
+  - "Calls between services are slow and can fail, so every idea from the reliability part now applies."
+  - "A distributed monolith has the costs of both styles and the benefits of neither."
+quiz:
+  - q: "To release one feature, five services must be deployed together in the right order. What do you have?"
+    options:
+      - "A distributed monolith"
+      - "Good microservices"
+      - "A modular monolith"
+    why: "If they cannot be released alone, they are one system with a network inside. That is the worst of both."
+  - q: "Which problem do microservices solve best?"
+    options:
+      - "Forty teams that need to release without asking each other"
+      - "A slow database query"
+      - "A team of four that wants cleaner code"
+    why: "They are a tool for organising people. A slow query stays slow, and four people gain only extra work."
+  - q: "A request passes through six services in a row, each available 99.9% of the time. How available is the request?"
+    options:
+      - "About 99.4%"
+      - "99.9%"
+      - "99.99%"
+    why: "The chances multiply, so 0.999 to the power of 6 is about 0.994. That is more than four hours of failure a month."
+---
+
+One kitchen, one cook, one menu: everything is easy. Now you have 200 cooks. In a single kitchen, they stand on each other's feet. So you open many small kitchens, each with its own stove, its own cupboard and its own chef. Each can change its menu without asking.
+
+But a guest who wants a soup, a steak and a cake must now be served from three buildings. Somebody has to run between them, and it is raining.
+
+## What they are
+
+**Microservices** are small programs that are **built, deployed and run separately**. Each does one job for the business, belongs to one team, and keeps its own data.
+
+"Micro" is a misleading word. The right size is "what one team can own completely", not "as few lines as possible".
+
+## What you gain
+
+- **Teams move alone.** This is the main reason. A team releases ten times a day without a meeting.
+- **Different scaling.** Give the search service 50 machines and the invoice service 2.
+- **Smaller failures.** If recommendations crash, checkout continues. If you have designed it so.
+- **Free choice of tools**, where it is truly needed.
+
+## What you pay
+
+<Scene d={`
+g: gate 0,0 "Gateway"
+o: service 5,-3.8 "Orders"
+c: service 5,0 "Customers"
+s: service 3.8,5.4 "Stock"
+d: db 10,-3.8 "Orders data"
+e: db 10,0 "Customer data"
+f: db 9,5.4 "Stock data"
+g ~ o
+g ~ c
+g ~ s
+o ~ d
+c ~ e
+s ~ f
+`} caption="Each service has a database that nobody else may touch. Joins and shared transactions are gone." />
+
+| Before | Now |
+|---|---|
+| A function call | A network call that is slow and may fail |
+| One transaction | [Sagas](/learn/distributed/sagas) and [outboxes](/learn/async/outbox) |
+| A join | Several calls, or copies of data |
+| One log | Tracing over many services |
+| One deploy | Dozens of pipelines |
+| Start it on your laptop | Good luck |
+
+And someone must operate all this. Many companies that succeed with microservices have a whole team that builds the platform for the others.
+
+## The rule about data
+
+**Each service owns its data. Others ask through its API, or listen to its events.**
+
+If two services share a table, neither can change it freely. They are tied together at the deepest point, whatever the diagram says. Sharing a database is the most common way to lose all the benefits.
+
+## Signs that you are ready
+
+- Several teams are really slowed down by one shared deploy.
+- You know your [boundaries](/learn/architecture/service-boundaries), because you have lived with them inside a monolith.
+- Deploys are automatic, and you can create a new service with everything it needs in an hour.
+- You have logs, metrics and traces in one place.
+- Someone is on call for each service.
+
+If most answers are no, work on those first. They are useful in any case.
+
+## How to get there
+
+Do not rewrite everything. Take the **strangler fig** as your model, a plant that slowly grows around an old tree.
+
+1. Put a gateway in front of the monolith.
+2. Choose **one** part, with a clear border and a real reason to leave.
+3. Build it as a service, and send its traffic there.
+4. Remove the old code. This step is often forgotten.
+5. See what you learned, and then decide whether to do another.
+
+<Note kind="trap" title="The distributed monolith">
+Services that must be deployed together, call each other in long chains and share a database. You have all the pain of a network and none of the freedom. The test is one question: **can this team release on its own, today, without telling anybody?**
+</Note>
+
+<Note kind="real" title="They also come back">
+In 2023, a team at Amazon Prime Video described how it had moved a video monitoring tool from many small functions into one program, and reduced its cost by 90%. The data had been travelling between the parts at great expense. It was one tool, not the whole of Prime Video, and the lesson is modest: put things that talk constantly **together**.
+</Note>
+
+<Fold title="Think first: how many services should a company have?">
+There is no right number, but there is a useful comparison: services **for each team**.
+
+If each team looks after 1 to 5 services, they probably know them well. If a team of six owns 40, most are forgotten, with old libraries and nobody who remembers why they exist.
+
+There is also a law here, from 1967. **Conway's law** says that a system ends up shaped like the organisation that builds it. Three teams building a compiler produce a compiler with three parts. So draw the teams that you want first, and the services will follow. If you draw services that do not match the teams, the teams will win.
+</Fold>
