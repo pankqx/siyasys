@@ -1,0 +1,90 @@
+---
+minutes: 9
+idea: "A full cache must forget something to learn something new. Choosing well is worth more than you would think."
+recap:
+  - "LRU forgets what has gone unused the longest. It is a strong default."
+  - "LFU forgets what is used least often. It resists one-time floods."
+  - "Expiry is about freshness. Eviction is about space. You need both."
+  - "The first bit of memory helps the most, and each extra bit helps less."
+quiz:
+  - q: "A nightly job reads every item in the shop once. What does it do to an LRU cache?"
+    options:
+      - "It pushes out the popular items, because each scanned item counts as recently used"
+      - "Nothing"
+      - "It makes the cache larger"
+    why: "LRU believes that \"just used\" means \"important\". A one-time scan fools it completely. LFU, or a separate path for the job, avoids that."
+  - q: "What is the difference between expiry and eviction?"
+    options:
+      - "Expiry removes items that are too old, and eviction removes items to make room"
+      - "They are two words for the same thing"
+      - "Expiry happens only when the cache is full"
+    why: "One protects correctness and the other protects memory. An item can be evicted long before it expires."
+  - q: "Doubling the cache raised the hit rate from 94% to 95%. What does that suggest?"
+    options:
+      - "The popular items already fit, so more memory brings little"
+      - "The cache is broken"
+      - "You should double it again"
+    why: "Popularity has a long tail. After the hot items fit, extra room holds things that are rarely asked for."
+---
+
+Your desk is full, and a new book arrives. Something has to go back to the shelf. The book you have not touched for a month? The one you have opened only once? The one that arrived first?
+
+Each answer is an **eviction policy**.
+
+<Sim name="cache" />
+
+Try this. Choose LRU with room for 4. Press A five times, then B, C, D and E. A is gone, even though it was the clear favourite. Now do the same with LFU.
+
+## The three classics
+
+**LRU, least recently used.** Forget what has gone unused the longest. It bets that recent things will be needed again, which is usually true. It is cheap to run and is the most common choice.
+
+**LFU, least frequently used.** Forget what has been used the fewest times. It protects steady favourites. Its weakness is memory of old glory: something that was popular last week may stay long after everyone has lost interest. Good versions let the counts fade over time.
+
+**FIFO, first in, first out.** Forget what arrived first, whatever its use. It is very simple, but usually a little worse.
+
+| Situation | Better choice |
+|---|---|
+| Normal web traffic | LRU |
+| Stable favourites, plus occasional large scans | LFU |
+| You are not sure | LRU, then measure |
+
+## Expiry is a different question
+
+**Eviction** happens because the cache is **full**. **Expiry** happens because the copy is **too old** to trust. You need a time limit for correctness and a policy for space.
+
+How long should the limit be? Ask, "how wrong may this be, and for how long, before somebody is harmed?".
+
+| Data | A reasonable limit |
+|---|---|
+| List of countries | A day |
+| Product description | 10 minutes |
+| Number of likes | 30 seconds |
+| Stock price for trading | Do not cache |
+
+## How large should it be?
+
+Popularity usually follows a steep curve. A few items get enormous attention, and a very long tail gets almost none. So the hit rate climbs quickly at first and then flattens:
+
+| Share of data in the cache | A typical hit rate |
+|---|---|
+| 1% | 50% |
+| 5% | 75% |
+| 20% | 90% |
+| 40% | 95% |
+
+These numbers are only an example, so measure your own. The shape, however, is nearly always like this. Find where the curve bends and stop there.
+
+<Note title="Watch these four numbers">
+Hit rate, evictions per second, memory used and the age of items when they are evicted. If items are thrown out seconds after they arrive, the cache is too small. If nothing is ever evicted, it may be larger than you need.
+</Note>
+
+<Note kind="trap" title="Large and small in the same box">
+One 5 MB report takes the room of 5,000 small items. If you mix them, a few big reads can push out everything useful. Keep large objects in a separate cache, or do not cache them.
+</Note>
+
+<Fold title="Go deeper: how LRU works so quickly">
+The textbook LRU joins two structures: a **hash map** to find an item at once, and a **doubly linked list** to keep them in order of use. Each time an item is used, move it to the front. When you need room, drop the one at the back. Every step takes constant time.
+
+At scale, moving things in a shared list on every read means that threads queue for the same lock. So real systems cheat. Redis looks at a small random sample, five by default, and evicts the best candidate among them. It is very close to true LRU and much cheaper.
+</Fold>

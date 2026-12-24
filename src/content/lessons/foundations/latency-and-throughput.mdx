@@ -1,0 +1,91 @@
+---
+minutes: 12
+idea: "Latency is how long one request takes. Throughput is how many finish each second. They are different, and they affect each other."
+recap:
+  - "Latency is about one request. Throughput is about all of them."
+  - "Averages lie. Look at p50, p95 and p99."
+  - "As a server gets close to fully busy, waiting time shoots up. Aim to stay well below 80%."
+  - "Little's Law: requests in the system = arrivals per second × time each one stays."
+quiz:
+  - q: "Ninety-nine requests take 10 ms and one takes 5 seconds. Which statement is right?"
+    options:
+      - "The average, about 60 ms, describes nobody's experience"
+      - "Everyone waits about 60 ms"
+      - "The slow one does not matter because it is only 1%"
+    why: "Ninety-nine people had 10 ms and one had a terrible time. Percentiles show both facts, while the average hides them."
+  - q: "200 requests arrive each second and each takes half a second. How many are in progress at once?"
+    options:
+      - "100"
+      - "400"
+      - "200"
+    why: "Little's Law: 200 × 0.5 = 100. If you have only 50 workers, a queue will form."
+  - q: "One page calls 100 services, and each is slow 1% of the time. About how often is the page slow?"
+    options:
+      - "About 63% of the time"
+      - "About 1% of the time"
+      - "About 10% of the time"
+    why: "The chance that all 100 are quick is 0.99 to the power 100, about 37%. Rare slowness becomes normal when you fan out."
+---
+
+A sports car takes two people to the next city in an hour. A bus takes fifty people in two hours. Which is faster?
+
+The car has better **latency**: each trip is shorter. The bus has better **throughput**: more people arrive per hour. Neither is simply better. Systems are the same, and many designs trade one for the other.
+
+## Two words, defined
+
+- **Latency** is the time from asking to receiving. We measure it in milliseconds.
+- **Throughput** is how much work finishes in a period. We measure it in requests per second, often written as RPS or QPS.
+
+You can improve throughput by adding servers, just like adding buses. That does not make a single trip any shorter. To improve latency, you must remove work, do steps at the same time, or shorten the distance.
+
+## Why averages mislead
+
+Suppose 100 people visit your page.
+
+| | Time |
+|---|---|
+| 98 of them | 50 ms |
+| 2 of them | 4,000 ms |
+| **Average** | 129 ms |
+
+Nobody waited 129 ms. The average describes a person who does not exist. So we use **percentiles** instead:
+
+- **p50**, the median. Half of all requests are quicker than this. It is the typical experience.
+- **p95**. Nineteen out of twenty are quicker.
+- **p99**. Ninety-nine out of a hundred are quicker. This is the bad day.
+
+You might think 1 in 100 is rare. But a person who loads twenty pages, each making ten requests, sends 200 requests. They will probably meet your p99 today.
+
+<Note title="Slow gets multiplied">
+If one page needs answers from 100 services at the same time, it is only as quick as the slowest of them. When each is slow 1% of the time, the page is slow about 63% of the time. This is called **tail latency amplification**, and it is why large companies care so much about p99.
+</Note>
+
+## Why busy means slow
+
+A supermarket till that is busy half the time rarely has a line. A till that is busy 95% of the time always has one, because customers do not arrive evenly. Servers behave the same way.
+
+<Sim name="queueing" />
+
+From 50% to 80% busy, the time goes from 20 ms to 50 ms. From 80% to 95%, it goes to 200 ms. **A full server is not an efficient server. It is a line of people waiting.** This is why teams add machines at about 60 or 70% and keep the rest for surprises.
+
+## Little's Law
+
+One small formula connects everything, and it works for coffee shops, motorways and servers:
+
+```text
+people inside  =  arrivals per second  ×  seconds each one stays
+```
+
+If 200 requests arrive each second and each stays for 0.5 seconds, then 100 are being handled at any moment. So you need at least 100 workers or connections.
+
+Now imagine that the database slows down and each request stays for 2 seconds. Suddenly 400 are inside. If you have only 100 workers, the line grows without end. **A slow dependency fills you up even when traffic has not changed.** Remember this when you reach the part on reliability.
+
+<Note kind="trap" title="Measuring only on the server">
+Your server says 40 ms, but the person waited 900 ms. The network, the queue in front of the server, and the browser's own work never appeared in your measurement. Measure where the person is.
+</Note>
+
+<Fold title="Go deeper: trading one for the other on purpose">
+**Batching** saves up small jobs and handles them together. A database that writes 100 rows in one go does far more per second, but the first row had to wait for the other 99. Throughput rises, and so does latency.
+
+Kafka, disk controllers and GPUs that serve AI models all do this. The good question is not "should we batch?" but "how long may the first one wait?".
+</Fold>

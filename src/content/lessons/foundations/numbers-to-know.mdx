@@ -1,0 +1,89 @@
+---
+minutes: 8
+idea: "You do not need exact figures. You need to know which things are a thousand times slower than others."
+recap:
+  - "Memory is about a thousand times quicker than an SSD read."
+  - "A trip inside a data centre takes about half a millisecond. A trip across an ocean takes about 150."
+  - "Reading in order is far quicker than jumping around."
+  - "Avoid making many small trips. Ask for everything in one."
+quiz:
+  - q: "A page makes 200 database calls, one after another, and each takes 0.5 ms of travel inside the data centre. How long is spent on travel alone?"
+    options:
+      - "100 ms"
+      - "0.5 ms"
+      - "10 ms"
+    why: "200 × 0.5 = 100 ms, before any work is done. One call that fetches all 200 rows pays for the trip only once."
+  - q: "Which change saves the most time for a user on another continent?"
+    options:
+      - "Serving the answer from a copy near the user"
+      - "Moving the data from SSD to memory"
+      - "Using a processor that is 20% faster"
+    why: "The ocean costs about 150 ms. An SSD read costs about 0.1 ms, so removing it would never be noticed."
+  - q: "About how much slower is a random read from an SSD than a read from memory?"
+    options:
+      - "About a thousand times"
+      - "About twice"
+      - "About a million times"
+    why: "Roughly 100 nanoseconds against 100 microseconds. That gap is the reason caches exist."
+---
+
+A carpenter does not measure everything. They look at a plank and know it is about two metres. That sense of scale lets them reject bad ideas in seconds.
+
+System designers have the same sense for time. It comes from a short list of numbers, first made popular by Jeff Dean and Peter Norvig at Google.
+
+## The list
+
+These are rounded, typical values for modern machines. Yours will differ, but the **gaps between them** hardly change.
+
+| Operation | Time | In milliseconds |
+|---|---|---|
+| Read from the processor's own cache | 1 ns | 0.000001 |
+| Read from main memory | 100 ns | 0.0001 |
+| Read a small piece from an SSD | 100 µs | 0.1 |
+| Round trip inside one data centre | 500 µs | 0.5 |
+| Find and read from a spinning disk | 5 ms | 5 |
+| Round trip across an ocean | 150 ms | 150 |
+
+A microsecond (µs) is a thousand nanoseconds. A millisecond is a thousand microseconds.
+
+## Make them mean something
+
+Nobody can feel a nanosecond. So let us stretch time until one nanosecond lasts a whole second.
+
+<Sim name="human-time" />
+
+Reading memory becomes a pause of under two minutes. Reading an SSD becomes more than a day. A message across the ocean and back becomes almost **five years**. Would you send a letter that takes five years if the answer was already on your desk?
+
+## What the numbers tell you to do
+
+**1. Keep hot data in memory.** The jump from memory to SSD is about a thousand times. That one gap is the reason caches exist.
+
+**2. Do not chat across the network.** One trip that returns 100 things beats 100 trips that return one thing each.
+
+```js
+// 100 trips: about 50 ms of travel
+for (const id of ids) items.push(await db.get(id));
+
+// 1 trip: about 0.5 ms of travel
+const items = await db.getMany(ids);
+```
+
+**3. Read in order when you can.** Disks and SSDs are far quicker at reading a long run than at jumping around. Many databases are built around this single fact.
+
+**4. Do not cross an ocean while someone waits.** Put copies near people, and do the long-distance work in the background.
+
+## Useful sizes too
+
+| Thing | Rough size |
+|---|---|
+| One character of English text | 1 byte |
+| A short database row | 100 bytes to 1 KB |
+| A photo for the web | 200 KB |
+| One minute of HD video | 30 to 60 MB |
+| Memory in a common server | 64 to 256 GB |
+
+One million rows of 1 KB each is only 1 GB. That fits in the memory of a phone. Beginners often reach for "big data" tools for data that would fit in a pocket.
+
+<Note kind="trap" title="Optimising the invisible">
+Teams sometimes spend a week making code 50 microseconds faster on a page that waits 300 milliseconds for a distant service. Look at the biggest number first. Always.
+</Note>

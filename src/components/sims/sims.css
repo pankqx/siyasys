@@ -1,0 +1,27 @@
+.sim .rows { display: grid; gap: 2px; } .sim .row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.6fr) 70px; gap: 14px; align-items: center; text-align: left; border: 0; background: none; padding: 9px 10px; min-height: 46px; border-radius: 10px; cursor: pointer; line-height: 1.25; }
+.sim .row[aria-pressed='true'] { background: var(--bg); } .sim .row b { text-align: right; } .sim .row[aria-pressed='true'] .track { background: var(--raise); }
+.sums { margin: 0; padding-left: 2.2em !important; }
+.chain { display: flex; flex-wrap: wrap; gap: 8px 22px; } .chain span { display: grid; gap: 5px; align-content: center; position: relative; } .chain i { width: 40px; height: 22px; border-radius: 6px; background: var(--yes); }
+.chain span + span::before { content: ''; position: absolute; left: -18px; top: calc(50% - 1.5px); width: 14px; height: 3px; background: var(--soft); }
+.falls > div { display: grid; grid-template-columns: 210px minmax(0, 1fr) 64px; gap: 14px; align-items: center; padding: 7px 0; } .falls small { display: block; color: var(--soft); font-size: 0.86rem; line-height: 1.3; } .falls b { text-align: right; }
+.falls .lane { background: var(--bg); border-radius: 6px; overflow: hidden; } .falls i { display: block; height: 22px; background: var(--go); border-radius: 6px; transition: all 0.35s; }
+.curve { display: block; width: 100%; max-width: 760px; } .curve text { fill: currentColor; font: 16px var(--body); }
+.lines { display: grid; gap: 8px; margin-block: 1.2em; } .lines > div { display: grid; grid-template-columns: 124px minmax(0, 1fr) 76px; gap: 12px; align-items: center; } .lines b { text-align: right; font-variant-numeric: tabular-nums; }
+.dots { display: flex; gap: 4px; height: 26px; align-items: center; background: var(--bg); border-radius: 8px; padding: 0 6px; overflow: hidden; } .dots i { width: 15px; height: 15px; border-radius: 50%; background: var(--yes); flex: 0 1 15px; } .dots i.hot { background: var(--go); }
+.keys { display: flex; flex-wrap: wrap; gap: 6px; } .keys button { width: 46px; height: 46px; border: 0; border-radius: 10px; background: var(--ink); color: var(--bg); font-weight: 700; cursor: pointer; }
+.slots { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 1em; } .slots span { width: 74px; height: 78px; border-radius: 12px; border: 2px dashed var(--line); display: grid; place-content: center; text-align: center; line-height: 1.2; } .slots b { font: 600 1.6rem/1.1 var(--display); } .slots small { font-size: 0.82rem; }
+.slots .on, .slots .new, .slots .hit { border: 2px solid transparent; background: var(--bg); } .slots .hit { background: var(--yes-bg); border-color: var(--yes); } .slots .new { border-color: var(--go); }
+.ringbox { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 30px; align-items: center; }
+.ringbox .lines > div { grid-template-columns: 74px minmax(0, 1fr) 44px; gap: 10px; }
+.bucket { display: flex; align-items: end; gap: 22px; } .bucket div { width: 190px; min-height: 126px; padding: 10px; border: 4px solid var(--ink); border-top: 0; border-radius: 0 0 26px 26px; display: flex; flex-wrap: wrap-reverse; align-content: flex-start; gap: 6px; } .bucket i { width: 26px; height: 20px; border-radius: 6px; background: transparent; } .bucket i.on { background: #f2b632; } .bucket b { font: 600 2rem/1 var(--display); }
+.log { display: flex; flex-wrap: wrap; gap: 4px; min-height: 18px; margin-bottom: 12px; } .log i { width: 14px; height: 18px; border-radius: 4px; background: var(--yes); } .log i.no { background: var(--go); }
+.pit { position: relative; } .pit canvas { display: block; width: 100%; height: clamp(340px, 46vw, 520px); border-radius: var(--round); } .pit .tag { pointer-events: none; }
+.overload .side { margin-top: 18px; }
+.overload.compact { background: none; padding: 0; margin: 0; }
+@media (min-width: 980px) { .overload.compact { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 34px; align-items: center; } .overload.compact .side { margin: 0; } .overload.compact canvas { height: 560px; } }
+@media (max-width: 620px) {
+  .falls > div { grid-template-columns: minmax(0, 1fr) 60px; } .falls .lane { grid-column: 1 / -1; order: 3; }
+  .sim .row { grid-template-columns: minmax(0, 1fr) 66px; } .sim .row .track { grid-column: 1 / -1; order: 3; }
+  .lines > div { grid-template-columns: 82px minmax(0, 1fr) 62px; font-size: 0.95rem; } .ringbox { grid-template-columns: minmax(0, 1fr); } .ringbox svg { max-width: 250px; margin: auto; }
+  .pit .tag { font-size: 12px; max-width: 80px; padding: 1px 5px; }
+}

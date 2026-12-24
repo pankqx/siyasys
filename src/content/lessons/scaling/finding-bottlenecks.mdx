@@ -1,0 +1,102 @@
+---
+minutes: 10
+idea: "A system is only as fast as its slowest part. Improve anything else, and nothing changes."
+recap:
+  - "There is always one main bottleneck. Fix it, and another appears."
+  - "RED for services: rate, errors, duration. USE for machines: utilisation, saturation, errors."
+  - "Measure first. Guesses about performance are usually wrong."
+  - "Test with realistic traffic, and keep going until something breaks."
+quiz:
+  - q: "The database takes 180 ms of a 200 ms request. You make your own code twice as fast. What is the new total?"
+    options:
+      - "About 190 ms"
+      - "About 100 ms"
+      - "About 20 ms"
+    why: "Your code was only 20 ms, so you saved 10. Halving the database part would have saved 90."
+  - q: "Processor use is 30%, but requests are slow. What should you look at?"
+    options:
+      - "What the requests are waiting for, such as a pool, a lock or another service"
+      - "Nothing, because the server is healthy"
+      - "A bigger processor"
+    why: "A calm processor with slow answers means waiting, not working. Look at queues, pools and calls to other systems."
+  - q: "What makes a load test misleading?"
+    options:
+      - "Asking for the same single item again and again"
+      - "Running it for a full hour"
+      - "Raising the traffic step by step"
+    why: "That one item will be in every cache, so you are measuring the cache. Real people ask for many different things."
+---
+
+Pour water from a bottle. Its speed depends only on the neck. You can make the body as wide as you like, and nothing changes until you widen the neck.
+
+Every system has a neck, and at any moment there is usually one that matters. Find it, widen it, and the next narrowest place becomes the new limit.
+
+## See it move
+
+In the lab, set 5,000 requests a second. First the servers are the bottleneck. Add servers, and the database becomes the bottleneck. Add a cache, and everything is calm. Then keep raising the traffic.
+
+<Sim name="overload" />
+
+## Do not guess. Look.
+
+Experienced engineers guess wrongly about performance all the time. Two short checklists keep you honest.
+
+**RED**, for each **service**:
+
+- **Rate:** how many requests per second?
+- **Errors:** how many fail?
+- **Duration:** how long do they take? Look at p50 and p99.
+
+**USE**, for each **resource**, such as a processor, a disk or a pool:
+
+- **Utilisation:** how busy is it?
+- **Saturation:** is work waiting in line for it?
+- **Errors:** is it failing?
+
+Saturation is the one that people forget. A pool with all 20 connections in use and 300 requests waiting shows a calm processor and very unhappy users.
+
+## Follow one request
+
+A **trace** shows where a single request spent its time:
+
+```text
+GET /feed                                    412 ms
+├─ check the token                             3 ms
+├─ load friends                               11 ms
+├─ load posts                                 24 ms
+└─ load authors, 50 queries one by one       370 ms   ← here
+```
+
+No amount of extra servers will fix those 50 small queries. One combined query might take 8 ms. **The best scaling is often a better question.**
+
+## What the shape tells you
+
+| What you see | Likely cause |
+|---|---|
+| Processor near 100% | Heavy calculation, or simply too much traffic |
+| Processor calm, but slow | Waiting for a database, a lock, a pool or another service |
+| Fine at first, then slower for hours | A memory leak, or a table growing without an index |
+| p50 fine, p99 terrible | One slow item, lock fights, garbage collection, one bad server |
+| Slow only at the top of each hour | A scheduled job |
+
+## Load testing that tells the truth
+
+1. **Copy real behaviour.** Use the real mix of pages, many different users, and pauses between clicks.
+2. **Use realistic data.** A query over 1,000 rows says nothing about 100 million.
+3. **Raise traffic in steps** and watch where the curve bends. That bend is your real capacity.
+4. **Go past the limit on purpose.** Does it slow down politely, or collapse? And does it recover when traffic falls?
+5. **Test away from production,** or with great care, and tell your team first.
+
+<Note title="Amdahl's Law, in one line">
+If a part takes 10% of the time, then removing it completely can never save more than 10% of the time. Always work on the widest bar.
+</Note>
+
+<Note kind="trap" title="Fixing three things at once">
+Change one thing, measure, then change the next. If you change three and it gets faster, you do not know which one helped. One of them may even have made it worse.
+</Note>
+
+<Fold title="Practice: checkout is slow only on Mondays at 09:00. Where do you start?">
+Ask what is different about that moment. Perhaps a weekly report runs and holds the database. Perhaps a newsletter goes out, so traffic jumps. Perhaps the caches were emptied by a weekend restart.
+
+Compare graphs from Monday at 09:00 and Tuesday at 09:00, side by side: traffic, database load, slow queries and scheduled jobs. The line that differs is your suspect.
+</Fold>

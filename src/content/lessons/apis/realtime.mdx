@@ -1,0 +1,105 @@
+---
+minutes: 11
+idea: "HTTP waits to be asked. When the server has news, you need a way for it to speak first."
+recap:
+  - "Polling is simple and wasteful. It is fine when a delay is acceptable."
+  - "Server-sent events are the easy choice when news flows one way."
+  - "WebSockets suit constant conversation in both directions, such as chat and games."
+  - "Open connections are state. Plan for reconnecting, missed messages and many servers."
+quiz:
+  - q: "A page shows live football scores. Viewers never send anything. What fits best?"
+    options:
+      - "Server-sent events"
+      - "WebSockets"
+      - "Polling ten times a second"
+    why: "News flows one way. SSE works over ordinary HTTP and reconnects by itself, with no need for a two-way channel."
+  - q: "Anna is connected to server A and Ben to server B. Anna writes to Ben. What is needed?"
+    options:
+      - "A shared channel through which server A can reach server B"
+      - "Nothing, because WebSockets connect users directly"
+      - "A bigger server A"
+    why: "Each server knows only its own connections. A message bus between servers, or a record of who is connected where, closes the gap."
+  - q: "Your phone loses its signal for a minute. How should a chat app recover?"
+    options:
+      - "Reconnect and ask for everything after the last message it received"
+      - "Reconnect and hope that nothing was missed"
+      - "Ask the user to restart the app"
+    why: "The connection does not remember what was missed. The client must say where it stopped, much like a cursor."
+---
+
+You are waiting for a parcel. You could open the front door every five minutes to look. You could stand at the door and wait. Or the courier could ring the bell.
+
+The web began with the first option. HTTP only answers questions, so a server with news has to wait until someone asks. Here are the ways around that.
+
+<Sim name="realtime" />
+
+## Polling: keep asking
+
+The app asks every few seconds, "anything new?".
+
+It is simple, and it works everywhere. But 100,000 open apps asking every 5 seconds make 20,000 requests each second, and nearly all of the answers are "no". For a report that takes a few minutes to prepare, polling is perfectly good.
+
+## Long polling: ask, and wait at the door
+
+The app asks, and the server **holds the question open** until there is news or until about 30 seconds pass. Then the app asks again straight away. News arrives quickly, with far fewer empty answers. It was the standard trick before better tools existed, and it still helps as a fallback.
+
+## Server-sent events: one long answer
+
+The app makes one ordinary request, and the server's answer simply never ends.
+
+```http
+HTTP/1.1 200 OK
+Content-Type: text/event-stream
+
+id: 71
+data: {"home": 1, "away": 0}
+
+id: 72
+data: {"home": 1, "away": 1}
+```
+
+It is plain HTTP, so your existing security and proxies mostly work. The browser reconnects automatically and sends the last `id` it saw, so the server can fill the gap. It carries text in one direction only. AI chat apps often use it to show an answer word by word.
+
+## WebSocket: an open phone line
+
+The connection starts as HTTP and then switches to a two-way channel. Either side can speak at any time, with very little overhead per message. This is the choice for chat, multiplayer games and shared editing.
+
+## Choosing
+
+| Need | Use |
+|---|---|
+| Updates every minute are fine | Polling |
+| Server speaks, client listens | Server-sent events |
+| Both sides speak often | WebSocket |
+| Phone is locked or the app is closed | Push notifications from Apple or Google |
+
+## What changes in your design
+
+An ordinary request lasts milliseconds. An open connection lasts hours, and that has consequences.
+
+<Scene d={`
+a: phone 0,-2 "Anna"
+b: phone 0,3.4 "Ben"
+s1: server 4,-2 "Server A"
+s2: server 4,3.4 "Server B"
+bus: queue 7.8,0 "Message bus"
+a > s1 "hello, Ben"
+s1 > bus "for Ben"
+bus > s2 "for Ben"
+s2 > b "hello, Ben"
+`} caption="Anna and Ben are connected to different servers. A shared bus carries the message across." />
+
+- **Connections are state.** Each server knows only its own people, so servers need a way to pass messages between them.
+- **Balance by connections, not requests.** After you add a new server, it stays empty until people reconnect.
+- **Updating a server disconnects everyone on it.** Close connections gradually, or thousands of phones will return in the same second.
+- **Silent death happens.** A phone in a tunnel does not say goodbye. Send a small **heartbeat** every 30 seconds or so and drop those who do not reply.
+
+<Note kind="trap" title="Treating the connection as the record">
+Save the message first, then push it. If the push fails, the message still exists, and the app can fetch it when it returns. The socket is a doorbell, not a letterbox.
+</Note>
+
+<Fold title="Go deeper: how many connections can one server hold?">
+Far more than most people expect. An idle connection needs mainly memory, perhaps 10 to 50 KB with everything included. A well-tuned machine can hold hundreds of thousands, and WhatsApp reported over two million on a single server in 2012.
+
+The usual misunderstanding is that a server has only 65,535 ports. That limit applies to connections from **one client address to one server port**. Different clients have different addresses, so they do not share it.
+</Fold>

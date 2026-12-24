@@ -1,0 +1,96 @@
+---
+minutes: 10
+idea: "REST treats everything as a thing with an address, and uses the ordinary HTTP verbs to act on it."
+recap:
+  - "URLs name things, and methods say what to do with them."
+  - "Use plural nouns, shallow nesting, and query parameters for filters."
+  - "Every request carries everything the server needs to answer it."
+  - "When something is truly an action, a clear action address is fine."
+quiz:
+  - q: "Which is the most REST-like way to read order 42?"
+    options:
+      - "GET /orders/42"
+      - "POST /getOrder?id=42"
+      - "GET /orders/fetch/42/now"
+    why: "The address names the thing and the method already says \"read\". No verb is needed in the address."
+  - q: "Where does a filter such as \"only unpaid orders\" belong?"
+    options:
+      - "In the query, as GET /orders?status=unpaid"
+      - "In a new address, GET /unpaidOrdersList"
+      - "In the body of a DELETE request"
+    why: "It is still the same collection, seen through a filter. Query parameters let filters combine freely."
+  - q: "What should a successful POST that creates an order return?"
+    options:
+      - "201, with the new order and its address"
+      - "200, with an empty body"
+      - "404, because it did not exist before"
+    why: "The caller almost always needs the new ID, so give it now and save a second trip."
+---
+
+A library does not have a special desk for each task. It has books, each with a place on a shelf, and a few things you can do with any of them: look, borrow, return. Learn the pattern once, and you can use every library.
+
+**REST** brings that idea to APIs. Everything is a **resource** with an address, and a few standard verbs work on all of them.
+
+## Things and verbs
+
+| You want to | Request |
+|---|---|
+| List orders | `GET /orders` |
+| Read one | `GET /orders/42` |
+| Create one | `POST /orders` |
+| Replace one | `PUT /orders/42` |
+| Change part of one | `PATCH /orders/42` |
+| Remove one | `DELETE /orders/42` |
+| List what belongs to it | `GET /orders/42/items` |
+
+A developer who has seen the first two rows can guess the others. That is the real benefit.
+
+## Rules of thumb for addresses
+
+- **Nouns, not verbs.** `/orders`, not `/getOrders`. The method is already the verb.
+- **Plurals everywhere.** `/orders/42` reads as "number 42 among the orders".
+- **Do not nest deeply.** `/users/7/orders` is fine. `/users/7/orders/42/items/3/reviews` is a maze. An item with its own ID can have its own address, such as `/items/3`.
+- **Filters go in the query.** `/orders?status=paid&sort=-created_at`.
+
+## Every request stands alone
+
+REST asks for **stateless** requests. Each one carries everything needed to answer it, including who is asking.
+
+<Scene d={`
+u: phone 0,0 "App"
+g: gate 3.4,0 "Load balancer"
+a: server 7,-1.9 "Server A"
+b: server 7,3.4 "Server B"
+u > g "page 1, I am Mia"
+g > a "page 1, I am Mia"
+u > g "page 2, I am Mia"
+g > b "page 2, I am Mia"
+`} caption="Two requests from Mia reach two different servers, and neither server minds. Nothing had to be remembered in between." />
+
+You will see why this matters so much in [Stateless servers](/learn/scaling/stateless).
+
+## Let HTTP work for you
+
+Because REST uses HTTP honestly, you get many things without building them:
+
+- Browsers and CDNs can cache a `GET`.
+- `ETag` saves sending what the caller already has.
+- `If-Match` stops two people from overwriting each other. The caller says "change this only if it is still version 7", and gets a `412` if someone was faster.
+- Every tool in the world already understands the status codes.
+
+## When something is not a thing
+
+How do you "cancel" an order? You have two honest choices.
+
+1. **Change a field:** `PATCH /orders/42` with `{ "status": "cancelled" }`.
+2. **Name the action:** `POST /orders/42/cancel`.
+
+The second is often better when the action has rules and side effects, such as a refund and an email. Do not bend your design into odd shapes merely to avoid a verb.
+
+<Note kind="trap" title="Too many trips, or too much luggage">
+A screen may need a user, their orders and each order's items. With pure resources, that might take a dozen requests, which is called **under-fetching**. Or a single endpoint returns 80 fields when the screen needs three, which is **over-fetching**. You can offer `?include=items` or build one endpoint for that screen. This tension is also why GraphQL was invented, as [the next lesson](/learn/apis/graphql-and-grpc) explains.
+</Note>
+
+<Fold title="Go deeper: is this really REST?">
+Roy Fielding described REST in his doctoral thesis in 2000. The original idea includes **hypermedia**: responses contain links that tell the client what it can do next, just as web pages do. Most APIs that call themselves REST skip that part. "HTTP API with resources" would be a more exact name. It is worth knowing the difference, but not worth arguing about in a meeting.
+</Fold>

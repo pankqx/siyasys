@@ -1,0 +1,122 @@
+---
+import Base from '../layouts/Base.astro';
+import Loader from '../components/Loader.astro';
+import Scene from '../components/Scene.astro';
+import Sim from '../components/Sim.astro';
+import { PARTS, ALL } from '../lib/syllabus.ts';
+import { cssVars, PALETTES } from '../lib/palette.ts';
+import { written } from '../lib/content.ts';
+const w = await written();
+const first = ALL.find((l) => w.has(l.id))!;
+const story = [
+  ['One person, one server', 'Someone asks. One machine answers. Every system you have ever used began this small.'],
+  ['The data gets its own home', 'Friends join in. The server and its data stop sharing one machine, so each can grow by itself.'],
+  ['One server becomes three', 'A gate now stands in front and shares out the visitors. If one server falls, the others carry on.'],
+  ['Answers move closer', 'Popular answers wait in a small, quick cache. A lighthouse near your users hands out copies of files.'],
+  ['The work is split', 'Slow jobs wait in a queue. The database is copied and divided, because no single machine can hold it all.'],
+  ['A world of systems', 'Every region can serve on its own. Now you are designing for disasters, clocks, money and people.'],
+];
+---
+<Base title="SIYASYS" description="A free, complete system design course in simple language. Learn from your first server to a billion users with living diagrams, simulators and quizzes.">
+  <Loader slot="first" />
+  <section class="growth" id="track" aria-label="How a system grows">
+    <canvas id="world" role="img" aria-label="An isometric city that grows from one server into a worldwide system as you scroll"></canvas>
+    <div class="count" aria-hidden="true"><b id="n">1</b> <span id="unit">person using it</span></div>
+    <div class="panels">
+      <div class="panel first">
+        <div>
+          <h1>Learn to build systems for a billion people</h1>
+          <p>Start with one server and finish as an architect. Simple words, living diagrams, and systems you can break and repair. Free.</p>
+          <p class="acts"><a class="btn" href={`/learn/${first.id}`} id="start">Start the first lesson</a><a class="btn quiet" href="/course">See the syllabus</a></p>
+        </div>
+      </div>
+      {story.map(([h, p]) => <div class="panel"><div><h2>{h}</h2><p>{p}</p></div></div>)}
+    </div>
+  </section>
+
+  <section class="band wrap">
+    <h2>Now break one yourself</h2>
+    <p class="intro">This system is live. Push the traffic up until people start falling off the road, then find the part that needs help. You will understand bottlenecks in about a minute.</p>
+    <Sim name="overload" />
+  </section>
+
+  <section class="sample">
+    <div class="wrap cols">
+      <div>
+        <h2>Every idea gets a picture that moves</h2>
+        <p>Here is what happens when an answer is not in the cache. Follow the light: ask the cache, miss, ask the database, keep a copy, reply. The second visitor gets the quick answer.</p>
+        <p>Each lesson explains one idea in plain words, shows it working, points out the traps, and ends with a short quiz.</p>
+        <p><a class="btn" href="/learn/caching/why-caching">Read the lesson on caching</a></p>
+      </div>
+      <div style={cssVars(3)}>
+        <Scene d={`you: server 0,0 "Your server"\nc: cache 3.2,0 "Cache"\nd: db 0,3.4 "Database"\nyou > c "have it?"\nc > you "no"\nyou > d "fetch it"\nd > you "here"\nyou > c "keep a copy"`} label="A server asks the cache, misses, asks the database, then stores a copy in the cache" />
+      </div>
+    </div>
+  </section>
+
+  <section class="band wrap">
+    <h2>{PARTS.length} parts, {ALL.length} lessons, from first server to architect</h2>
+    <p class="intro">The day passes as you learn. You begin at dawn with one user and end deep in the night, running a system for a billion.</p>
+    <ol class="tiles">
+      {PARTS.map((p, i) => (
+        <li><a href={`/course#${p.slug}`} style={`${cssVars(i)};color:${PALETTES[i].ink}`}>
+          <Scene d={p.landmark} label="" bare />
+          <span><b>{p.title}</b>{p.lessons.length} lessons</span>
+        </a></li>
+      ))}
+    </ol>
+  </section>
+
+  <section class="end" style={cssVars(15)}>
+    <div class="wrap"><h2>One lesson a day is enough</h2><p>The first takes about eight minutes and needs no background at all.</p><p><a class="btn" href={`/learn/${first.id}`}>Start the first lesson</a></p></div>
+  </section>
+</Base>
+<script>
+  import { hero } from '../lib/hero.ts';
+  import { read } from '../lib/progress.ts';
+  const n = document.getElementById('n')!, unit = document.getElementById('unit')!;
+  const box = document.querySelector<HTMLElement>('.count')!, track = document.getElementById('track')!;
+  let shown = '';
+  hero(document.getElementById('world') as HTMLCanvasElement, track, (p) => {
+    const v = Math.pow(10, [0, 2, 4, 6, 8, 9][Math.floor(p)] + (p % 1) * ([2, 2, 2, 2, 1, 0][Math.floor(p)]));
+    const mag = Math.pow(10, Math.max(0, Math.floor(Math.log10(v)) - 1)), t = (Math.round(v / mag) * mag).toLocaleString('en');
+    if (t !== shown) { shown = t; n.textContent = t; unit.textContent = t === '1' ? 'person using it' : 'people using it'; track.classList.toggle('night', p > 3.7); }
+    box.style.opacity = p > 0.12 ? '1' : '0';
+  });
+  const last = read().last;
+  if (last) { const a = document.getElementById('start') as HTMLAnchorElement; a.href = `/learn/${last}`; a.textContent = 'Continue where you left off'; }
+</script>
+<style>
+  .growth { position: relative; color: #14303a; }
+  #world { position: sticky; top: 0; display: block; width: 100%; height: 100vh; height: 100svh; background: linear-gradient(#ffd9b8, #f7a48b); }
+  .panels { position: relative; margin-top: -100vh; margin-top: -100svh; }
+  .panel { min-height: 108vh; display: flex; align-items: center; padding-inline: max(var(--gut), calc((100vw - 1240px) / 2 + var(--gut))); transition: color 0.4s; }
+  .panel > div { max-width: 430px; } .panel.first > div { max-width: 520px; }
+  .panel h1 { font-size: clamp(2.6rem, 1.4rem + 3.9vw, 4.5rem); line-height: 1.02; }
+  .panel h2 { font-size: clamp(2rem, 1.3rem + 2.3vw, 3.2rem); }
+  .panel p { margin-top: 1em; font-size: 1.18rem; }
+  .panel.first { min-height: calc(100svh - 64px); }
+  .panel:last-child { min-height: 125vh; }
+  .night { color: #fff6ea; }
+  .acts { display: flex; flex-wrap: wrap; gap: 12px; }
+  .count { position: sticky; z-index: 2; top: calc(100svh - 92px); height: 92px; margin-bottom: -92px; text-align: right; padding-right: max(var(--gut), calc((100vw - 1240px) / 2 + var(--gut))); font-size: 1.1rem; transition: opacity 0.3s; pointer-events: none; }
+  .count b { font: 600 clamp(1.8rem, 1rem + 3vw, 3.4rem)/1 var(--display); font-variant-numeric: tabular-nums; margin-right: 6px; }
+  .band { padding-block: clamp(64px, 9vw, 120px); }
+  .band > h2, .sample h2, .end h2 { font-size: clamp(2rem, 1.3rem + 2.4vw, 3.2rem); max-width: 20ch; }
+  .intro { max-width: 62ch; margin: 1em 0 2em; font-size: 1.12rem; color: var(--soft); }
+  .sample { background: var(--raise); padding-block: clamp(56px, 7vw, 100px); }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: clamp(28px, 5vw, 72px); align-items: center; } .cols p { margin-top: 1.1em; }
+  .cols :global(.scene) { margin: 0; }
+  .tiles { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border-radius: 26px; overflow: hidden; }
+  .tiles a { display: flex; flex-direction: column; height: 100%; min-height: 250px; background: linear-gradient(var(--sky0), var(--sky1)); text-decoration: none; padding: 20px 22px; }
+  .tiles a:hover :global(.stage) { transform: translateY(-8px); } .tiles :global(.stage) { transition: transform 0.35s; max-width: 210px !important; margin: auto; }
+  .tiles :global(.scene) { margin: auto; width: 100%; } .tiles :global(.sky) { background: none !important; padding: 0; overflow: visible; }
+  .tiles span { font-size: 1rem; line-height: 1.35; } .tiles b { display: block; font: 600 1.28rem/1.2 var(--display); }
+  .end { background: linear-gradient(var(--sky0), var(--sky1)); color: #fff6ea; padding-block: clamp(80px, 11vw, 150px); text-align: center; } .end h2 { margin: auto; } .end p { margin-top: 1.1em; font-size: 1.15rem; }
+  @media (max-width: 1000px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tiles li:last-child { grid-column: span 3; } }
+  @media (max-width: 860px) {
+    .panel { align-items: flex-end; padding-bottom: 96px; } .panel.first { padding-bottom: 34px; } .panel p { font-size: 1.08rem; margin-top: 0.6em; }
+    .count { top: calc(100svh - 66px); height: 66px; margin-bottom: -66px; text-align: left; padding-left: var(--gut); } .cols { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tiles li:last-child { grid-column: auto; } .tiles a { min-height: 210px; padding: 14px; } .tiles b { font-size: 1.12rem; } }
+</style>

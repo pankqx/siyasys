@@ -1,0 +1,111 @@
+---
+minutes: 11
+idea: "A load balancer stands in front of your servers, sends each request to a healthy one, and hides the rest."
+recap:
+  - "It shares traffic, notices failure and lets you change servers without anyone noticing."
+  - "Layer 4 forwards connections and is very quick. Layer 7 understands HTTP and can route by address or header."
+  - "Health checks decide who gets traffic. Keep them honest and light."
+  - "The balancer must not be a single point of failure itself."
+quiz:
+  - q: "You want /images to go to one group of servers and /api to another. What do you need?"
+    options:
+      - "A layer 7 load balancer"
+      - "A layer 4 load balancer"
+      - "A faster network cable"
+    why: "Only layer 7 reads the HTTP request, so only it can see the path."
+  - q: "Your health check also tests the shared database. The database has a brief hiccup. What may happen?"
+    options:
+      - "Every server is marked unhealthy at once, and the whole site goes down"
+      - "Only one server is removed"
+      - "The database heals faster"
+    why: "They all fail the same check together. A short database problem becomes a total outage. Check what this server alone is responsible for."
+  - q: "Why \"drain\" a server before updating it?"
+    options:
+      - "So that requests already in progress can finish while no new ones arrive"
+      - "To free up disk space"
+      - "To make the update smaller"
+    why: "Without draining, people in the middle of a request get an error whenever you release."
+---
+
+At a busy airport, one person stands at the head of the line and says: "Desk four, please. Desk two." They do not check your passport. They only know which desks are open and which are free. Without them, everyone would crowd around the first desk.
+
+That person is a **load balancer**.
+
+<Scene d={`
+u: crowd 0,0 "Visitors"
+g: gate 3.6,0 "Load balancer"
+a: server 7.4,-2.3 "Server 1"
+b: server 7.4,0 "Server 2"
+c: server 7.4,2.3 "Server 3, failed" dead
+u ~ g
+g ~ a
+g ~ b
+g x c
+`} caption="Visitors know only one address. The balancer decides who serves them, and quietly stops using a server that has failed." />
+
+## What it does for you
+
+1. **Shares the load**, so no server is overwhelmed while others rest.
+2. **Hides failure.** It stops sending traffic to a broken server.
+3. **Makes change easy.** You can add, remove and update servers behind it.
+4. **Does shared chores**, such as TLS, compression and simple limits.
+
+## Layer 4 and layer 7
+
+The numbers come from the OSI model, a way of describing networks in layers. The difference is **how much of the message it reads**.
+
+**Layer 4** sees addresses and ports, like a postal worker who reads only the envelope. It forwards whole connections without knowing what is inside. That makes it extremely quick, and it works for anything, including databases and games.
+
+**Layer 7** opens the envelope and reads the HTTP request. It can then make clever decisions:
+
+- `/images` goes to the image servers, and `/api` goes to the API servers
+- People with a test cookie go to the new version
+- A failed `GET` can be tried again on another server
+
+| | Layer 4 | Layer 7 |
+|---|---|---|
+| Sees | Addresses and ports | The whole request |
+| Speed | Extremely quick | Quick |
+| Can route by path or header | No | Yes |
+| Spreads requests inside one HTTP/2 connection | No | Yes |
+
+The last row catches many teams that use gRPC. All of a caller's requests share one connection, so a layer 4 balancer sends them all to the same server.
+
+Large systems often use both: a thin layer 4 in front, and several layer 7 balancers behind it.
+
+## Health checks
+
+Every few seconds, the balancer asks each server, "are you all right?".
+
+```http
+GET /healthz   →   200 OK
+```
+
+After perhaps three failures in a row, the server is taken out. After a few successes, it returns. Requiring several in a row prevents a single slow reply from causing panic.
+
+It helps to separate two questions:
+
+- **Are you alive?** If not, restart me.
+- **Are you ready?** If not, do not send me visitors yet, because I am still warming up.
+
+<Note kind="trap" title="Checking too much">
+It feels responsible to test the database inside the health check. But if the shared database stumbles, **every** server fails the check at once, and the balancer removes them all. Check only what restarting or avoiding this one server could fix.
+</Note>
+
+## Leaving politely
+
+Before updating a server, mark it as **draining**. It gets no new requests, but it may finish those it has. After perhaps 30 seconds, stop it. This small step is the difference between an update nobody notices and a burst of errors at every release.
+
+## Who balances the balancer?
+
+If you have only one, it is a [single point of failure](/learn/foundations/availability). Real systems run at least two. They share one address, and the second takes over if the first goes quiet, or DNS gives out both. Cloud providers do this for you behind a single name, which is a good reason to use theirs.
+
+<Fold title="Go deeper: how do the servers know who the visitor is?">
+Behind a layer 7 balancer, every request seems to come from the balancer's own address. So the balancer adds a header:
+
+```http
+X-Forwarded-For: 198.51.100.7
+```
+
+Be careful, because a visitor can send that header too and pretend to be someone else. Trust only the part added by your own balancer, and ignore the rest.
+</Fold>

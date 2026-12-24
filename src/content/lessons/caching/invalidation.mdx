@@ -1,0 +1,118 @@
+---
+minutes: 10
+idea: "A copy does not know that the original has changed. Someone has to tell it, or it has to expire."
+recap:
+  - "Decide how stale each piece of data may be before you choose a method."
+  - "A time limit is the simplest method, and always the safety net."
+  - "Deleting on change is fresher, but you must find every copy."
+  - "Putting a version in the key avoids deleting at all."
+quiz:
+  - q: "You update a product's price. Besides the product page, what else may be out of date?"
+    options:
+      - "Search results, category lists and shopping carts that also contain the price"
+      - "Nothing else"
+      - "Only the images"
+    why: "The same fact is often baked into many cached answers. Finding all of them is what makes invalidation hard."
+  - q: "How does a versioned key work?"
+    options:
+      - "The version is part of the name, so a change makes everyone ask for a new name"
+      - "The cache refuses old browsers"
+      - "Old copies are found and deleted one by one"
+    why: "Nobody asks for the old name any more, so it can never be served. It simply ages out later."
+  - q: "You must delete the cached copy when the database changes, even if your app crashes in between. What helps most?"
+    options:
+      - "Reading the database's own change log and deleting from that"
+      - "Deleting before the write"
+      - "Asking users to refresh"
+    why: "The change log contains exactly what was saved. A separate process can follow it and retry until each delete is done."
+---
+
+There is a well-known joke, usually credited to Phil Karlton: "There are only two hard things in Computer Science: cache invalidation and naming things."
+
+It is funny because it sounds so easy. The data changed, so delete the copy. What could go wrong?
+
+## Why it is hard
+
+One fact lives in many places.
+
+<Scene d={`
+d: db 0,0 "New price: 15"
+a: cache 4.4,-3 "Product page: 15"
+b: cache 4.4,0 "Search results: 19" hot
+c: cache 4.4,3 "Category list: 19" hot
+d > a "deleted and refilled"
+d x b
+d x c
+`} caption="You remembered the product page. You forgot that the price is also inside two other cached answers." />
+
+And even if you find every copy, the delete message can be lost, arrive late, or meet a slow reader who puts the old value back.
+
+## First, ask how fresh it must be
+
+This question is worth more than any technique.
+
+| Data | If it is 60 seconds old | So |
+|---|---|---|
+| Number of likes | Nobody notices | A short time limit is enough |
+| News article | A correction arrives a little late | Time limit, and delete on edit |
+| Price at checkout | Someone pays the wrong amount | Read the database |
+| Permission to view a file | A fired employee can still read it | Very short limit, or no cache |
+
+Most data can be a little old. Save your effort for the few pieces that cannot.
+
+## Method 1: Let it expire
+
+Every item has a time limit. You do nothing when data changes, and the worst case is known: **no copy is ever older than the limit**. For a large share of real systems, this alone is enough.
+
+## Method 2: Delete on change
+
+After saving to the database, delete the copies. Now changes appear almost at once.
+
+The danger is forgetting one. **Tags** help. When you store an answer, note which things it was built from:
+
+```text
+store "search:teapots"   tags: product:42, product:57, product:90
+product 42 changed   →   delete everything tagged product:42
+```
+
+Many CDNs and frameworks support this directly.
+
+## Method 3: Change the name
+
+Put a version inside the key.
+
+```text
+product:42:v7   →   after a change, everyone asks for   product:42:v8
+```
+
+There is nothing to delete. The old copy is simply never asked for again, and eviction clears it away later. This is the same trick as `app.4f9c2a.js` in [the lesson on layers](/learn/caching/cache-layers). You do need a quick way to know the current version.
+
+## Method 4: Follow the database's diary
+
+Every database writes its changes to a log. A small program can read that log and delete the matching copies.
+
+<Scene d={`
+s: server 0,0 "Your app"
+d: db 4,0 "Database"
+w: worker 8,0 "Log reader"
+c: cache 8,5.4 "Cache"
+s > d "save the new price"
+d > w "row 42 changed"
+w > c "forget product:42"
+`} caption="Even if your app crashes right after saving, the change is in the log, and the reader will get to it." />
+
+This is called **change data capture**. It catches every change, including those made by another program or by hand. It is more to run, so it suits larger systems.
+
+<Note title="A good recipe for most teams">
+Cache-aside, delete on change, and a time limit of a few minutes on everything. The delete makes it fresh, and the limit repairs the rare mistakes.
+</Note>
+
+<Note kind="trap" title="Emptying the whole cache">
+When something looks wrong, it is tempting to clear everything. If your database has been resting behind a 99% hit rate, it suddenly gets a hundred times more work. Clear only what you must, or do it gradually.
+</Note>
+
+<Fold title="Think first: a user edits their profile, and the page still shows the old name. How do you fix that cheaply?">
+The rest of the world will not notice a 60-second delay, but the **author** will. So treat the author differently. After an edit, let that one person skip the cache for a minute, or show the new value straight from the reply to their save.
+
+This is called **read your own writes**. You will meet it again with database copies, because it is the same problem.
+</Fold>

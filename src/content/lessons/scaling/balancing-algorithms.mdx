@@ -1,0 +1,84 @@
+---
+minutes: 9
+idea: "The rule for choosing the next server looks like a detail, until one server slows down."
+recap:
+  - "Round robin is fine when servers and requests are all alike."
+  - "Least connections adapts by itself when some are slow."
+  - "Two random choices give almost all of the benefit with almost no knowledge."
+  - "Use hashing when the same key must reach the same server."
+quiz:
+  - q: "One of four servers becomes four times slower. What does plain round robin do?"
+    options:
+      - "It keeps sending that server a quarter of the traffic, so its line keeps growing"
+      - "It notices and sends it less"
+      - "It removes the server"
+    why: "Round robin takes turns without looking. The slow server gets the same share and falls further behind."
+  - q: "Why can least connections behave badly just after a new, cold server joins?"
+    options:
+      - "It has zero connections, so it suddenly receives nearly every new request"
+      - "It is never chosen"
+      - "It deletes old connections"
+    why: "The newcomer looks the least busy and gets flooded before it has warmed up. \"Slow start\" raises its share gradually."
+  - q: "You have many separate load balancers. Why is \"two random choices\" attractive?"
+    options:
+      - "They do not all rush to the same server that currently looks least busy"
+      - "It needs an exact shared count of all traffic"
+      - "It always finds the best server"
+    why: "If everyone picks \"the emptiest\", they all pick the same one, and it is no longer empty. A little randomness prevents the stampede."
+---
+
+You are choosing a till at the supermarket. You could take them in turn. You could count the people in each line. You could look at two tills and take the shorter. Each is a real algorithm, and load balancers use all of them.
+
+Before reading on, play. Server 3 is slow. Watch its line under each rule.
+
+<Sim name="balancer" />
+
+## Round robin: take turns
+
+One, two, three, four, one, two, three, four. It needs no knowledge at all, and when servers and requests are alike, it is excellent.
+
+Its weakness is that it never looks. A slow server gets the same share as a quick one, and its line grows for ever.
+
+**Weighted** round robin gives stronger machines more turns. This is also how you send 5% of visitors to a new version.
+
+## Least connections: look at the lines
+
+Send each request to the server with the fewest requests in progress. A slow server finishes less, so its count stays high, and it naturally receives less. **It adapts without being told anything.**
+
+It is a strong default whenever some requests take much longer than others.
+
+<Note kind="trap" title="The server that fails quickly">
+A broken server may return errors in 1 ms. It always looks idle, so least connections sends it nearly everyone. One bad machine then swallows most of your traffic. Good health checks that also count errors are the protection.
+</Note>
+
+## Two random choices
+
+Pick two servers at random, then use the one with the shorter line.
+
+It sounds too simple to matter. But the improvement over one random choice is enormous, while looking at three or more adds little. It has another gift: when many load balancers work separately, "always pick the emptiest" makes them all jump on the same server at the same moment. Randomness spreads them out.
+
+## Hashing: always the same server
+
+Sometimes you **want** the same user or key to reach the same server, perhaps because it already has their data in memory. Turn the key into a number and use that to choose:
+
+```text
+server  =  hash("user:42")  mod  4
+```
+
+There is a trap in this formula. When you go from 4 servers to 5, nearly every key moves to a different server, and all those warm caches become useless. **Consistent hashing** solves this beautifully, and it has [its own part in the lesson on Redis](/learn/caching/redis).
+
+## Choosing
+
+| Situation | A good rule |
+|---|---|
+| Similar servers, short and similar requests | Round robin |
+| Machines of different sizes | Weighted |
+| Requests that vary a lot, or long connections | Least connections |
+| Many balancers and very high traffic | Two random choices |
+| Caches held on the servers | Consistent hashing |
+
+<Fold title="Go deeper: why are two choices so much better than one?">
+Throw 1,000 balls into 1,000 boxes at random. The fullest box usually ends up with about 5 or 6 balls. Now, for each ball, look at two random boxes and use the emptier one. The fullest box then usually holds about 3.
+
+The gain grows with size. With one choice, the longest line grows roughly like log n / log log n. With two, it grows like log log n, which is almost flat. Mathematicians call this the power of two choices.
+</Fold>

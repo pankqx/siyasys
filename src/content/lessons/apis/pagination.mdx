@@ -1,0 +1,91 @@
+---
+minutes: 9
+idea: "Never return everything. Give people a page and a bookmark that says where to continue."
+recap:
+  - "Offset paging is simple but gets slower with depth, and it skips or repeats items when data changes."
+  - "Cursor paging continues from the last item seen, so every page is equally quick."
+  - "Always add a unique tie-breaker, such as the ID, to the sort."
+  - "Set a maximum page size, and avoid promising an exact total."
+quiz:
+  - q: "Why is OFFSET 1000000 slow?"
+    options:
+      - "The database must walk past a million rows before returning the first one"
+      - "The number is too large to send"
+      - "It locks the entire table"
+    why: "The database has no way to jump to \"the millionth row\". It counts through them and throws them away."
+  - q: "A new post appears while a reader is on page 1 of an offset list sorted by newest. What do they see on page 2?"
+    options:
+      - "The last item of page 1 again"
+      - "Nothing unusual"
+      - "An error"
+    why: "Everything moved down by one place, so the item that was tenth is now eleventh and appears again."
+  - q: "Two posts share the exact same creation time. Why add the ID to the cursor?"
+    options:
+      - "It gives a strict order, so neither post is skipped or repeated"
+      - "It makes the cursor harder to guess"
+      - "It compresses the response"
+    why: "If the bookmark says only \"after 10:00:00\", the second post from 10:00:00 is lost."
+---
+
+A search engine finds millions of results and shows you ten. A shop with 80,000 products does not print them all when you walk in. Lists grow, and one day `GET /orders` tries to return four million rows. The server runs out of memory, and someone's phone freezes.
+
+So we hand out **pages**. The question is how to say "the next one, please".
+
+## Offset: count and skip
+
+```sql
+SELECT * FROM posts ORDER BY created_at DESC LIMIT 20 OFFSET 40;
+```
+
+"Skip 40, then give me 20." This is easy to build and lets people jump to page 7. It has two weaknesses.
+
+**It slows down with depth.** The database cannot jump. For `OFFSET 1000000`, it reads a million rows, throws them away, and only then starts on yours. Page 1 takes 2 ms, and page 50,000 may take several seconds.
+
+**It drifts.** If someone adds a post while you read page 1, everything moves down one place. Page 2 begins with something you have already seen. If a post is deleted, you miss one without knowing.
+
+## Cursor: remember your place
+
+A bookmark does not say "skip 212 pages". It marks **where you stopped**.
+
+```sql
+SELECT * FROM posts
+WHERE (created_at, id) < ('2026-05-04 10:00:00', 981)
+ORDER BY created_at DESC, id DESC
+LIMIT 20;
+```
+
+With an index on `(created_at, id)`, the database walks straight to that spot. Page 50,000 is as quick as page 1. New posts at the top do not disturb you, because your place does not depend on counting.
+
+The API hides the details inside a **cursor**:
+
+```json
+{
+  "data": [ "..." ],
+  "next_cursor": "eyJ0IjoiMjAyNi0wNS0wNFQxMDowMDowMFoiLCJpZCI6OTgxfQ"
+}
+```
+
+It is only the last item's position, encoded so callers treat it as a sealed ticket. That leaves you free to change what is inside.
+
+## Which one?
+
+| | Offset | Cursor |
+|---|---|---|
+| Jump to page 7 | Yes | No, only next and previous |
+| Speed when deep | Gets worse | Stays the same |
+| Correct while data changes | Drifts | Stable |
+| Good for | Small admin tables | Feeds, exports, public APIs, anything large |
+
+<Note kind="trap" title="The missing tie-breaker">
+If you sort only by time and several items share a time, the order between them is not defined, and items can vanish at the edges of pages. Always end the sort with something unique, usually the ID.
+</Note>
+
+## Small rules that prevent large problems
+
+- **Cap the page size.** If someone asks for a million, give them 100.
+- **Be careful with totals.** Counting exactly can cost more than fetching the page. "More than 10,000 results" is honest and quick.
+- **Ask for one extra row.** To know whether there is a next page, fetch 21 and show 20.
+
+<Fold title="Think first: how would you let someone jump to a date in a feed with cursors?">
+A cursor is just a position in sorted order, and you can create one for any position. To jump to 1 March, build a cursor with that date and the largest possible ID, then continue as usual. This is why many apps offer "jump to date" but not "jump to page 312". A date means something to people, while page 312 does not.
+</Fold>

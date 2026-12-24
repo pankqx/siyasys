@@ -1,0 +1,116 @@
+---
+minutes: 11
+idea: "Networks make people send things twice. Idempotency makes sure that twice has the same effect as once."
+recap:
+  - "After a timeout, the caller cannot know whether the work was done."
+  - "An idempotency key lets the server recognise a repeat and return the first answer."
+  - "Save the key and the result together with the work, in one transaction."
+  - "Prefer \"set to 5\" over \"add 1\" whenever you can."
+quiz:
+  - q: "You send a payment and the connection drops before any reply. What do you know?"
+    options:
+      - "Nothing certain. It may or may not have been charged"
+      - "It failed, so sending again is safe"
+      - "It succeeded, because the request was sent"
+    why: "The loss may have happened on the way there or on the way back. From your side, both look the same."
+  - q: "Which operation is naturally idempotent?"
+    options:
+      - "Set the delivery address to 5 Hill Road"
+      - "Add 10 dollars to the balance"
+      - "Append a line to the log"
+    why: "Setting the same value twice leaves the same result. The other two change the world every time."
+  - q: "Two copies of the same request arrive at the same instant. What protects you?"
+    options:
+      - "A unique rule in the database on the idempotency key"
+      - "Checking whether the key exists and then inserting it"
+      - "Asking users to click only once"
+    why: "With check-then-insert, both copies may check before either inserts. A unique rule lets the database pick exactly one winner."
+---
+
+You press the button in a lift. Nothing seems to happen, so you press it four more times. The lift still comes once. Nobody had to teach you to press carefully, because the button was designed for impatient people.
+
+Now imagine that the button charged your card each time.
+
+## The question nobody can answer
+
+You send a payment. Ten seconds pass, then a timeout. Was the card charged?
+
+<Scene d={`
+u: phone 0,0 "Your app"
+s: server 4.2,0 "Shop server"
+p: service 8.4,0 "Card company"
+u > s "pay 20 dollars"
+s > p "charge the card"
+p > s "charged"
+`} caption="The card was charged, but the final reply to your app was lost. Your app sees the same silence it would see if nothing had happened." />
+
+There are three possibilities: the request never arrived, the work failed, or the work succeeded and the **reply** was lost. To the caller, all three look the same. If it gives up, the customer may lose the order. If it tries again, the customer may pay twice.
+
+The way out is to make trying again harmless.
+
+## Idempotent means safe to repeat
+
+An operation is **idempotent** if doing it many times has the same effect as doing it once.
+
+| Idempotent | Not idempotent |
+|---|---|
+| Set the light to on | Toggle the light |
+| Set the quantity to 5 | Add 1 to the quantity |
+| Delete order 42 | Create an order |
+| Mark the message as read | Increase the unread count |
+
+First, see whether you can rephrase the operation. "Set" instead of "add" solves many problems at no cost.
+
+## Idempotency keys
+
+Some things cannot be rephrased. For those, the caller invents a unique ID for the **intention** and sends the same ID with every attempt.
+
+```http
+POST /payments
+Idempotency-Key: 7f3c9a52-5b1e-4c0a-9d53-2f1f0f6f2f11
+
+{ "amount": 2000, "currency": "USD" }
+```
+
+The server follows a simple rule:
+
+1. Have I seen this key? If yes, return the saved answer and do nothing else.
+2. If no, do the work, save the answer under this key, then reply.
+
+The caller must create the key **once per intention**, not once per attempt. Create it when the checkout page opens, and reuse it for every retry.
+
+## The detail that catches everyone
+
+Two copies may arrive at almost the same moment. If your code checks first and inserts afterwards, both can pass the check. Let the database decide instead:
+
+```sql
+CREATE TABLE idempotency_keys (
+  key        text PRIMARY KEY,
+  request    text NOT NULL,   -- a hash of the body
+  response   jsonb,           -- empty while work is in progress
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO idempotency_keys (key, request) VALUES ($1, $2)
+ON CONFLICT DO NOTHING;
+```
+
+If the insert adds a row, you won, so do the work. If it adds nothing, someone else got here first. Return their saved response, or a `409` meaning "still working on it".
+
+Three more rules make it solid:
+
+- **Save the key and the work in one transaction** when both live in the same database. Otherwise a crash between them brings the original problem back.
+- **Compare the body.** The same key with a different amount is a bug in the caller, so refuse it.
+- **Forget old keys** after a day or so, but only after the caller has certainly stopped retrying.
+
+<Note title="Pass it down the chain">
+If your server calls a card company, send it a key too, derived from your own. Then a retry at any level stays harmless. Most payment companies accept one for exactly this reason.
+</Note>
+
+<Note kind="trap" title="Disabling the button is not enough">
+Turning the button grey after a click is kind to users, but it does not help when the network repeats a request, the page is reloaded, or a queue delivers a message twice. The protection has to live on the server.
+</Note>
+
+<Fold title="Think first: is DELETE idempotent if the second call returns 404?">
+Yes. Idempotency is about the **effect on the system**, not the reply. After one call or five, the order is gone. A different status code does not change that. Many teams still choose to return success both times, because it makes life easier for a caller that is retrying.
+</Fold>

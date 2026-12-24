@@ -1,0 +1,19 @@
+/**
+ * Where a learner's progress lives. Today that is this browser. When accounts
+ * arrive, replace `read` and `write` with calls to the server: nothing else in
+ * the site touches storage directly.
+ */
+export type Progress = { done: Record<string, number>; quiz: Record<string, { score: number; of: number }>; last?: string };
+const KEY = 'siyasys:progress:v1';
+const empty = (): Progress => ({ done: {}, quiz: {} });
+
+export function read(): Progress {
+  try { return { ...empty(), ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return empty(); }
+}
+function write(p: Progress) {
+  try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private mode: progress lasts for this page only */ }
+  dispatchEvent(new CustomEvent('siyasys:progress'));
+}
+export const setDone = (id: string, on: boolean) => { const p = read(); if (on) p.done[id] = Date.now(); else delete p.done[id]; write(p); };
+export const setLast = (id: string) => write({ ...read(), last: id });
+export const setQuiz = (id: string, score: number, of: number) => { const p = read(); p.quiz[id] = { score, of }; write(p); };

@@ -1,0 +1,106 @@
+---
+minutes: 11
+idea: "DNS turns names people remember into addresses machines can reach, using a chain of helpers that remember answers."
+recap:
+  - "A resolver finds the answer by asking the root, then the top-level domain, then the site's own name server."
+  - "Answers are remembered for a time called the TTL. This makes DNS fast and also makes changes slow to spread."
+  - "A and AAAA records hold addresses, CNAME points to another name, MX is for mail, and TXT holds notes and proofs."
+  - "DNS can also direct traffic, by giving different answers to different people."
+quiz:
+  - q: "You will move your site to a new server next week, and the TTL is 24 hours. What should you do today?"
+    options:
+      - "Lower the TTL now, so the change spreads quickly when you make it"
+      - "Raise the TTL so that the new address lasts longer"
+      - "Nothing, because DNS changes are instant everywhere"
+    why: "Helpers keep the old answer until its TTL runs out. Lower it at least one old TTL before the move, then raise it again afterwards."
+  - q: "Which record would point www.shop.example at the name of your hosting provider?"
+    options:
+      - "CNAME"
+      - "MX"
+      - "TXT"
+    why: "A CNAME says \"this name is another name for that one\". The provider can then change its addresses without telling you."
+  - q: "Why is DNS not a perfect way to move people away from a broken server?"
+    options:
+      - "Many people will keep using the remembered address for a while"
+      - "DNS cannot hold more than one address"
+      - "DNS only works for email"
+    why: "After you change the record, copies live on in resolvers, operating systems and apps. Some even ignore the TTL."
+---
+
+You know your friend's name, not their phone number. Your phone keeps a contact list so you never have to think about the number. DNS, the Domain Name System, is the contact list for the whole internet.
+
+It holds hundreds of millions of names, and no single computer holds them all. That design is worth studying, because it is one of the oldest and largest distributed systems in the world.
+
+## How a name is found
+
+Names are read **from right to left**. In `www.kitchen.example`, the last part is the biggest group.
+
+<Scene d={`
+you: person 0,0 "Your browser"
+res: gate 3.6,0 "Resolver"
+root: dns 7.4,-3.4 "Root"
+tld: dns 7.4,0 "Top level (.example)"
+auth: dns 7.4,3.4 "Kitchen's name server"
+you > res "www.kitchen.example?"
+res > root "who knows .example?"
+root > res "ask that one"
+res > tld "who knows kitchen?"
+tld > res "ask that one"
+res > auth "where is www?"
+auth > res "203.0.113.10"
+res > you "203.0.113.10"
+`} caption="Nobody knows everything, but everybody knows who to ask next. The resolver does the walking so your browser asks only once." />
+
+- The **resolver** does the legwork. It belongs to your internet provider, your company, or a public service.
+- The **root** servers know who looks after each ending, such as `.com` or `.org`.
+- The **top-level domain** servers know who looks after each name within that ending.
+- The **authoritative** server belongs to the site. Its answer is final.
+
+## Why it is fast
+
+That looks like a lot of walking, but it rarely happens. Every answer carries a **TTL**, or time to live, in seconds. Until it runs out, everyone along the way may reuse the answer: your browser, your operating system, and the resolver shared by thousands of people.
+
+```text
+www.kitchen.example.   300   IN   A   203.0.113.10
+```
+
+This line says: the address is `203.0.113.10`, and you may remember it for 300 seconds.
+
+| TTL | What you gain | What you pay |
+|---|---|---|
+| Long, such as 24 hours | Fewer lookups, and it still works if your name server is briefly down | A change takes up to a day to reach everyone |
+| Short, such as 60 seconds | You can move traffic quickly | More lookups, and a little more waiting |
+
+This is your first **cache** in this course, and it already shows the eternal trade: speed against freshness.
+
+## Records you will meet
+
+| Record | What it holds |
+|---|---|
+| `A` | An IPv4 address |
+| `AAAA` | An IPv6 address |
+| `CNAME` | Another name to look up instead |
+| `MX` | Which server receives email |
+| `TXT` | Free text, often used to prove you own the name |
+| `NS` | Which name servers are in charge |
+
+## DNS as a traffic director
+
+An authoritative server may give **different answers to different people**. That makes DNS a useful design tool.
+
+- **Round robin:** return several addresses, so visitors spread out.
+- **By location:** send people in Asia to Singapore and people in Europe to Frankfurt.
+- **By health:** stop handing out the address of a server that is down.
+- **By weight:** send 5% of people to a new version.
+
+<Note kind="trap" title="DNS is a slow switch">
+Changing a record does not move everyone at once. Some programs remember an address until they are restarted, whatever the TTL says. For quick failover, keep the address the same and switch behind it, using a load balancer.
+</Note>
+
+<Note kind="real" title="When the address book closes">
+In October 2016, an attack overwhelmed Dyn, a company that ran DNS for many large sites. The sites themselves were healthy, but people could not reach them because nobody could look up their addresses. Many important sites now use two separate DNS providers.
+</Note>
+
+<Fold title="Go deeper: is DNS private and trustworthy?">
+Classic DNS is sent as plain text, so others on the network can see which names you look up, and could try to fake answers. **DNS over HTTPS** and **DNS over TLS** encrypt the question between you and the resolver. **DNSSEC** adds signatures, so a resolver can check that an answer truly came from the owner of the name. They solve different problems: the first two hide, the last one proves.
+</Fold>

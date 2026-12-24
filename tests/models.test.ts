@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
+import { PARTS, ALL } from '../src/lib/syllabus.ts';
+import { TERMS } from '../src/lib/glossary.ts';
+import { parse, draw, route } from '../src/lib/scene.ts';
+
+const base = { rps: 500, servers: 1, dead: 0, cache: false, replicas: 0, dbDead: false };
+
+test('a lightly loaded system serves everyone', () => { const r = overload(base); assert.equal(r.errors, 0); assert.ok(r.latency < 100); });
+test('one server drops traffic beyond its capacity', () => { const r = overload({ ...base, rps: 4000 }); assert.equal(r.worst, 'app'); assert.ok(Math.abs(r.errors - 0.75) < 0.01); });
+test('adding servers moves the bottleneck to the database, and a cache relieves it', () => {
+  const r = overload({ ...base, rps: 4000, servers: 6 }); assert.equal(r.worst, 'db'); assert.ok(r.errors > 0.5);
+  assert.equal(overload({ ...base, rps: 4000, servers: 6, cache: true }).errors, 0);
+});
+test('killing every server serves nobody', () => { const r = overload({ ...base, dead: 1 }); assert.equal(r.served, 0); assert.equal(r.errors, 1); assert.ok(Number.isFinite(r.latency)); });
+test('with the primary dead, reads survive on replicas and writes fail', () => { const r = overload({ ...base, replicas: 2, dbDead: true }); assert.ok(Math.abs(r.errors - 0.1) < 1e-9); });
+test('availability multiplies along a chain and improves with copies', () => {
+  assert.ok(Math.abs(nines(0.99, 1, 3) - 0.970299) < 1e-9); assert.ok(Math.abs(nines(0.99, 2, 1) - 0.9999) < 1e-9);
+  assert.equal(span(525960 * 0.001), '8.8 hours');
+});
+test('estimates', () => { const e = estimate({ users: 86400, actions: 1, readsPerWrite: 10, kb: 1, peak: 3, years: 1 }); assert.equal(e.writes, 1); assert.equal(e.reads, 10); assert.equal(e.peakReads, 30); assert.equal(bytes(e.perDay), '86.4 MB'); });
+test('eviction policies forget different things', () => {
+  const run = (p: 'LRU' | 'LFU' | 'FIFO') => { let s: Slot[] = [], out: string | null = null; ['A', 'A', 'A', 'B', 'C', 'B', 'D'].forEach((k, i) => { const r = lookup(s, k, 3, p, i); s = r.slots; out = r.out; }); return out; };
+  assert.equal(run('LRU'), 'A'); assert.equal(run('FIFO'), 'A'); assert.equal(run('LFU'), 'C');
+});
+test('consistent hashing moves about 1/n of keys', () => {
+  const keys = Array.from({ length: 4000 }, (_, i) => `user${i}`), a = ring(['A', 'B', 'C', 'D'], 100), b = ring(['A', 'B', 'C', 'D', 'E'], 100);
+  const moved = keys.filter((k) => owner(a, k) !== owner(b, k)); assert.ok(moved.length / 4000 > 0.12 && moved.length / 4000 < 0.29, `${moved.length}`);
+  assert.ok(moved.every((k) => owner(b, k) === 'E'));
+});
+test('syllabus ids are unique and glossary links point at real lessons', () => {
+  const ids = new Set(ALL.map((l) => l.id)); assert.equal(ids.size, ALL.length);
+  for (const [t, , l] of TERMS) if (l) assert.ok(ids.has(l), `${t} -> ${l}`);
+  for (const p of PARTS) draw(parse(p.landmark));
+});
+test('scene roads are the same in both directions', () => { const a = { x: 0, y: 3 }, b = { x: 3, y: 0 }; assert.deepEqual(route(a, b), route(b, a).reverse()); });
+test('roads avoid other buildings', () => { const r = route({ x: 0, y: 0 }, { x: 3, y: 3 }, [{ x: 3, y: 0 }]); assert.deepEqual(r[1], [0, 3]); assert.throws(() => route({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]), /run through/); });
+test('scene mistakes are reported', () => { assert.throws(() => parse('a: castle 0,0'), /unknown kind/); assert.throws(() => parse('a: db 0,0\na > b'), /no node/); });

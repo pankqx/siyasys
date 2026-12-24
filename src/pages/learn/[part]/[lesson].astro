@@ -1,0 +1,88 @@
+---
+import { render } from 'astro:content';
+import Base from '../../../layouts/Base.astro';
+import Scene from '../../../components/Scene.astro';
+import Sim from '../../../components/Sim.astro';
+import Note from '../../../components/Note.astro';
+import Fold from '../../../components/Fold.astro';
+import Table from '../../../components/Table.astro';
+import Quiz, { type Item } from '../../../components/Quiz.tsx';
+import { ALL } from '../../../lib/syllabus.ts';
+import { cssVars, PALETTES } from '../../../lib/palette.ts';
+import { hash } from '../../../lib/models.ts';
+import { written } from '../../../lib/content.ts';
+
+export async function getStaticPaths() {
+  const w = await written();
+  const ready = ALL.filter((l) => w.has(l.id));
+  return ready.map((l, i) => ({
+    params: { part: l.part.slug, lesson: l.slug },
+    props: { l, entry: w.get(l.id)!, prev: ready[i - 1], next: ready[i + 1], open: l.part.lessons.map((x) => w.has(`${l.part.slug}/${x.slug}`)) },
+  }));
+}
+const { l, entry, prev, next, open } = Astro.props;
+const { Content } = await render(entry);
+const d = entry.data;
+const items: Item[] = d.quiz.map((q) => {
+  const order = q.options.map((o, i) => ({ o, i, k: hash(q.q + o) })).sort((a, b) => a.k - b.k);
+  return { q: q.q, options: order.map((x) => x.o), right: order.findIndex((x) => x.i === 0), why: q.why };
+});
+const pal = PALETTES[l.pi];
+---
+<Base title={l.title} description={`${d.idea} ${l.covers}.`.slice(0, 300)}>
+  <article data-id={l.id} style={cssVars(l.pi)}>
+    <header style={`color:${pal.ink}`}>
+      <div class="wrap">
+        <div>
+          <p><a href={`/course#${l.part.slug}`}>{l.part.title}</a>, lesson {l.li + 1} of {l.part.lessons.length}</p>
+          <h1>{l.title}</h1>
+          <p class="idea">{d.idea}</p>
+          <p>{d.minutes} minute read</p>
+        </div>
+        <div class="mark" aria-hidden="true"><Scene d={l.part.landmark} label="" bare /></div>
+      </div>
+    </header>
+    <div class="wrap body">
+      <nav aria-label="Lessons in this part">
+        <details open><summary>{l.part.title}</summary>
+          <ol>{l.part.lessons.map((x, i) => <li>{open[i] ? <a href={`/learn/${l.part.slug}/${x.slug}`} aria-current={i === l.li ? 'page' : undefined} data-link={`${l.part.slug}/${x.slug}`}>{x.title}</a> : <span>{x.title} (soon)</span>}</li>)}</ol>
+        </details>
+      </nav>
+      <div class="prose">
+        <Content components={{ Scene, Sim, Note, Fold, table: Table }} />
+        <section class="recap"><h2>Remember this</h2><ul>{d.recap.map((r) => <li>{r}</li>)}</ul></section>
+        <Quiz client:visible id={l.id} items={items} />
+        <div class="done"><button class="btn" id="mark" aria-pressed="false">Mark as finished</button>{next && <a class="btn quiet" href={`/learn/${next.id}`}>Next: {next.title}</a>}</div>
+        {prev && <p class="prev"><a href={`/learn/${prev.id}`}>Go back to {prev.title}</a></p>}
+      </div>
+    </div>
+  </article>
+</Base>
+<script>
+  import { read, setDone, setLast } from '../../../lib/progress.ts';
+  const id = document.querySelector<HTMLElement>('article[data-id]')!.dataset.id!, b = document.getElementById('mark')!;
+  setLast(id);
+  const show = () => {
+    const p = read(), on = !!p.done[id];
+    b.setAttribute('aria-pressed', String(on)); b.textContent = on ? 'Finished. Undo?' : 'Mark as finished';
+    document.querySelectorAll<HTMLElement>('[data-link]').forEach((a) => a.classList.toggle('ok', !!p.done[a.dataset.link!]));
+  };
+  b.addEventListener('click', () => setDone(id, !read().done[id]));
+  addEventListener('siyasys:progress', show);
+  show();
+  const nav = document.querySelector<HTMLDetailsElement>('.body nav details')!;
+  if (matchMedia('(max-width: 1020px)').matches) nav.open = false;
+</script>
+<style>
+  header { background: linear-gradient(var(--sky0), var(--sky1)); padding-block: clamp(30px, 4vw, 56px); overflow: hidden; }
+  header .wrap { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 30px; align-items: center; }
+  h1 { font-size: clamp(2.3rem, 1.5rem + 2.9vw, 3.9rem); margin-block: 0.25em 0.35em; } .idea { font-size: 1.28rem; line-height: 1.45; max-width: 44ch; margin-bottom: 0.7em; }
+  .mark :global(.scene) { margin: 0; } .mark :global(.sky) { background: none; padding: 0; overflow: visible; } .mark :global(.stage) { max-width: 330px !important; margin: auto; }
+  .body { display: grid; grid-template-columns: 270px minmax(0, 720px); gap: clamp(30px, 6vw, 96px); padding-block: clamp(32px, 4vw, 60px) 90px; }
+  nav { font-size: 1rem; } nav details { position: sticky; top: 92px; max-height: calc(100vh - 110px); overflow: auto; } nav summary { font: 600 1.15rem/1.3 var(--display); cursor: pointer; padding: 6px 0; }
+  nav ol { margin: 6px 0 0; padding-left: 1.7em; } nav li { padding: 5px 0; line-height: 1.35; } nav a { text-decoration: none; } nav a:hover { text-decoration: underline; } nav a[aria-current] { font-weight: 700; text-decoration: underline; text-decoration-color: var(--go); text-decoration-thickness: 3px; } nav span { color: var(--soft); } nav a.ok::after { content: ' ✓'; color: var(--yes); font-weight: 700; }
+  .recap { margin-top: 3em; } .recap ul { margin-top: 0.7em; }
+  .done { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 3em; } .prev { font-size: 1rem; }
+  @media (max-width: 1020px) { .body { grid-template-columns: minmax(0, 1fr); gap: 20px; } nav details { position: static; max-height: none; } }
+  @media (max-width: 700px) { header .wrap { grid-template-columns: minmax(0, 1fr); } .mark { display: none; } .idea { font-size: 1.16rem; } }
+</style>

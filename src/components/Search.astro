@@ -1,0 +1,43 @@
+---
+---
+<dialog id="search" aria-label="Search">
+  <form method="dialog"><input id="search-in" type="search" placeholder="Search lessons and terms" autocomplete="off" aria-label="Search lessons and terms" /><button class="icon" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button></form>
+  <ul id="search-out"></ul>
+</dialog>
+<script>
+  type Item = { t: string; d: string; u: string; k: string };
+  const dlg = document.getElementById('search') as HTMLDialogElement, inp = document.getElementById('search-in') as HTMLInputElement, out = document.getElementById('search-out')!;
+  let items: Item[] | null = null;
+  async function open() {
+    dlg.showModal(); inp.select();
+    if (!items) { try { items = await (await fetch('/search.json')).json(); } catch { out.textContent = 'Search could not load. Check your connection and try again.'; return; } }
+    show();
+  }
+  function show() {
+    const words = inp.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const hit = (items ?? []).map((i) => {
+      const t = i.t.toLowerCase(), all = t + ' ' + i.d.toLowerCase();
+      if (!words.every((w) => all.includes(w))) return null;
+      return { i, s: words.reduce((n, w) => n + (t.startsWith(w) ? 3 : t.includes(w) ? 2 : 0), i.k === 'Lesson' ? 0.5 : 0) };
+    }).filter((x) => x !== null).sort((a, b) => b.s - a.s).slice(0, 12);
+    out.replaceChildren(...hit.map(({ i }) => {
+      const li = document.createElement('li'), a = document.createElement('a'), b = document.createElement('b'), s = document.createElement('span');
+      a.href = i.u; b.textContent = i.t; s.textContent = i.d; a.append(b, s); li.append(a); return li;
+    }));
+    if (!hit.length) out.textContent = 'Nothing matches. Try a shorter word, such as cache or queue.';
+  }
+  inp.addEventListener('input', show);
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); out.querySelector('a')?.click(); } });
+  out.addEventListener('click', (e) => { if ((e.target as Element).closest('a')) dlg.close(); });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  document.getElementById('find')!.addEventListener('click', open);
+  addEventListener('keydown', (e) => { if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test((e.target as Element).tagName))) { e.preventDefault(); open(); } });
+</script>
+<style is:global>
+  #search { border: 0; border-radius: 18px; padding: 14px; width: min(640px, calc(100vw - 32px)); max-height: 76vh; margin-top: 10vh; background: var(--bg); color: var(--ink); overflow: auto; }
+  #search::backdrop { background: rgb(8 26 34 / 0.6); }
+  #search form { display: flex; gap: 6px; } #search input { flex: 1; min-height: 50px; border: 0; background: var(--raise); border-radius: 12px; padding: 0 16px; font-size: 1.1rem; }
+  #search ul { list-style: none; margin: 10px 0 0; padding: 0; }
+  #search li a { display: grid; padding: 10px 14px; border-radius: 10px; text-decoration: none; } #search li a:hover, #search li a:focus { background: var(--raise); }
+  #search li span { color: var(--soft); font-size: 0.95rem; }
+</style>

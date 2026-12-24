@@ -1,0 +1,110 @@
+---
+minutes: 10
+idea: "Most of the time a cache protects your database. These are the moments when it suddenly stops."
+recap:
+  - "Stampede: a popular item expires, and everyone rebuilds it at once. Let only one do it."
+  - "Avalanche: many items expire together. Add randomness to time limits."
+  - "Penetration: people ask for things that do not exist. Remember the 'no' as well."
+  - "Hot key: one item is too popular for one machine. Copy it."
+quiz:
+  - q: "At midnight, thousands of items cached at the same moment with the same one-hour limit all expire. What prevents this?"
+    options:
+      - "Adding a random extra amount to each time limit"
+      - "Using a longer key name"
+      - "Turning the cache off at midnight"
+    why: "With jitter, the expiry times are spread out, and the database sees a trickle rather than a wall."
+  - q: "Someone requests millions of user IDs that do not exist. Why does an ordinary cache not help?"
+    options:
+      - "There is nothing to store, so each request goes on to the database"
+      - "The cache only stores numbers"
+      - "The requests are encrypted"
+    why: "Store the answer \"does not exist\" for a short time, or use a Bloom filter to reject impossible IDs before looking."
+  - q: "Why is showing a slightly old value while one worker refreshes it such a good fix?"
+    options:
+      - "Nobody waits, and the database gets just one question"
+      - "It makes the data perfectly fresh"
+      - "It uses no memory"
+    why: "Readers get an instant answer that is a few seconds old, and the expensive work happens only once."
+---
+
+A shop opens its doors in the morning. Usually people drift in. But on the day of a sale, a thousand people wait outside, the door opens, and all of them run in together.
+
+Caches have doors like that too.
+
+## The stampede
+
+Your home page takes 2 seconds to build, and 1,000 people a second read it from the cache. Then it expires. In the 2 seconds before the first person has rebuilt it, 2,000 people miss, and **all of them** start building the same page.
+
+<Scene d={`
+u: crowd 0,0 "2,000 people"
+s: server 4,0 "Your servers"
+c: cache 8,0 "Expired"
+d: db 4,5.4 "Database" hot
+u ~ s
+s ~ c "empty"
+s ~ d "2,000 copies of one question"
+`} caption="Everyone asks the same expensive question at the same moment. The database slows down, the rebuild takes longer, and still more people miss." />
+
+**Fix 1: Let one do the work.** The first to miss takes a short lock. The others wait a moment or accept the old value.
+
+```js
+const fresh = await cache.get(key);
+if (fresh) return fresh;
+
+if (await cache.setIfAbsent(`${key}:lock`, 1, { ttl: 10 })) {
+  const value = await buildPage();
+  await cache.set(key, value, { ttl: 60 });
+  return value;
+}
+return (await cache.get(`${key}:old`)) ?? waitAndRetry(key);
+```
+
+The lock has its own time limit. If its holder crashes, the lock disappears by itself.
+
+**Fix 2: Refresh before it expires.** When an item is close to its limit, one request refreshes it in the background while everyone else enjoys the current copy.
+
+**Fix 3: Serve it stale.** Keep the old copy a little longer and show it while a new one is prepared. For most pages, an answer that is 10 seconds old is far better than an error.
+
+## The avalanche
+
+You restart the site and fill the cache with 50,000 items, each lasting one hour. Exactly one hour later, all 50,000 vanish together.
+
+The fix is one line. Add a little randomness, which is called **jitter**:
+
+```js
+const ttl = 3600 + Math.random() * 600;
+```
+
+## Penetration
+
+Someone asks for user `-1`. It is not in the cache. It is not in the database either, so nothing is saved, and the next request for `-1` goes to the database too. An attacker can use this on purpose.
+
+- **Remember the "no".** Store "does not exist" for 30 seconds.
+- **Check the shape.** If IDs are always positive, refuse `-1` straight away.
+- **Use a Bloom filter.** This tiny structure can say "definitely does not exist" without asking the database.
+
+## Hot keys
+
+A famous person posts, and one key gets 500,000 reads a second. Your cache has twenty machines, but that key lives on just **one** of them, and it is overwhelmed while the other nineteen rest.
+
+- **Keep it in each server's own memory** for a second or two. With 50 servers, that becomes at most 50 reads a second instead of 500,000.
+- **Make several copies** under different names, `post:9:a` to `post:9:e`, and let each reader pick one at random.
+
+<Note title="A quick way to tell them apart">
+**Stampede:** one popular item expired. **Avalanche:** many items expired together, or the cache itself died. **Penetration:** the item never existed. **Hot key:** the item is there, but too many people want it.
+</Note>
+
+<Note kind="trap" title="Counting on the cache to survive">
+Ask yourself, "if the cache vanished right now, would the database survive?". If the answer is no, the cache is no longer an extra. It is a critical part, and it needs copies, alarms and a plan for warming it up slowly.
+</Note>
+
+<Fold title="Go deeper: refreshing early without any lock">
+There is an elegant method called **probabilistic early expiration**. Each reader, on a hit, rolls dice. The closer the item is to expiring, and the longer it takes to rebuild, the more likely that reader is to refresh it early.
+
+```js
+const early = buildTime * beta * -Math.log(Math.random());
+if (now + early >= expiresAt) refresh();
+```
+
+With `beta` at 1, usually a single reader refreshes shortly before the end, and there is nothing to coordinate. It was described by Vattani, Chierichetti and Lowenstein in 2015.
+</Fold>

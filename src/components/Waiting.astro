@@ -1,0 +1,32 @@
+---
+/** The small loader. It appears only when moving to the next page takes noticeable time. */
+import { box } from '../lib/iso.ts';
+import { cssVars } from '../lib/palette.ts';
+const cells = [0, 1, 2].flatMap((x) => [0, 1, 2].map((y) => ({ x, y }))).sort((a, b) => a.x + a.y - b.x - b.y);
+---
+<div id="waiting" hidden style={cssVars(3)}>
+  <svg viewBox="-125 -110 250 270" width="130" aria-hidden="true">
+    {cells.map(({ x, y }) => (
+      <g style={`animation-delay:${((x * 2 + y) * 0.11).toFixed(2)}s`}>
+        {box(x, y, 0, 0.94, 0.94, 1.2, (x + y) % 3 === 0 ? 'roof' : (x + y) % 3 === 1 ? 'wall' : 'acc').map((f) => <path d={f.d} fill={`var(--${f.t})`} />)}
+      </g>
+    ))}
+  </svg>
+  <p role="status">Loading the next page</p>
+</div>
+<script>
+  const w = document.getElementById('waiting')!;
+  let t = 0;
+  document.addEventListener('click', (e) => {
+    const a = (e.target as Element).closest?.('a');
+    if (!a || e.defaultPrevented || a.target || e.metaKey || e.ctrlKey || e.shiftKey || a.origin !== location.origin || a.pathname === location.pathname) return;
+    t = window.setTimeout(() => (w.hidden = false), 350);
+  });
+  addEventListener('pageshow', () => { clearTimeout(t); w.hidden = true; });
+</script>
+<style>
+  div { position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; gap: 6px; background: linear-gradient(var(--sky0), var(--sky1)); color: #14303a; font-weight: 600; }
+  div[hidden] { display: none; }
+  g { animation: wave 1.3s ease-in-out infinite; }
+  @keyframes wave { 50% { transform: translateY(-34px); } }
+</style>

@@ -1,0 +1,100 @@
+---
+minutes: 10
+idea: "Before choosing any technology, agree on what the system must do, how well, and what you may give up."
+recap:
+  - "Functional requirements say what it does. Non-functional requirements say how well."
+  - "Put numbers on words such as fast, reliable and big."
+  - "Write down what you will not build. It protects the rest."
+  - "The most important requirement decides the design. Find it early."
+quiz:
+  - q: "Which of these is a non-functional requirement?"
+    options:
+      - "Search results appear within 200 ms for 99% of searches"
+      - "Users can search for a restaurant by name"
+      - "Users can save a favourite restaurant"
+    why: "The others describe what the system does. This one describes how well it does it."
+  - q: "Which version of a requirement is the most useful?"
+    options:
+      - "99.9% of payments succeed, measured each month"
+      - "Payments must be extremely reliable"
+      - "Payments should never fail"
+    why: "A number can be designed for, measured and argued about. \"Never\" cannot be achieved, and \"extremely\" cannot be checked."
+  - q: "For a bank transfer, two goals conflict during a network failure. Which should usually win?"
+    options:
+      - "Correct balances, even if some transfers are refused for a while"
+      - "Always accepting transfers, even if balances may be wrong"
+      - "Showing an animation while both are ignored"
+    why: "A refused transfer is annoying. Money that appears or disappears is a disaster. For counting likes, you would choose the other way."
+---
+
+Ask a builder for "a nice house" and you deserve whatever you get. A good builder asks questions first. How many people? Any stairs? What is the budget? Does it flood here?
+
+System design starts the same way, and the skill is asking **before** drawing.
+
+## Two kinds of requirement
+
+**Functional** requirements are what the system does. They are usually verbs.
+
+- People can upload a photo.
+- People can follow each other.
+- People see new photos from those they follow.
+
+**Non-functional** requirements are how well it does it. They are usually numbers.
+
+| Quality | A vague wish | A useful requirement |
+|---|---|---|
+| Speed | "It should be fast" | The feed opens in under 300 ms for 99% of requests |
+| Availability | "It should always work" | 99.9% of requests succeed each month |
+| Scale | "Lots of users" | 10 million daily users within two years |
+| Durability | "Do not lose photos" | An uploaded photo survives the loss of any one data centre |
+| Freshness | "Up to date" | New photos appear in feeds within 10 seconds |
+| Cost | "Not too expensive" | Under 2 cents per user each month |
+
+Two apps with the same functions can need completely different designs, because these numbers differ.
+
+## Find the one that decides everything
+
+Every product has one or two requirements that shape all the rest.
+
+- For a **chat app**, it is delivery: messages arrive quickly and never vanish.
+- For a **bank**, it is correctness: the sums always add up.
+- For a **video site**, it is bandwidth: moving enormous files cheaply.
+- For **ticket sales**, it is fairness under a crowd: a million people, five thousand seats, no seat sold twice.
+
+When you find it, spend your effort there and keep everything else plain.
+
+## Goals that pull against each other
+
+You cannot have everything at its maximum. These pairs appear again and again:
+
+| If you want more of this | You often pay with this |
+|---|---|
+| Fresh, identical data everywhere | Speed, and staying up during network trouble |
+| Speed | Memory, money, or freshness |
+| Reliability | Money, for spare machines |
+| Flexibility | Simplicity |
+| Building quickly | Handling growth later |
+
+A strong designer does not hide this. They say: "I choose slightly stale feeds, so that the app stays quick and keeps working when a region has trouble. For this product, nobody is harmed by a photo arriving five seconds late."
+
+That sentence has a choice, a benefit, a cost and a reason. Copy its shape.
+
+<Note title="Write down what you will not build">
+"No video in version one. No private accounts yet." A list of exclusions looks negative, but it is what lets a small team finish.
+</Note>
+
+<Note kind="trap" title="Accepting the first description">
+People often ask for a solution, not a need. "We need Kafka" might really mean "our sign-up page is slow because it sends an email while people wait". Ask what problem they want to go away.
+</Note>
+
+<Fold title="Practice: ask five questions about a design for a parking garage app">
+Some good ones:
+
+- Do people reserve a space, or only see whether there is one?
+- How many garages, and how many spaces?
+- What should happen when two people want the last space at the same moment?
+- What if the garage loses its internet connection? Must the barrier still open?
+- Does it handle payments, or does something else do that?
+
+The fourth question matters most. If the barrier must work offline, part of the system has to live inside the garage, and that changes the whole design.
+</Fold>

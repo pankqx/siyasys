@@ -1,0 +1,108 @@
+---
+minutes: 9
+idea: "An API is a promise between programs. A good one is easy to use correctly and hard to use wrongly."
+recap:
+  - "Design for the caller's task, not for your database tables."
+  - "Be boring and consistent. One naming style, one error format, one way to page."
+  - "Good errors say what went wrong, where, and what to do next."
+  - "Once people depend on it, a public API is very hard to change. Start small."
+quiz:
+  - q: "Which error is the most useful to the developer who receives it?"
+    options:
+      - "Status 422 with code 'quantity_too_large' and the message 'Maximum is 10 per order'"
+      - "Status 500 with 'Something went wrong'"
+      - "Status 200 with 'success' set to false"
+    why: "It names the problem, gives a stable code a program can check, and says how to fix it."
+  - q: "Why is it risky to expose your database tables directly as your API?"
+    options:
+      - "Every internal change to the tables would break the people who depend on you"
+      - "Databases cannot be reached through HTTP"
+      - "It makes the database slower"
+    why: "The API is a public promise and the tables are a private detail. Keep them separate so that you can change one without the other."
+  - q: "You are not sure whether callers need a certain field. What is the safer choice?"
+    options:
+      - "Leave it out, because adding later is easy and removing is not"
+      - "Include it, because more data is always better"
+      - "Include it under a random name"
+    why: "Someone will depend on anything you publish. Adding a field later breaks nobody."
+---
+
+A wall socket is a wonderful piece of design. You do not know how the power is made, and the power company does not know what you plug in. The shape of the socket is the whole agreement. The company can replace a coal plant with solar panels, and your kettle never notices.
+
+An **API** is that socket for software. It is the agreed shape through which one program asks another for something.
+
+<Scene d={`
+a: phone 0,-1.8 "Mobile app"
+b: service 0,1.8 "Partner company"
+g: gate 3.8,0 "Your API"
+s: server 7.4,0 "Your code"
+d: db 10.6,0 "Your database"
+a ~ g
+b ~ g
+g ~ s
+s ~ d
+`} caption="Everyone on the left depends on the gate. Everything on the right can be rebuilt freely, as long as the gate keeps its shape." />
+
+## Start from what the caller is trying to do
+
+Beginners often copy their database into the API. The caller then needs five requests to show one screen, and must learn how your tables fit together.
+
+Instead, write the code that you wish the caller could write, and then build the API that makes it possible.
+
+```js
+// What the caller wants to say
+const order = await shop.orders.create({ items: [{ id: 'teapot', quantity: 1 }] });
+```
+
+## Five habits of good APIs
+
+**1. Predictable names.** If one place says `created_at`, do not say `dateCreated` elsewhere. After learning one part, a person should be able to guess the rest.
+
+**2. Plain, honest results.** Use the right status code. Always return the same shape for the same thing.
+
+**3. Errors that help.** Compare these two:
+
+```json
+{ "error": "Bad request" }
+```
+
+```json
+{
+  "error": {
+    "code": "quantity_too_large",
+    "message": "You can order at most 10 of this item.",
+    "field": "items[0].quantity",
+    "request_id": "req_8fk2"
+  }
+}
+```
+
+The second has a **code** for programs, a **message** for people, the exact **field**, and an ID that lets support find the event in your logs.
+
+**4. Safe by default.** A list returns 20 items, not 20 million. Deleting requires being explicit.
+
+**5. Small at first.** You can add a field on any day. Removing one can break a stranger's business.
+
+## Units and formats deserve care
+
+Many real accidents come from small ambiguities.
+
+| Unclear | Clear |
+|---|---|
+| `"timeout": 30` | `"timeout_seconds": 30` |
+| `"date": "04/05/26"` | `"date": "2026-05-04"` |
+| `"price": 19.99` | `"amount": 1999, "currency": "USD"` |
+
+Money is stored in whole cents because computers cannot represent most decimal fractions exactly. In many languages, `0.1 + 0.2` gives `0.30000000000000004`.
+
+<Note title="Anything visible will be depended on">
+With enough users, someone will rely on every behaviour you can observe, including ones you never promised, such as the order of a list. This is known as Hyrum's Law. If the order is not guaranteed, say so clearly.
+</Note>
+
+<Note kind="trap" title="Documentation as an afterthought">
+Write the description first, with real examples, and show it to someone who will use it. Changing a document takes a minute. Changing a published API takes months. Formats such as **OpenAPI** let you write that description once and generate documentation, checks and client code from it.
+</Note>
+
+<Fold title="Think first: an endpoint returns a person's age. What is better?">
+Return the date of birth, or better still, answer the real question, such as `is_adult`. An age becomes wrong on the next birthday, so every stored or cached copy slowly turns into a lie. The question also protects privacy, because the caller learns only what it needs.
+</Fold>

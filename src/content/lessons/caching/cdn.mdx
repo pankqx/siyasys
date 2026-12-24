@@ -1,0 +1,103 @@
+---
+minutes: 10
+idea: "A CDN keeps copies of your files in hundreds of cities, so most people never have to reach you at all."
+recap:
+  - "A CDN shortens the distance, takes load off your servers and absorbs attacks."
+  - "The cache key decides who shares a copy. Too much in the key ruins the hit rate, and too little leaks data."
+  - "An origin shield makes many cities ask one place, and that place asks you."
+  - "Even content that cannot be cached gets quicker, because connections are shorter and already open."
+quiz:
+  - q: "Your links carry tracking codes, such as /home?ref=a and /home?ref=b, and the page is the same. What happens by default?"
+    options:
+      - "Each address may be cached separately, so the hit rate falls"
+      - "The CDN notices that they are identical"
+      - "The page breaks"
+    why: "The full address is usually the key. Tell the CDN to ignore parameters that do not change the page."
+  - q: "A page greets people by name, and it was cached publicly at the CDN. What is the danger?"
+    options:
+      - "One person's page is shown to others"
+      - "It loads too slowly"
+      - "The CDN refuses to store it"
+    why: "The copy belongs to whoever asked first. Keep personal pages private, or load the personal part separately."
+  - q: "What does an origin shield do?"
+    options:
+      - "It gathers misses from all cities so that your server is asked only once"
+      - "It hides your address from search engines"
+      - "It encrypts files on your disk"
+    why: "Without it, 300 cities may each ask you for the same new file. With it, they ask the shield, and the shield asks you."
+---
+
+A bakery in one city could post bread to the entire country. Or it could give the recipe to a shop in every town.
+
+A **content delivery network** is those shops. It has servers in hundreds of cities, called **edge locations** or points of presence. Each keeps copies of your files and hands them to people nearby.
+
+<Scene d={`
+a: crowd 0,-3 "Tokyo"
+b: crowd 0,3 "São Paulo"
+e1: cdn 4,-3 "Edge in Tokyo"
+e2: cdn 4,3 "Edge in São Paulo"
+o: server 8.6,0 "Your server in Frankfurt"
+a ~ e1 "5 ms"
+b ~ e2 "5 ms"
+e1 ~ o "only on a miss"
+e2 ~ o "only on a miss"
+`} caption="People talk to the lighthouse in their own city. Your server hears from the lighthouses only when they lack something." />
+
+## How it works
+
+1. DNS or network routing sends each person to a nearby edge.
+2. The edge looks for a copy. If it has one, it answers immediately.
+3. If not, it asks your server, called the **origin**, keeps a copy, and answers.
+
+That is a read-through cache, spread around the planet. You control it with the same `Cache-Control` headers you met in [Caches everywhere](/learn/caching/cache-layers).
+
+## Four gifts, not one
+
+- **Speed.** From Tokyo to Frankfurt and back takes about 250 ms. To an edge in Tokyo, 5 ms.
+- **Relief.** If the hit rate is 95%, your server sees one request in twenty.
+- **Protection.** An attack is spread over a giant network instead of landing on you.
+- **Lower cost.** Sending data from a CDN is often cheaper than sending it from your servers.
+
+## The cache key
+
+The **key** decides which requests share a copy. Usually it is the full address.
+
+| Mistake | Result |
+|---|---|
+| Tracking codes in the key | Thousands of copies of one page, and a poor hit rate |
+| Language missing from the key | A German reader gets the French page |
+| Personal data not kept out | One person sees another's account |
+
+So include everything that **changes the answer**, and nothing else.
+
+## The origin shield
+
+A new video is published, and 300 cities want it at once. That could be 300 requests to your server for the same file. A **shield** is one extra layer in the middle. All cities ask it, and it asks you once.
+
+## Can a CDN help with things that cannot be cached?
+
+Yes, and this surprises people. When someone in Tokyo logs in, the answer must come from Frankfurt. But the opening handshakes happen with the nearby edge, and the edge already holds an open, warm connection to Frankfurt. Three long trips become one.
+
+You can also cache **almost** dynamic things. If a news page is kept for only 5 seconds and gets 2,000 visits a second, your server builds it once every 5 seconds instead of 10,000 times. This is called **microcaching**.
+
+## Code at the edge
+
+Many CDNs can run small programs in those cities. They suit quick decisions: redirects, checking a token, choosing a language, or splitting an experiment. They suit heavy database work poorly, because your database is still in Frankfurt.
+
+<Note kind="real" title="A box inside the provider">
+Netflix goes a step further with its own network, Open Connect. It gives internet providers machines filled with popular films, often placed inside the provider's own buildings. The files are copied at quiet hours, so in the evening most of the video travels only a very short distance.
+</Note>
+
+<Note kind="trap" title="Counting on instant removal">
+You can ask a CDN to delete a file everywhere, which is called a **purge**. It is usually quick, but browsers that already have a copy never hear about it. For files, use fingerprinted names. For pages, keep the browser's limit short.
+</Note>
+
+<Fold title="Think first: how would you serve private photos through a CDN?">
+Use **signed URLs**. Your server checks that the person may see the photo, then creates an address with an expiry time and a signature:
+
+```text
+/photos/42.jpg?expires=1798100000&sig=a81f...
+```
+
+The edge checks the signature by itself and refuses if it is wrong or too old. Leave the signature out of the cache key, so that everyone who is allowed shares one copy. Remember that anyone who is sent the link can use it until it expires, so keep that time short.
+</Fold>

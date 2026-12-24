@@ -1,0 +1,110 @@
+---
+minutes: 11
+idea: "Every part fails sometimes. Availability is about how the parts are arranged so that people do not notice."
+recap:
+  - "Each extra nine allows ten times less downtime. 99.9% is about 8.8 hours a year."
+  - "Parts that all must work multiply together, and the chain is weaker than any link."
+  - "Spare copies multiply the chance of failure instead, which makes it tiny, if they fail independently."
+  - "An SLI is what you measure, an SLO is your target, and an SLA is a promise with a penalty."
+quiz:
+  - q: "A request needs three services, and each is available 99% of the time. What is the best you can expect?"
+    options:
+      - "About 97%"
+      - "99%"
+      - "About 99.9999%"
+    why: "All three must work, so multiply: 0.99 × 0.99 × 0.99 = 0.970. Every required part lowers the total."
+  - q: "Two servers each work 99% of the time, and either one is enough. What is the availability of the pair?"
+    options:
+      - "About 99.99%, if they fail independently"
+      - "98%"
+      - "99%"
+    why: "Both must fail at once: 0.01 × 0.01 = 0.0001. The words 'if they fail independently' matter, because shared power or a shared bug breaks the sum."
+  - q: "What is an error budget?"
+    options:
+      - "The amount of failure your target allows, which you may spend on change"
+      - "Money set aside for refunds"
+      - "The number of bugs a developer may write"
+    why: "A 99.9% target allows about 43 minutes of failure a month. If you have not used it, you can release faster. If you have, slow down."
+---
+
+A string of old festival lights goes completely dark when one bulb breaks. In your home, one broken bulb leaves the others shining. The bulbs are the same. The **wiring** is different.
+
+Availability is mostly about wiring.
+
+## Counting in nines
+
+**Availability** is the share of time, or the share of requests, for which your system works. People describe it by counting nines.
+
+| Availability | Name | Down per year | Down per month |
+|---|---|---|---|
+| 99% | two nines | 3.7 days | 7.3 hours |
+| 99.9% | three nines | 8.8 hours | 44 minutes |
+| 99.99% | four nines | 53 minutes | 4.4 minutes |
+| 99.999% | five nines | 5.3 minutes | 26 seconds |
+
+Each step allows ten times less failure and usually costs far more than the last. At four nines, there is no time for a person to wake up, find a laptop and fix something. The system has to heal itself.
+
+## Chains multiply
+
+If a request needs the load balancer **and** the server **and** the database, all three must be working at the same moment.
+
+```text
+99% × 99% × 99%  =  97%
+```
+
+Three quite good parts have made something that is down for eleven days a year.
+
+## Copies rescue you
+
+Now put two servers side by side, where either one can do the job. The pair fails only when **both** fail together.
+
+```text
+chance that both fail  =  1% × 1%  =  0.01%
+availability           =  99.99%
+```
+
+<Scene d={`
+u: crowd 0,0 "Visitors"
+g: gate 3.4,0 "Load balancer"
+a: server 7,-1.9 "Server A"
+b: server 7,1.9 "Server B, down" dead
+u ~ g
+g ~ a "everyone goes here"
+g x b
+`} caption="Server B has failed. The gate noticed and sends everyone to A. Visitors see nothing unusual." />
+
+Try it. Make a long chain, watch it get worse, then add copies.
+
+<Sim name="nines" />
+
+## Look for the single point of failure
+
+A **single point of failure** is any part whose failure stops everything. In the picture above, which one is it?
+
+It is the load balancer. We protected the servers and forgot the gate. Real systems run load balancers in pairs too. Walk along every path in your design and ask, "what if this one disappears?". Do not forget less obvious parts, such as the DNS provider, the one certificate that expires, or the one person who knows the password.
+
+<Note kind="trap" title="Copies that fail together">
+The sum above is only true when failures are unrelated. Two servers in the same building share one power cut. Two servers running the same new release share the same bug. Put distance between copies, and do not update them all at once.
+</Note>
+
+## Three short words people mix up
+
+- An **SLI**, or indicator, is what you **measure**. "99.95% of requests succeeded last month."
+- An **SLO**, or objective, is what you **aim for**. "We want at least 99.9%."
+- An **SLA**, or agreement, is what you **promise** customers, with a penalty. "Below 99.5%, you get money back."
+
+Keep the promise looser than the target, so that you notice trouble before you owe anyone anything.
+
+<Note title="Do not aim for 100%">
+It is not possible, and people could not tell the difference anyway, because their own Wi-Fi fails more often than that. The gap between your target and 100% is your **error budget**. You may spend it on releasing new things.
+</Note>
+
+<Fold title="Go deeper: repairing faster is as good as failing less">
+There is another way to write availability:
+
+```text
+availability  =  time between failures  ÷  (time between failures + time to repair)
+```
+
+You can improve it by failing less often, which is hard, or by recovering faster, which is often much easier. A system that breaks once a week and heals in five seconds is available more than 99.999% of the time. This is why modern design puts so much effort into spotting problems and recovering automatically.
+</Fold>

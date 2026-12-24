@@ -1,0 +1,99 @@
+---
+minutes: 10
+idea: "Keep a copy of the answers people ask for most, somewhere much faster than the place they came from."
+recap:
+  - "A cache trades a little memory and some freshness for a lot of speed."
+  - "Caching works because requests are uneven. A small part of the data gets most of the attention."
+  - "The hit rate decides everything. Going from 90% to 99% cuts the load on the database by ten times."
+  - "Averages hide misses. Your slowest visitors still take the slow road."
+quiz:
+  - q: "Your hit rate rises from 90% to 95%. What happens to the number of questions reaching the database?"
+    options:
+      - "It is cut in half"
+      - "It falls by 5%"
+      - "It does not change much"
+    why: "Look at the misses. They went from 10 in every 100 to 5 in every 100, so the database does half the work."
+  - q: "Which data gains the least from a cache?"
+    options:
+      - "A report that each person opens once and never again"
+      - "The front page of a news site"
+      - "The list of countries in a sign-up form"
+    why: "A cache pays off when the same answer is needed again. If every question is new, every question is a miss."
+  - q: "A hit takes 1 ms, a miss takes 51 ms, and the hit rate is 80%. What is the average?"
+    options:
+      - "11 ms"
+      - "1 ms"
+      - "26 ms"
+    why: "0.8 × 1 + 0.2 × 51 = 0.8 + 10.2 = 11 ms. Notice how the few misses make up nearly all of it."
+---
+
+A chef does not walk to the storeroom for every pinch of salt. Salt stays beside the stove, because it is needed constantly. Saffron can stay in the storeroom.
+
+A cache is the shelf beside the stove. It is **small**, it is **close**, and it holds what you are likely to need next.
+
+## The shape of the idea
+
+<Scene d={`
+app: server 0,0 "Your server"
+c: cache 3.3,0 "Cache"
+d: db 0,3.4 "Database"
+app > c "have it?"
+c > app "no"
+app > d "fetch it"
+d > app "here"
+app > c "keep a copy"
+`} caption="A miss. The server asks the cache, hears no, takes the slow road to the database, then leaves a copy behind for next time." />
+
+When the answer is found in the cache, that is a **hit**. When it is not, that is a **miss**. The share of questions that hit is the **hit rate**, and it is the most important number in this whole part of the course.
+
+A cache is quick for two reasons. It usually keeps data in memory, which is far faster than disk. And it stores the **finished answer**, so nobody repeats the work of finding, joining and sorting.
+
+## Why a small cache is enough
+
+It sounds as if a cache holding 5% of your data should help 5% of the time. In practice it often helps with most requests, because people are not random. Everyone reads today's top story. Hardly anyone opens the one from six years ago.
+
+This has a name, **locality**, and it comes in two kinds:
+
+- **Time:** something used just now will probably be used again soon.
+- **Closeness:** if you read one item, you will probably read its neighbours.
+
+## The maths that changes how you see it
+
+Say a hit takes 1 ms and a miss takes 51 ms.
+
+| Hit rate | Average wait | Questions reaching the database, out of 10,000 |
+|---|---|---|
+| 0% | 50 ms | 10,000 |
+| 50% | 26 ms | 5,000 |
+| 90% | 6 ms | 1,000 |
+| 99% | 1.5 ms | 100 |
+
+The first row has no cache at all, so it skips the 1 ms spent asking. Look at the last two rows. Going from 90% to 99% sounds like a small improvement, but the database goes from 1,000 questions to 100. **Count the misses, not the hits.** Misses are the work that remains.
+
+<Note kind="trap" title="The cache you cannot live without">
+At a 99% hit rate, your database gets used to seeing 1% of the traffic. If the cache restarts empty, the database suddenly receives a hundred times more than usual and may collapse. Know what happens on a cold start before it happens to you.
+</Note>
+
+## Feel it
+
+Turn the traffic up to about 5,000 with six servers. The database will turn red. Then add the cache.
+
+<Sim name="overload" />
+
+## What you give up
+
+Nothing is free. A cache brings three new problems, and each has its own lesson.
+
+- **Staleness.** The copy may no longer match the original. That is [invalidation](/learn/caching/invalidation).
+- **Space.** Memory runs out, so something must be forgotten. That is [eviction](/learn/caching/eviction).
+- **One more part.** It can fail, fill up or be overwhelmed. That is [stampedes and hot keys](/learn/caching/stampedes).
+
+## When not to cache
+
+Leave the cache out when the data changes on nearly every read, when each answer is needed only once, or when being even slightly wrong is unacceptable, such as the balance you check just before moving money. And if the database answers in 2 ms already, a better index will often beat a new part to look after.
+
+<Fold title="Think first: a page shows a product and its number in stock. What would you cache?">
+Cache the name, photos and description for a long time, because they rarely change. Cache the stock number for only a few seconds, or show something loose such as "only a few left". At the moment of payment, ignore the cache and check the real number in the database.
+
+One page can hold data with very different needs. Decide for each piece, not for the page.
+</Fold>

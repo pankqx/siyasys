@@ -1,0 +1,87 @@
+---
+minutes: 9
+idea: "When one machine is not enough, you can buy a bigger one or add more. Each path has a price."
+recap:
+  - "Vertical scaling means a bigger machine. It is simple, but it has a ceiling and leaves one point of failure."
+  - "Horizontal scaling means more machines. It has a much higher ceiling and survives failure, but the parts must cooperate."
+  - "Scale up first when you can. Scale out when you need survival or have reached the limit."
+  - "Servers without memory of their own are easy to multiply. Databases are hard."
+quiz:
+  - q: "Your database is at 70% of a small machine, and you have one week. What is the most sensible move?"
+    options:
+      - "Move to a machine twice the size"
+      - "Split the database across eight machines"
+      - "Rewrite the app in another language"
+    why: "Growing the machine takes an hour and changes no code. Splitting a database is a long project that you should start only when you must."
+  - q: "What can a second server give you that a larger server cannot?"
+    options:
+      - "The service keeps running when one machine dies"
+      - "More memory for a single task"
+      - "Simpler code"
+    why: "However large it is, one machine is still one machine. Survival needs at least two."
+  - q: "Which part is usually easiest to scale horizontally?"
+    options:
+      - "Web servers that keep nothing locally"
+      - "The main database that accepts writes"
+      - "A program that keeps users' files on its own disk"
+    why: "If a server remembers nothing, any copy can do the work. Data must be kept in agreement, and that is the hard part."
+---
+
+Your bakery has one oven, and the line reaches the street. You can buy a **bigger oven**, or you can buy **more ovens**.
+
+The bigger oven is easy. The recipe and the baker stay the same. But there is a largest oven that money can buy, and if it breaks, you sell no bread at all.
+
+More ovens can grow almost without end, and one broken oven is only a nuisance. But now someone must decide which dough goes where, and every oven must bake the same way.
+
+## The two directions
+
+**Vertical scaling**, or scaling up, means more processors, memory or faster disks in one machine.
+
+**Horizontal scaling**, or scaling out, means more machines sharing the work.
+
+| | Bigger machine | More machines |
+|---|---|---|
+| Change to your code | Usually none | Often some |
+| Ceiling | The largest machine for sale | Very high |
+| If one machine fails | Everything stops | You lose a slice |
+| Upgrading | Often a short stop | One at a time, with no stop |
+| Price | Climbs steeply at the top end | Grows steadily |
+| New problems | Few | Coordination, networks, shared data |
+
+## Do not be ashamed of a big machine
+
+Today you can rent a single machine with hundreds of processor cores and terabytes of memory. A well-built app on one strong server, with a good database, can serve a surprising number of people. Stack Overflow famously ran one of the busiest sites in the world on a small group of powerful servers.
+
+Scaling up buys **time**, and time is often what a young product needs most.
+
+## So why scale out?
+
+There are three honest reasons:
+
+1. **Survival.** You want to keep running when a machine dies.
+2. **The ceiling.** The next size up does not exist, or costs far too much.
+3. **Elasticity.** You want ten machines at noon and two at night.
+
+Notice that the first reason applies long before the second. Many teams run two servers not because they need the power, but because they want to sleep.
+
+## Try both
+
+Start with one server and push the traffic up until it fails. Then add servers. Notice what turns red next.
+
+<Sim name="overload" />
+
+Once you have several servers, the **database** becomes the problem. Web servers are easy to copy because they hold nothing. The database holds everything, and copies of it must agree. This is why parts five and six of this course are all about data.
+
+## Twice the machines is not twice the speed
+
+Some work cannot be shared. If 5% of every task must happen in one place, such as a single lock or a single database, then even infinite machines can make you only 20 times faster. This is **Amdahl's Law**. Hunt for that last shared piece, because it sets your true limit.
+
+<Note title="A sensible order">
+Make the slow query quick. Add a cache. Move to a bigger machine. Run two for safety. Only then think about ten. Each step is cheaper and easier to undo than the next one.
+</Note>
+
+<Fold title="Think first: your app saves uploaded photos on its own disk. You add a second server. What breaks?">
+A photo saved on server A does not exist on server B. A visitor sees their picture, refreshes, reaches the other server, and the picture is gone. It returns on the next refresh.
+
+This confusing bug is often the first thing people meet when scaling out. The solution is to move the photos to shared storage. The next lesson is about exactly this idea.
+</Fold>
