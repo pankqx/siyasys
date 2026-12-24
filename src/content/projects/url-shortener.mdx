@@ -101,7 +101,7 @@ Open `http://localhost:8001/docs`. This page is made for you by the web framewor
 
 <Note title="How the folder is organised">
 
-`app.py` answers requests, `codes.py` makes short codes, `counter.py` adds up clicks, and `break_it.py` holds the attacks. `schema.sql` shows the tables. Everything together is less than 300 lines, so do read it once from top to bottom.
+`app.py` answers requests, `codes.py` makes short codes, `counter.py` adds up clicks, and `break_it.py` holds the attacks. `schema.sql` shows the tables. Everything together is less than 400 lines, so do read it once from top to bottom.
 
 </Note>
 </Step>
@@ -220,9 +220,9 @@ People often say “exactly once is impossible”. For *sending* a message, that
 
 </Step>
 
-<Step id="interview" title="Answer the follow-up questions">
+<Step id="further" title="Think one step further">
 
-Try each one aloud before you open it.
+Your program works. What if there were a thousand times more of everything? Engineers discuss these questions at work, and interviewers love them. Answer each one aloud before you open it.
 
 <Fold title="How would this grow to 100,000 redirects a second?">
 
@@ -255,13 +255,15 @@ Limit how many links one caller can create, check targets against lists of dange
 
 <Step id="own" title="Make it your own">
 
-Choose at least one. This is the part an interviewer will ask about, because nobody else has your version.
+**First, build it again from an empty file.** Reading working code feels like understanding, but only writing it shows you what is missing. Move our files away, keep `schema.sql` and `break_it.py`, and go in this order: `codes.py`, then `app.py` without Redis, then the cache, and `counter.py` last. `break_it.py hot-link` and `crash` tell you whether you got there. Look at our version only when you have been stuck for half an hour. This one exercise teaches more than all the reading before it.
+
+**Then go beyond it.** Choose at least one:
 
 - **Rate limit.** Allow 10 new links a minute for each address, with a [token bucket](/learn/apis/rate-limiting) in Redis. Then write an attack that proves it works with two servers.
 - **Switch off a link.** Add `DELETE /links/…`. How long can a visitor still be redirected, and why?
 - **Unique visitors** with `PFADD`. Compare its answer with the exact one.
 - **A chart.** `/links/…/stats` already gives you clicks for each minute. Draw them.
 
-**For your CV,** use your own measurements and only what you really did, for example: “Built a URL shortener in Python with Postgres and Redis. Moved click counting to a stream reader, which cut database writes from one per click to about one per thousand, and proved exact counts across 15 forced crashes.”
+**If you are looking for a job,** put it in your CV, use your own measurements and only what you really did, for example: “Built a URL shortener in Python with Postgres and Redis. Moved click counting to a stream reader, which cut database writes from one per click to about one per thousand, and proved exact counts across 15 forced crashes.”
 
 </Step>

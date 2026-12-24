@@ -28,8 +28,9 @@ class Device:
             for attempt in range(1000):
                 server = self.servers[attempt % len(self.servers)]
                 seen = self.seen if self.careful else -1
+                who = {"room": self.room, "user": self.user, "seen": seen}
                 try:
-                    async with web.ws_connect(f"{server}/ws", params={"room": self.room, "user": self.user, "seen": seen}) as socket:
+                    async with web.ws_connect(f"{server}/ws", params=who) as socket:
                         self.socket = socket
                         self.online.set()
                         for id, body in list(self.waiting.items()):  # say again what may be lost

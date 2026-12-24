@@ -219,9 +219,9 @@ A [cursor](/learn/apis/pagination) asks differently: “20 posts older than numb
 
 </Step>
 
-<Step id="interview" title="Answer the follow-up questions">
+<Step id="further" title="Think one step further">
 
-Try each one aloud before you open it.
+Your program works. What if there were a thousand times more of everything? Engineers discuss these questions at work, and interviewers love them. Answer each one aloud before you open it.
 
 <Fold title="Where do you draw the line between normal and star?">
 
@@ -254,11 +254,15 @@ They are deleted in the database only. Since the texts are fetched there at the 
 
 <Step id="own" title="Make it your own">
 
+**First, build it again from an empty file.** Reading working code feels like understanding, but only writing it shows you what is missing. Move our files away, keep `schema.sql` and `break_it.py`, and go in this order: collecting only, then the notes and the carrier, then the finished feeds, and the stars last. `break_it.py crash` and `scroll` check your work. Look at our version only when you have been stuck for half an hour. This one exercise teaches more than all the reading before it.
+
+**Then go beyond it.** Choose at least one:
+
 - **Ten carriers.** Start several and measure how quickly 100,000 deliveries are done. At which number does it stop getting faster, and what is the bottleneck then?
 - **Two queues.** Put notes with more than 1,000 followers into a slow lane, so that Ana never waits behind them.
 - **Likes.** One row for each like and a counter. You already know the hot row from the first project.
 - **Ranking**, with three simple signals of your choice.
 
-**For your CV,** with your own numbers: “Built a news feed in Python with hybrid fan-out. Posts from ordinary users arrive in under 100 ms, even while an account with 100,000 followers is posting. Delivery survives worker crashes without a lost post.”
+**If you are looking for a job,** put it in your CV, with your own numbers: “Built a news feed in Python with hybrid fan-out. Posts from ordinary users arrive in under 100 ms, even while an account with 100,000 followers is posting. Delivery survives worker crashes without a lost post.”
 
 </Step>

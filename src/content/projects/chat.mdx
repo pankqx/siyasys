@@ -216,9 +216,9 @@ When the outbox was full, our code said goodbye to the slow phone and *waited fo
 </Note>
 </Step>
 
-<Step id="interview" title="Answer the follow-up questions">
+<Step id="further" title="Think one step further">
 
-Try each one aloud before you open it.
+Your program works. What if there were a thousand times more of everything? Engineers discuss these questions at work, and interviewers love them. Answer each one aloud before you open it.
 
 <Fold title="Every server hears every message. Does this work with 500 servers?">
 
@@ -254,11 +254,15 @@ A billion a day is about 12,000 a second on average, plus peaks. That is too muc
 
 <Step id="own" title="Make it your own">
 
+**First, build it again from an empty file.** Reading working code feels like understanding, but only writing it shows you what is missing. Move our files away, keep `schema.sql` and `break_it.py`, and go in this order: one server without a database, then numbers in Postgres, then the radio, and then the careful device. Run `break_it.py crash` until it is happy. Look at our version only when you have been stuck for half an hour. This one exercise teaches more than all the reading before it.
+
+**Then go beyond it.** Choose at least one:
+
 - **Rooms as channels.** Subscribe to `chat:tea` only while somebody is in `tea`. Measure how many announcements each server handles before and after.
 - **Read ticks**, with one number for each person and room.
 - **“Ana is typing”.** It must never touch the database. Why?
 - **Real logins.** At the moment, everybody can claim to be Ana. Add a signed token, and check it when the connection opens.
 
-**For your CV,** with your own numbers: “Built a chat in Python that runs on several WebSocket servers. In tests with 20 clients and 1,000 messages, no message was lost, repeated or out of order while servers were killed three times.”
+**If you are looking for a job,** put it in your CV, with your own numbers: “Built a chat in Python that runs on several WebSocket servers. In tests with 20 clients and 1,000 messages, no message was lost, repeated or out of order while servers were killed three times.”
 
 </Step>

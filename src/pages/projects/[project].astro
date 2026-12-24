@@ -50,11 +50,11 @@ const items: Item[] = d.quiz.map((q) => {
       </nav>
       <div class="prose">
         <Note title="The question behind it"><p>“{d.asked}”</p></Note>
-        <p>Read first, if these are new to you: {before.map((l, i) => <>{i > 0 && ', '}<a href={`/learn/${l.id}`}>{l.title}</a></>)}.</p>
+        <p>Read first, if these are new to you: {before.map((l, i) => <>{i > 0 && ', '}<a href={`/learn/${l.id}`}>{l.title}</a></>)}. And if you have never used a terminal or Docker, start with <a href="/projects#new">this short help</a>.</p>
         <Content components={{ Scene, Sim, Note, Fold, Step, CodeFrom, Measured, table: Table }} />
         <section class="recap"><h2>Remember this</h2><ul>{d.recap.map((r) => <li>{r}</li>)}</ul></section>
         <Quiz client:visible id={`projects/${entry.id}`} items={items} />
-        <p class="done">{next ? <a class="btn" href={`/projects/${next.id}`}>Next project: {next.data.title}</a> : <a class="btn" href="/learn/mastery/interview-framework">Now practise the interview itself</a>}</p>
+        <p class="done">{next ? <a class="btn" href={`/projects/${next.id}`}>Next project: {next.data.title}</a> : <a class="btn" href="/learn/mastery/interview-framework">Next: lead a design conversation</a>}</p>
       </div>
     </div>
   </article>

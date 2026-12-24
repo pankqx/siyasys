@@ -1,0 +1,181 @@
+---
+minutes: 14
+idea: "Draw the world from small pictures, find the fastest way through millions of streets in milliseconds, and learn about traffic jams from the drivers themselves."
+recap:
+  - "The map consists of fixed tiles. They are made in advance and come from the CDN, so moving the map hardly touches your servers."
+  - "Roads are a graph: crossings and connections. Nobody searches all of it. Long journeys use a small network of important roads."
+  - "The network of roads changes seldom, and travel times change every minute. Keep the two apart."
+  - "The positions of the drivers are the traffic report. Collect them in bundles and as a stream."
+quiz:
+  - q: "Why does moving the map cost your own servers so little?"
+    options:
+      - "Tiles have fixed addresses and are the same for everybody, so the CDN has them"
+      - "The phone calculates the map from satellite pictures"
+      - "Because the whole world is stored in the app"
+    why: "Tile 14/8298/5636 looks the same for everybody. Fixed cuts turn endless different views into a limited number of files."
+  - q: "What makes a route across a whole country so quick to calculate?"
+    options:
+      - "Side streets matter only near the start and the goal. In between, a small network of important roads is enough"
+      - "All possible routes have been stored"
+      - "The straight line is taken"
+    why: "Nobody leaves the motorway halfway to look at a village lane. Prepared shortcuts let the search visit hundreds of crossings instead of millions."
+  - q: "How does the system know about a traffic jam?"
+    options:
+      - "Many phones on the same road are suddenly slower than usual"
+      - "From cameras at every crossing"
+      - "Drivers have to report it"
+    why: "Navigation apps constantly send positions. From many of these, you get a speed for each road, minute by minute."
+---
+
+An experienced driver plans a trip to another city. She does not think about every side street in the country. She thinks, "Out to the motorway, down the A6, off at Lyon South, and then ask." Three quarters of the map does not interest her for a moment.
+
+A computer that understands this is fast. One that does not calculates until evening.
+
+## 1. Ask first
+
+**It must:** show a map that can be moved and zoomed, find a route with arrival time, guide people while driving, take traffic into account.
+
+**How well?** The map moves smoothly. A route in under a second. **Never a wrong direction**, such as the wrong way down a one-way street. Sparing with battery and data.
+
+**Not now:** [searching for places](/learn/case-studies/proximity-service), buses and trains, pictures from the street.
+
+These are three systems in one: **pictures**, **routes** and **traffic**. Say this at the beginning, and ask which one interests your interviewer most.
+
+## 2. Do the sums
+
+```text
+people        500 million a day
+map data      500 million × 10 MB            = 5 PB a day ≈ 460 Gbit/s on average
+navigation    100 million trips × 20 minutes ≈ 1.4 million under way, peak 4 million
+positions     a bundle every 15 seconds      ≈ 270,000 a second at peak
+routes        about 300 million a day        ≈ 3,500 a second, peak 10,000
+```
+
+460 gigabits a second is [work for a CDN](/learn/caching/cdn). 270,000 bundles are work for a [stream](/learn/async/kafka). And 10,000 routes are a question of clever preparation.
+
+## 3. The map consists of tiles
+
+The Earth is a ball, and the screen is flat. So it is unrolled into a square, usually with the **Mercator projection**. Angles stay right, which is good for streets. Areas do not: Greenland looks as large as Africa and is 14 times smaller.
+
+Then the square is cut:
+
+```text
+zoom 0     1 tile, the whole world
+zoom 1     4 tiles
+zoom 2     16 tiles
+  …
+zoom 21    4²¹ ≈ 4.4 trillion tiles, single houses
+```
+
+Each tile has a **fixed address**: `/14/8298/5636.pbf`. The phone calculates which 12 tiles it needs from the position and the zoom level. No server has to be asked.
+
+- **Most tiles are empty.** Sea, desert and ice are the same few files. Rare ones are made only when somebody asks.
+- **Lines instead of pictures.** A picture of 256 × 256 pixels is easy to show but large. Today, **vector tiles** are usual: "a road, from here to there, class 3". They are several times smaller, stay sharp when zooming, and the phone can turn them or draw them in dark colours.
+- **On the phone**: keep what has been seen, and load what lies ahead on the route. Then navigation works in a tunnel too.
+
+## 4. Roads are a graph
+
+Crossings are points and road pieces are connections. Each piece has a length, a speed, a direction and rules, such as "no left turn".
+
+Finding the shortest path here is a famous task. **Dijkstra's algorithm** spreads out from the start like water, in all directions, until it reaches the goal. **A\*** (say "A star") prefers the direction of the goal. Try it:
+
+<Sim name="route" />
+
+In a city, A\* is enough. From Lisbon to Warsaw, even that would visit millions of crossings, for each of 10,000 people a second.
+
+## 5. Prepare, and then be quick
+
+The driver's idea, made exact: **side streets only matter near the start and the goal.**
+
+- **Tiles for roads as well.** The graph is cut into pieces that are loaded only when they are needed. These have nothing to do with the pictures from section 3, except for the idea.
+- **Several levels.** On the lowest, there is every lane. Above that, only main roads. At the top, only motorways. You search in detail at both ends, and between them only at the top.
+- **Shortcuts.** Calculate beforehand: "From this motorway entrance to that exit takes 41 minutes." The methods are called **contraction hierarchies** and similar. A search through a whole continent then visits some hundreds of crossings instead of millions.
+
+The price is hours of preparation for each new version of the road network. That is acceptable, because roads change slowly.
+
+But **traffic** changes every minute. So keep the two apart:
+
+| | Changes | How it is stored |
+|---|---|---|
+| Which roads exist | Daily or weekly | Prepared files, in memory on each routing server |
+| How long each takes now | Every minute | Small table, sent to all routing servers |
+
+Shortcuts are recalculated only in those regions where times have changed much. This separation of **slow and fast** data is the most important idea in this lesson.
+
+## 6. The picture
+
+<Scene d={`
+p: phone 0,0 "Driver"
+c: cdn 5,-5 "Map tiles"
+g: gate 5,0 "Gateway"
+r: server 10,0 "Routing" hot
+f: store 10,-5 "Road network"
+q: queue 5,5.8 "Positions"
+w: worker 10,5.8 "Speeds"
+t: cache 14.8,5.8 "Times now"
+p > c "tile 14/8298"
+p > g "A to B"
+g > r
+r > f
+p ~ q "every 15 s"
+q ~ w
+w ~ t "each minute"
+t ~ r
+`} caption="Three systems that hardly know each other. Below, thousands of drivers turn into a traffic report that makes the next route better." />
+
+**What the routing server does:** it finds the three best routes by the usual times, adds the present traffic, applies wishes such as "no tolls", and sorts. The answer contains the line, the instructions and the arrival time.
+
+And where is "10 Mill Road"? Turning an address into a position is called **geocoding**. It is a [search](/learn/databases/search-engines) that has to cope with typing mistakes. Addresses rarely change, so it can be cached well.
+
+## 7. The drivers are the sensors
+
+The phone notes its position every second, and sends a **bundle** every 15 seconds. That saves battery and 14 out of 15 requests.
+
+From this stream, several things arise at once:
+
+1. **Put it on the road.** GPS is off by 10 metres, and there may be three roads side by side. The whole track shows which one it was. This is called map matching.
+2. **Speed for each road piece**, as the median of the last 5 minutes. The median, so that a parked delivery van does not cause a jam.
+3. **What is normal?** For each piece and each hour of the week. If only one phone is there at night, use this value.
+4. **New roads.** If 200 people a day drive across a field, there is a road there that is missing on the map.
+
+The history goes into a store that [writes quickly](/learn/databases/lsm-trees), divided by person and time, without names, and only for as long as it is needed. The beginning and end of each trip are cut off, because they show where somebody lives.
+
+## 8. The arrival time
+
+Adding up the present times is not enough. If you drive for two hours, you will reach the city **in two hours**, during rush hour. So for each piece, use the expected time **at the moment when you get there**: near the start, the current value, and further away, the usual one for that hour. Models that learn from finished trips improve on this.
+
+Measure it as well: how often was the arrival within 10% of the forecast? Without this number, you do not know whether a change was an improvement.
+
+## 9. While driving
+
+The phone does most by itself: position, "turn right in 200 metres", and recognising that somebody has left the route. The route is on the phone, so it works without a network.
+
+The server only speaks when something changes: "There is a jam 40 km ahead, and another way is 12 minutes quicker." But **whom** does this concern, among 4 million drivers?
+
+For each driver, store not each road piece but the **larger cells** the route passes through. If something happens in a cell, look up who will still come through it, and calculate anew only for them. The message goes over an [open connection](/learn/apis/realtime).
+
+## 10. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| Traffic data is missing | Usual times for this hour. The route is still right, only the time is rougher |
+| A routing server | Another has the same files. Requests are repeated |
+| The CDN in one region | The phone has the tiles along the route already |
+| A bad version of the road network | Back to the last one. New versions go first to [a small part of the people](/learn/operations/deploy-strategies) |
+| No network at all | Everything for the present trip is on the phone |
+
+<Note title="What this design teaches">
+**Separate what changes slowly from what changes quickly.** The slow part can be prepared with great effort, cached and copied everywhere. The fast part stays small. Together, they give an answer that is both clever and current.
+</Note>
+
+<Fold title="Think first: everybody is sent through the same village">
+There is a jam on the motorway. The app sends 5,000 drivers through a village with one traffic light. After ten minutes the jam is there, and the children can no longer cross the road.
+
+The system has done everything right for **each one** and has harmed **all of them**.
+
+- **Its own advice changes the world.** Whoever recommends a road to 5,000 people must include them: "If I send you all there, it will no longer be free." So distribute people over several routes, and count the ones you have already sent.
+- **Do not jump.** If the times change every minute and everybody turns round each time, the jam swings from side to side. Only recommend a change if it is clearly better, for example by 5 minutes or more. Engineers call this damping, and you know it from [autoscaling](/learn/scaling/autoscaling).
+- **Other goals count too.** Slightly slower and past no school may be better. Some cities now talk to the map companies about exactly this.
+
+"The fastest route" sounds like mathematics. At this size, it is also traffic policy. In an interview, one sentence about it shows that you see further than the algorithm.
+</Fold>

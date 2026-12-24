@@ -1,0 +1,188 @@
+---
+minutes: 13
+idea: "Show the best places around a person in a blink, although nobody ever stands in exactly the same spot twice."
+recap:
+  - "Places hardly ever change, so everything here is about reading: small index, many copies, long caches."
+  - "Round the position to a cell. Then thousands of people share one cached answer."
+  - "First find candidates with a rough search, then calculate exactly, then rank."
+  - "Widen the circle until there are enough results. A village and a city need different radii."
+quiz:
+  - q: "Why is the exact position a bad key for the cache?"
+    options:
+      - "Two people never have exactly the same one, so nothing is ever found again"
+      - "It is too long to store"
+      - "Positions are secret by law"
+    why: "GPS even gives a slightly different value when you stand still. A cell name such as u09tvw is the same for everybody on the block."
+  - q: "The index of 200 million places needs about 5 GB. Do you divide it over ten machines?"
+    options:
+      - "No. It fits on one, so make full copies to spread the reading"
+      - "Yes, large data must always be divided"
+      - "Yes, one machine for each continent and category"
+    why: "Dividing solves the problem of too much data or too many writes. Here there are neither. Copies are simpler, and every one can answer everything."
+  - q: "A café with a single five-star review stands above one with 4.7 from 2,000 people. What helps?"
+    options:
+      - "Mix in the average of all places until there are enough reviews"
+      - "Sort only by distance"
+      - "Delete places with few reviews"
+    why: "One opinion is weak evidence. With a few imaginary average reviews mixed in, a new place starts in the middle and has to earn its rank."
+---
+
+You step out of the station in a strange town, hungry. A local would say: "Go round the corner, the little place with the green door. Not the one in front, that's for tourists." She has thought of three things at once: what is near, what is open, and what is good.
+
+Our service must do that for the whole world. In interviews, this task is called "design Yelp" or "find places nearby".
+
+## 1. Ask first
+
+**It must:** find places around a position, filter by type and "open now", show details of a place, let owners change theirs.
+
+**How well?** Under 200 milliseconds. Always available. A new café may take **some minutes** to appear.
+
+**Not now:** writing reviews, booking a table, directions. The last has its [own lesson](/learn/case-studies/maps).
+
+One question changes the whole design: **do the things move?** Here they do not. If they do, you get [nearby friends](/learn/case-studies/nearby-friends) or [ride hailing](/learn/case-studies/ride-hailing).
+
+## 2. Do the sums
+
+```text
+searches   100 million people × 5 a day   ≈ 6,000 a second, peak 20,000
+changes    1 million a day                ≈ 12 a second
+details    200 million places × 1 KB      = 200 GB
+index      200 million × about 25 bytes   = 5 GB
+```
+
+500 times more reading than writing, and an index that **fits into the memory of one small machine**. Say this aloud in an interview. It saves you from dividing something that does not need to be divided.
+
+## 3. The picture
+
+<Scene d={`
+p: phone 0,0 "Hungry person"
+g: gate 4.8,0 "Gateway"
+s: server 9.6,0 "Search: stateless" hot
+c: cache 14.4,0 "Cells and places"
+d: db 14.4,5.8 "Places, the truth"
+u: server 9.6,5.8 "Place service"
+o: person 4.8,5.8 "Café owner"
+p > g "food, 500 m"
+g > s
+s > c "9 cells"
+s > g "20 places"
+o > u "new hours"
+u > d
+d ~ c "a minute later"
+`} caption="Two separate paths. Searching never touches the main database, and an owner's change flows into the index a little later." />
+
+Two services, because they are so different. **Search** only reads, has no state, and can be [multiplied at will](/learn/scaling/stateless). The **place service** writes rarely and must be right.
+
+## 4. The API
+
+```text
+GET /v1/places/nearby?lat=48.8606&lon=2.3376&radius=500&type=cafe&open=true&cursor=…
+GET /v1/places/{id}
+PUT /v1/places/{id}          only the owner
+```
+
+The first returns short entries: name, distance, rating, one picture. Details come only when somebody taps. Pages use a [cursor](/learn/apis/pagination), since the person may walk on while scrolling.
+
+## 5. Finding candidates
+
+In [the geo-index lesson](/learn/building-blocks/geo-index), you saw why two ordinary indexes on latitude and longitude do not help, and how cells solve this.
+
+```sql
+CREATE TABLE place_cells (
+  cell      text,       -- 'u09tvw', about 1.2 × 0.6 km
+  place_id  bigint,
+  PRIMARY KEY (cell, place_id)
+);
+```
+
+**One row for each pair**, not one row with a long list. Then adding a place is a simple insert, and two owners never fight over the same row.
+
+A search for 500 metres then goes like this:
+
+1. Choose the cell size that suits the radius: here, six characters.
+2. Take your own cell and its **8 neighbours**, because the nearest café may be just across the border.
+3. Fetch the places in these nine cells, at the same time.
+4. Calculate the **exact** distance for each and throw away what lies outside the circle.
+5. Filter by type and opening hours, rank, return 20.
+
+This pattern is worth remembering: **a rough search that is cheap, then an exact check of the few that remain.** You meet it again in [text search](/learn/databases/search-engines) and [searching by meaning](/learn/ai-and-data/vector-search).
+
+**Too few results?** In the countryside, nine cells may hold one petrol station. Go to a shorter cell name, which means a larger area, and search again, until there are 20 or the limit is reached. The person asked for something to eat, and not for a circle.
+
+## 6. Geohash or quadtree?
+
+<Sim name="nearby" />
+
+| | Geohash cells | Quadtree in memory |
+|---|---|---|
+| Where | Ordinary table or Redis | In each search server |
+| Adding a place | One row | Change the tree, with locks |
+| Dense city, empty desert | Same size everywhere | Adapts by itself |
+| "The 20 nearest" | Widen step by step | Natural |
+| Starting a server | At once | Minutes, until the tree is built |
+
+The last line is easily forgotten. If you restart all servers at once for a new version, **nobody** can answer for some minutes. So replace them [a few at a time](/learn/operations/deploy-strategies).
+
+For this task, take geohash cells or a ready-made index such as PostGIS. They are easier to operate, and you can explain them in two sentences.
+
+## 7. Caching
+
+The wrong key: `48.860612, 2.337644`. Nobody will ever stand there again. The right one: the **cell**.
+
+```text
+cell:u09tvw:cafe   →  [ 81, 4402, 977, … ]        kept for an hour
+place:4402         →  { name, position, rating }  kept for a day
+```
+
+Two layers, so that a changed rating does not touch the lists. Since everything fits into memory, almost every search is answered from here. One [Redis](/learn/caching/redis) in each region, with copies for reading.
+
+What does **not** belong in the cache is "open now". It changes by itself at 22:00, without anyone writing anything. Store the opening hours, and calculate when answering, in the **time zone of the place**.
+
+## 8. Ranking
+
+Near is not enough, and neither is good. A simple formula goes a long way:
+
+```text
+score = rating (corrected) × 1.0  −  distance in km × 0.8  +  open now ? 0.5 : 0
+```
+
+**Corrected**, because one friend's five stars is not proof. Add 20 imaginary reviews with the average of all places, say 4.0:
+
+```text
+1 review of 5.0         →  (20 × 4.0 + 1 × 5.0) / 21       = 4.05
+2,000 reviews of 4.7    →  (20 × 4.0 + 2,000 × 4.7) / 2,020 = 4.69
+```
+
+Later, a [learned model](/learn/ai-and-data/recommendations) can replace the formula. The pattern stays the same.
+
+## 9. When something changes
+
+An owner moves the café. The place service writes to the main database, and an [outbox](/learn/async/outbox) sends the event to the index: remove from the old cell, add to the new one, delete `place:4402` from the cache.
+
+Do it in this order: **first add, then remove.** For a moment, the café is in two cells, and the exact check in step 4 sorts it out. The other way round, it would be nowhere.
+
+Once a night, build the whole index anew from the main database and compare. This finds whatever got lost on the way.
+
+## 10. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| A search server | Others continue, since none has a state |
+| The cache | Copies take over. Without any, read the cells from the database copies, slower |
+| The main database | Searching goes on. Owners cannot change anything for a while |
+| A whole region | [DNS](/learn/foundations/dns) sends people to the next one, which has the same complete index |
+
+<Note title="What this design teaches">
+**Round before you remember.** A question asked a million times in slightly different ways becomes one question, if you make it coarser first. The same trick works for search terms, prices and times.
+</Note>
+
+<Fold title="Practice: 'Show me everything in this part of the map'">
+The interviewer goes on: "The person moves the map with a finger, and the pins must follow." What changes?
+
+- **A rectangle instead of a circle.** The app sends two corners. You cover the rectangle with cells: at most, say, 12. If the person zooms out, use larger cells, never more of them. The work then stays the same at every zoom level.
+- **Too many pins.** The centre of Tokyo has 40,000 restaurants. Send the best 50, or for each cell a number: "312 here". These numbers can be calculated beforehand for every cell size.
+- **A question for every pixel?** The app waits until the finger has been still for 200 ms, and it keeps the cells it already has. If you move the map a little, three new cells are needed, not twelve.
+- **On the edge.** Since a cell is now a fixed thing with a fixed answer, its address can be a plain URL: `/cells/u09tvw/cafe`. Then a [CDN](/learn/caching/cdn) can answer it, and your servers see hardly anything.
+
+The last step is the reward for thinking in cells. A question about a **person** became a question about a **place on the map**, and that is the same for all.
+</Fold>

@@ -1,0 +1,205 @@
+---
+minutes: 13
+idea: "Sell the same room for every night, but never twice. The secret is to count rooms for each night, and let the database hold the line."
+recap:
+  - "People book a type of room, not a room number. So count for each hotel, type and night."
+  - "A stay is only possible if every single night is free. Change all nights in one transaction or none."
+  - "Three ways against double booking: lock first, check a version, or a rule in the database. At low traffic, the rule is the simplest."
+  - "The key for the booking is created before the button is pressed. Then a second tap changes nothing."
+quiz:
+  - q: "Why do you store one row for each night, and not one for each booking with start and end?"
+    options:
+      - "Then 'is there room?' is a look at a few rows, and each night can be protected by itself"
+      - "It takes up less space"
+      - "Because hotels are closed at night"
+    why: "With periods, you would have to search all overlapping bookings and count for every request. With nights, the answer is the smallest number in three or four rows."
+  - q: "Two guests take the last room at the same moment. Both have just read '1 left'. What saves you?"
+    options:
+      - "The update itself has the condition 'only if there is still one free'"
+      - "The page shows the number in red"
+      - "A faster server"
+    why: "Between reading and writing, the world can change. So the check must be in the same step as the change."
+  - q: "A hotel deliberately sells 105 of its 100 rooms. How do you build that?"
+    options:
+      - "Allow up to total × 1.05 in the same condition"
+      - "Switch off the protection against double booking"
+      - "Enter five invented rooms by hand"
+    why: "Overbooking is a business rule with a clear limit. The guard stays in place. Only the number it guards changes."
+---
+
+The receptionist of a small hotel has a large book. For every day there is a page, and for every kind of room a row of boxes. Someone calls: "A double room, from Friday to Monday?" She turns three pages, Friday, Saturday, Sunday, and looks for a free box on **each** one. Only then does she say yes, and makes three crosses.
+
+This book is already the right data model. Most wrong designs in interviews begin by forgetting it.
+
+## 1. Ask first
+
+**It must:** search hotels, show free rooms and prices for a period, book, pay, cancel. Hotels manage rooms and prices.
+
+**How well?** **No room is sold twice** beyond what the hotel wants. A search may be a few seconds behind, but the booking must be exact.
+
+**Not now:** flights, reviews, loyalty points.
+
+Two questions are worth a lot here. "Does the guest choose a room number, or a type?" Almost always a **type**. And "Is overbooking allowed?" Hotels usually say yes, because some guests never come.
+
+## 2. Do the sums
+
+```text
+hotels      20,000 × 150 rooms                   = 3 million rooms
+bookings    70% full, 3 nights on average        = 700,000 a day ≈ 8 a second
+views       about 100 for each booking           ≈ 800 a second, peak 5,000
+nights      20,000 hotels × 8 types × 500 days   = 80 million rows
+```
+
+**8 bookings a second.** That is little. One good relational database can do this easily. Everything difficult here is about being **right**, not about being large. Say so, and you have saved yourself half an hour of unnecessary sharding.
+
+What is different from [concert tickets](/learn/case-studies/ticket-booking)? There, two million people fight over one evening. Here, the load is calm and spread out, but each purchase covers **several nights at once**.
+
+## 3. The book of nights
+
+```sql
+CREATE TABLE room_nights (
+  hotel_id   bigint,
+  type_id    bigint,          -- 'double, sea view'
+  night      date,
+  total      int NOT NULL,    -- rooms of this type
+  reserved   int NOT NULL DEFAULT 0,
+  price      int NOT NULL,    -- in cents. Saturdays cost more
+  PRIMARY KEY (hotel_id, type_id, night),
+  CHECK (reserved >= 0 AND reserved <= total)
+);
+```
+
+Is there room from Friday to Monday? Look at **three** rows: Friday, Saturday, Sunday. The day of departure does not count. If the smallest number of free rooms is at least one, it works.
+
+<Sim name="nights" />
+
+A nightly job always adds the rows for the day in 500 days. The room **number** is given out only at reception, when the guest is standing there. That leaves the hotel free to move people around.
+
+## 4. The picture
+
+<Scene d={`
+u: phone 0,0 "Guest"
+g: gate 4.8,0 "Gateway"
+s: server 9.6,-3.8 "Search"
+c: cache 14.2,-3.8 "Free nights, copy"
+r: server 9.6,1.6 "Booking" hot
+d: db 14.2,1.6 "Nights and bookings"
+p: service 9.6,7 "Payment"
+u > g "Fri to Mon"
+g > s "looking"
+s > c "3 nights"
+g > r "book, key k-71"
+r > d "all 3 or none"
+r > p "charge"
+d ~ c
+`} caption="Looking goes to a quick copy that may be slightly out of date. Booking goes to the one place that knows the truth." />
+
+**The copy may be wrong, and that is all right.** If it says "2 rooms" and there are none left, the booking fails with a kind message. The other way round, a sale is missed for some seconds. Neither does lasting damage, because the last word is **always** spoken by the database.
+
+## 5. The last room
+
+Both guests read "1 free". Both click. Without protection, both write `reserved = 100`, and one sleeps in the lobby. There are three ways out, and an interviewer usually wants to hear **all** of them:
+
+**A. Lock first (pessimistic).**
+
+```sql
+SELECT * FROM room_nights WHERE … FOR UPDATE;   -- others wait here
+```
+
+Safe and easy to understand. But whoever waits blocks a connection, and if two people lock nights in a different order, there is a deadlock. So always lock in the order of the date.
+
+**B. Check a version (optimistic).**
+
+```sql
+UPDATE room_nights SET reserved = reserved + 1, version = version + 1
+WHERE … AND version = 17;                       -- zero rows? read again, try again
+```
+
+Nobody waits. Good when there are few collisions. In a rush for one hotel, many attempts are in vain.
+
+**C. Put the rule into the change itself.**
+
+```sql
+BEGIN;
+UPDATE room_nights SET reserved = reserved + 1
+WHERE hotel_id = 7 AND type_id = 3
+  AND night >= '2027-05-07' AND night < '2027-05-10'
+  AND reserved < total;
+-- exactly 3 rows changed? otherwise ROLLBACK
+INSERT INTO bookings (id, hotel_id, type_id, arrive, leave, state) VALUES ('k-71', …, 'pending');
+COMMIT;
+```
+
+No reading beforehand, no version. If one of the three nights is full, only two rows change, and everything is undone.
+
+**Take C.** With 8 bookings a second, it is the simplest that works, and the `CHECK` in the table is the second lock on the door, should a program make a mistake one day. A is good if you have to look at many things before deciding, and B if the row is changed on a screen by a person. More about this in [the lesson on isolation](/learn/databases/isolation).
+
+## 6. Pressed twice
+
+The guest taps "Book", the train enters a tunnel, and they tap again.
+
+When the page with the summary is opened, the app receives a **booking number** in advance: `k-71`. Every attempt sends it along. It is the primary key in `bookings`, so the second insert fails, the transaction is undone, and the server simply answers with the booking that already exists. This is an [idempotency key](/learn/apis/idempotency) in its nicest form.
+
+A grey button helps too, but it is only good manners. It is not protection.
+
+## 7. Paying
+
+The payment company is slow and does not belong to you. **Never** wait for it with an open transaction.
+
+```text
+pending ──paid──→ confirmed ──→ checked in ──→ finished
+   │                  └──→ cancelled (rooms are free again)
+   └──15 minutes──→ expired (rooms are free again)
+```
+
+1. Transaction one: count up the nights, booking is `pending`.
+2. Charge the card, with the booking number as the key.
+3. Transaction two: `confirmed`, and an event into the [outbox](/learn/async/outbox) for the email.
+4. A job finds bookings that have been `pending` for 15 minutes, **asks the payment company first**, and then frees the nights.
+
+Many draw separate services here, one database for rooms and another for bookings. Then you need a [saga](/learn/distributed/sagas) for something that is a single transaction today. Keep rooms and bookings **together**, as long as nothing forces you to separate them. Interviewers like to ask about this, and "I would deliberately not split it" is a strong answer with a good reason.
+
+## 8. Overbooking
+
+About 8 of 100 guests do not come. So hotels sell more than they have:
+
+```sql
+AND reserved < total * 1.05
+```
+
+The number belongs to each hotel and season, not to your code. If all of them do come after all, the hotel pays for a room next door. That is a calculation, and not a mistake. (The `CHECK` in the table must then allow the same limit.)
+
+## 9. If it grows a thousand times
+
+8,000 bookings a second and 80 billion rows? Then:
+
+- **Divide by hotel.** Each booking concerns exactly one hotel, so each transaction stays on one machine. This is an ideal [key](/learn/scaling-data/partitioning).
+- **Put away the past.** Nobody books last Tuesday. Old nights go into the [warehouse](/learn/ai-and-data/data-warehouse).
+- **Cache in front**, with the smallest number of free rooms for each hotel, type and night, filled from the database's change stream.
+
+## 10. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| The cache | Read from copies of the database, slower |
+| Booking crashes after step 1 | The nights are held, and after 15 minutes the job tidies up |
+| Payment does not answer | "We are checking." Ask with the same key, never charge anew |
+| The main database | A synchronous copy takes over. Until then: look, but do not book |
+
+<Note title="What this design teaches">
+**Find the right thing to count.** Not bookings, not room numbers, but rooms for each type and night. With the right row, the most difficult question becomes a small condition in an update. With the wrong one, no lock in the world will help.
+</Note>
+
+<Fold title="Practice: flats instead of hotels">
+"Now design it for private flats, like Airbnb." There is only **one** of each. Is everything simpler?
+
+The number `total` is always 1, so counting is unnecessary. A row for each flat and night with the booking in it is enough, and the primary key `(flat_id, night)` prevents two of them. PostgreSQL can even do it without nights: an **exclusion constraint** forbids two overlapping periods for the same flat.
+
+But new difficulties appear:
+
+- **Searching becomes harder.** "Free from Friday to Monday, in Lisbon, for four people, under 150" among 8 million flats. With hotels, most have something free. Here, most are full. First find the area by [cells](/learn/building-blocks/geo-index), then filter by free nights. Keep a small calendar for each flat in the search index: 365 days are 365 bits, only 46 bytes.
+- **The host must agree.** Between "I would like to" and "confirmed", there may be a day. Meanwhile, are the nights blocked? Usually not. Several people may ask, and the first to be accepted wins. The others receive a kind message.
+- **The same flat on three platforms.** Calendars are compared only every few hours. A double booking can come from **outside**, and no lock in your database prevents it. Here you need a process instead of a transaction: notice it quickly, apologise, offer something better.
+
+The last point is the most valuable one. Your guarantees end at the border of your own database. After that begins the world in which people have to talk to each other.
+</Fold>

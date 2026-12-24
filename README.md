@@ -2,7 +2,7 @@
 
 A free system design course, from your first server to a billion users. Simple language, moving diagrams, simulators you can break, and a quiz in every lesson.
 
-The course has 16 parts and 178 lessons, all of them written, and 40 interactive simulators.
+The course has 16 parts and 182 lessons, all of them written, and 44 interactive simulators. Four projects in Python, with code you can run and break, are in `projects/`.
 
 ## Run it
 
@@ -24,6 +24,8 @@ The result is a static site, so any static host can serve `dist/`. Set `SITE_URL
 |---|---|
 | `src/lib/syllabus.ts` | Every part and lesson, in order. Change the course here |
 | `src/content/lessons/<part>/<lesson>.mdx` | The lessons |
+| `projects/` | The code of the four projects, their attacks and measured results. It has its own README |
+| `src/content/projects/*.mdx` | The guides to the projects, shown at /projects |
 | `src/lib/iso.ts` | The isometric drawing kit: servers, gates, databases, people |
 | `src/lib/palette.ts` | The two looks, soft mint by day and deep blue by night, and the colours of each part's buildings |
 | `src/lib/scene.ts` | Turns a few lines of text into a moving diagram |

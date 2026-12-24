@@ -1,0 +1,144 @@
+---
+minutes: 12
+idea: "Tell people live when a friend is around the corner. The positions are easy, but passing each one on to the right people is not."
+recap:
+  - "The work is not in receiving positions but in passing them on: each one goes to every friend who is online."
+  - "Every person has a channel. Friends listen to it, and the connection server decides whether it is near enough."
+  - "The latest position lives in memory with an expiry time. If a phone goes quiet, the friend vanishes by itself."
+  - "A lost position does not matter, because the next one comes in half a minute. So choose the light tool."
+quiz:
+  - q: "10 million people send a position every 30 seconds, and each has 10 friends online. How many messages must be passed on?"
+    options:
+      - "About 3.3 million a second"
+      - "About 330,000 a second"
+      - "About 10 million a day"
+    why: "330,000 arrive each second, and each goes to 10 friends. The multiplication is the real load, and it decides the design."
+  - q: "Why is simple pub/sub in memory enough here, without keeping messages?"
+    options:
+      - "A lost position is replaced by a newer one within 30 seconds"
+      - "Because memory never fails"
+      - "Because friends rarely move"
+    why: "Keeping and confirming each message costs a lot. It is worth it for payments, and not for something that is out of date after half a minute."
+  - q: "How does a friend disappear from the list when their battery dies?"
+    options:
+      - "Their position has an expiry time and is not renewed"
+      - "The phone sends a last message"
+      - "A nightly job cleans up"
+    why: "A dead phone cannot say goodbye. So silence itself must have a meaning: whoever is not renewed is gone."
+---
+
+At a big festival, you agree with your friends: "Whoever moves, calls out where they are." With three friends, that is lovely. With 300, everybody is shouting all the time, although hardly anyone is near you.
+
+That is precisely our problem.
+
+## 1. Ask first
+
+**It must:** show which friends are within 5 km, how far away and how recently, updated live. Switch it off at any time.
+
+**How well?** A few seconds of delay is fine. A lost position is fine. A **wrong viewer is not**: nobody may see a position that was not shared with them.
+
+**Not now:** the way to the friend, strangers, a history for the user.
+
+How does this differ from [finding cafés](/learn/case-studies/proximity-service)? A café stands still, and everybody may see it. Friends move, and each person sees **different ones**. So cells and caches shared by everyone do not help much.
+
+## 2. Do the sums
+
+```text
+using it now     10 million people
+positions        every 30 seconds              ≈ 330,000 a second
+friends          100 each who share, 10 of them online
+passed on        330,000 × 10                  ≈ 3.3 million a second
+memory           10 million × 100 bytes        = 1 GB
+```
+
+Why 30 seconds? Somebody walking covers 40 metres in this time. That is nothing at a distance of 5 km, and the battery is grateful.
+
+Look at the two last lines. The **data** is tiny. The **passing on** is enormous. This is a [fan-out problem](/learn/case-studies/news-feed), like the news feed.
+
+## 3. The picture
+
+<Scene d={`
+a: phone 0,0 "Ana moves"
+w: gate 4.8,0 "Connection server 1"
+r: cache 9.8,-4.8 "Latest positions"
+h: queue 9.8,0 "Ana's channel" hot
+v: gate 9.8,5.8 "Connection server 2"
+b: phone 4.8,5.8 "Ben, 2 km away"
+a ~ w "every 30 s"
+w > r "Ana is here"
+w > h "publish"
+h ~ v "Ben listens"
+v > b "Ana: 2.1 km"
+`} caption="Ana speaks once into her own channel. Everyone who may hear her has subscribed. Whether she is near is checked by the server that knows where Ben is." />
+
+**Connection servers** hold one open [WebSocket](/learn/apis/realtime) for each phone. **Latest positions** are in Redis, with an expiry time. **Channels** pass things on, one for each person.
+
+## 4. One position, step by step
+
+1. Ana's phone sends her position over the open connection.
+2. Her server overwrites `pos:ana` in Redis and sets it to expire in 2 minutes.
+3. It publishes the position into the channel `ana`.
+4. All connection servers on which a friend of Ana's is connected are listening. Each gets it **once**, even if five of her friends are there.
+5. For each of these friends, the server compares: it has their own last position in memory. Is it under 5 km? Then send it on. If not, keep quiet.
+
+Step 5 is where most work disappears. The distance is calculated in the last place, where both positions already are, and costs only a few nanoseconds.
+
+**Opening the app:** the server loads Ben's friends, subscribes to their channels, and reads all their last positions **in one go**. Then the list is there at once, and not only after 30 seconds.
+
+## 5. Which kind of channel?
+
+| | Pub/sub in memory (Redis) | A log (Kafka) |
+|---|---|---|
+| If nobody listens | It is forgotten | It is kept |
+| A channel for each person | Costs almost nothing | Millions of partitions are not possible |
+| A server is briefly away | Gap | It catches up |
+
+The gap does not hurt us, and we need 100 million channels. So take the first one. For a [chat](/learn/case-studies/chat), it would be the wrong choice.
+
+**How many machines?** Suppose one manages 100,000 deliveries a second. 3.3 million need 33, so plan about 50. The limit here is the processor and not the memory.
+
+Which channel is on which machine? A [ring](/learn/scaling-data/consistent-hashing) decides. The list of machines is in a small, reliable store such as etcd, and all connection servers know it. If you add a machine, some channels move, and their listeners have to subscribe again. Do this at four in the morning, and not on Saturday evening.
+
+## 6. Connection servers have a memory
+
+They are not [stateless](/learn/scaling/stateless): each knows its phones and their positions. If you switch one off, 100,000 phones reconnect in the same second.
+
+So **let it run empty**: no new connections, ask the phones to move one after another over some minutes, and then switch it off. And phones wait a [random moment](/learn/reliability/timeouts-and-retries) before they try again.
+
+## 7. Privacy is part of the design
+
+A map of where your friends are is wonderful. The same map in the wrong hands is a tool for stalking.
+
+- **Sharing is off** until somebody switches it on, for each friend separately, and better for an hour than for ever.
+- **Stopping works at once.** The server unsubscribes Ben from Ana's channel **and** checks again when delivering, in case the message was already on its way.
+- **Show less than you know.** "About 2 km" is enough. With exact distances from three points, anybody can calculate the exact place.
+- **History**: if you need it at all, keep it short, separate and [deletable](/learn/security/privacy).
+
+An interviewer notices when somebody brings this up without being asked.
+
+## 8. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| A connection server | Its phones reconnect elsewhere and load everything anew |
+| A channel machine | Its channels move to another. Some positions are missing for a few seconds |
+| Redis with the positions | Empty, and full again after 30 seconds, because everybody reports anyway |
+| The friends database | Those who are connected notice nothing. New ones must wait |
+
+<Note title="What this design teaches">
+**First ask what a lost message costs.** If the answer is "nothing, the next one is on its way", you may leave out queues, confirmations and copies, and the system becomes many times cheaper. Reliability has a price, so buy it only where you need it.
+</Note>
+
+<Fold title="Practice: now also show strangers nearby">
+"Let people meet others in the same park who have also switched this on." Friends' channels no longer help, because you do not know in advance whom to listen to.
+
+**A channel for each cell instead of each person.** The park is `u09tvw`. Everybody who is there publishes to this channel and listens to it. So that nobody is missed at the border, they also listen to the eight cells around.
+
+When Ana walks on, she changes: leave three old cells, join three new ones. It is best to do this only when she is clearly across the line, or she will switch back and forth constantly at the edge.
+
+**The hot cell.** At a concert, 20,000 people are in one cell. Each publishes every 30 seconds, and each hears everybody: 20,000 × 20,000 / 30 = 13 million deliveries a second, for a single park. So do not pass on every single position here. Once every few seconds, take a sample of 50 people from the cell and send all of them the same list. Nobody can look at 20,000 dots anyway.
+
+**And privacy?** For strangers it is much stricter. No distance, only "in this area". No name before both agree. And nobody under 18.
+
+You see the rule: with friends, the channel belongs to a **person**, and with strangers, to a **place**. Whoever recognises the right owner of the channel has solved most of the task.
+</Fold>

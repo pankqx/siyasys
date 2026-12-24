@@ -53,8 +53,8 @@ async def save(room: str, sender: str, client_id: str, body: str) -> dict:
         old = await db.fetchval("SELECT seq FROM messages WHERE room = $1 AND client_id = $2", room, client_id)
         if old:
             return {"seq": old, "new": False}
-        await db.execute("INSERT INTO messages (room, seq, client_id, sender, body) VALUES ($1, $2, $3, $4, $5)",
-                         room, last + 1, client_id, sender, body)
+        add = "INSERT INTO messages (room, seq, client_id, sender, body) VALUES ($1, $2, $3, $4, $5)"
+        await db.execute(add, room, last + 1, client_id, sender, body)
         await db.execute("UPDATE rooms SET last_seq = $2 WHERE room = $1", room, last + 1)
     return {"seq": last + 1, "new": True}
 #endregion

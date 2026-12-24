@@ -87,8 +87,9 @@ async def check_then_take(db, event, seats, order):
     if free < len(seats):
         raise Taken
     # Between these two lines, fifty others have also read "free".
-    await db.execute("""UPDATE seats SET state = 'held', held_by = $3, held_until = now() + $4 * interval '1 second'
-                        WHERE event = $1 AND seat = ANY($2)""", event, seats, order, HOLD_SECONDS)
+    await db.execute("""
+        UPDATE seats SET state = 'held', held_by = $3, held_until = now() + $4 * interval '1 second'
+        WHERE event = $1 AND seat = ANY($2)""", event, seats, order, HOLD_SECONDS)
 #endregion
 
 
@@ -132,8 +133,9 @@ async def pay(order: uuid.UUID):
             raise HTTPException(409, "This order was closed")
         if found["state"] == "held":
             # The seats decide, not the order: they may already belong to somebody else.
-            kept = await db.fetch("""UPDATE seats SET state = 'paying' WHERE held_by = $1 AND state = 'held'
-                                     AND held_until > now() RETURNING seat""", order)
+            kept = await db.fetch("""
+                UPDATE seats SET state = 'paying'
+                WHERE held_by = $1 AND state = 'held' AND held_until > now() RETURNING seat""", order)
             if len(kept) < len(found["seats"]):
                 raise HTTPException(410, "Your time is over, and the seats went back")
             await db.execute("UPDATE orders SET state = 'paying', changed_at = now() WHERE id = $1", order)
@@ -147,8 +149,8 @@ async def settle(order: uuid.UUID, cents: int) -> str:
     for attempt in range(3):
         key = str(order) if PAY == "same-key" else str(uuid.uuid4())
         try:
-            async with app.state.web.post(f"{BANK}/charges", json={"order": str(order), "cents": cents},
-                                          headers={"Idempotency-Key": key}) as answer:
+            charge = {"order": str(order), "cents": cents}
+            async with app.state.web.post(f"{BANK}/charges", json=charge, headers={"Idempotency-Key": key}) as answer:
                 if answer.status < 500:
                     await finish(order, answer.status == 200)
                     return "paid" if answer.status == 200 else "failed"
@@ -169,7 +171,9 @@ async def settle_forgotten():
     while True:
         await asyncio.sleep(2)
         with contextlib.suppress(asyncpg.PostgresError, OSError):
-            for row in await app.state.db.fetch(
-                    "SELECT id, cents FROM orders WHERE state = 'paying' AND changed_at < now() - interval '5 seconds' LIMIT 50"):
+            open_orders = await app.state.db.fetch("""
+                SELECT id, cents FROM orders
+                WHERE state = 'paying' AND changed_at < now() - interval '5 seconds' LIMIT 50""")
+            for row in open_orders:
                 await settle(row["id"], row["cents"])
 #endregion

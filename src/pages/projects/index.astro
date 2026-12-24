@@ -10,7 +10,7 @@ const all = (await getCollection('projects')).sort((a, b) => a.data.order - b.da
   <header class="wrap head">
     <h1>Build it, then break it</h1>
     <p>Lessons tell you what works. These projects let you see it fail first. You run a small, real system on your own computer, attack it with a crowd of visitors or a crash, measure the damage, and repair it.</p>
-    <p>Interviewers often ask, “Tell me about something that went wrong.” After this, you will have an answer with numbers in it.</p>
+    <p>This is how knowledge turns into skill. You will know what a deadlock looks like, because you have caused one. And if somebody asks, “Tell me about something that went wrong,” your answer will have numbers in it.</p>
   </header>
   {all.map((p) => (
     <section style={`${cssVars(p.data.look)};color:${PALETTES[p.data.look].ink}`}>
@@ -28,6 +28,18 @@ const all = (await getCollection('projects')).sort((a, b) => a.data.order - b.da
   <div class="wrap after prose">
     <h2>What you need</h2>
     <p>Python 3.12 or newer, <a href="https://docs.docker.com/get-started/get-docker/">Docker</a> for the database and Redis, and some patience. You should be able to read simple Python. You do not need to know the web framework, because each page explains the lines that matter.</p>
+    <h2 id="new">Never built anything like this?</h2>
+    <p>That is fine. Finish the first five parts of <a href="/course">the course</a>, up to databases, and then come here for the first project. A few words in advance:</p>
+    <ul>
+      <li><b>The terminal</b> is a window where you type commands. On a Mac it is called Terminal, and on Windows PowerShell. Copy one line at a time, and read what comes back before you go on.</li>
+      <li><b>Docker</b> runs a database on your computer without installing it. <code>docker compose up -d</code> starts it, and <code>docker compose down</code> removes it again. Docker must be running first.</li>
+      <li><b>“Address already in use”</b> means that a program from earlier is still running. Go to its terminal and press Ctrl+C.</li>
+      <li><b>“Connection refused”</b> means that Postgres or Redis is not running. Go to the <code>projects</code> folder and start them again.</li>
+      <li><b>A long red error</b> looks worse than it is. Read its <em>last</em> line first. That is where the reason is.</li>
+    </ul>
+    <h2>Two ways to use them</h2>
+    <p><b>To master it,</b> do every step, then build each project again from an empty file, and add one idea of your own. Take two or three weeks for each. There is no prize for being quick.</p>
+    <p><b>To prepare for an interview,</b> run all the attacks, read the code that repairs them, and practise the questions under “Think one step further” aloud. One weekend for each is enough.</p>
     <h2>In which order?</h2>
     <p>From top to bottom. The first is the smallest, and each one adds a new kind of trouble: a busy row, a lost connection, too much copying, and finally people who fight over the same thing.</p>
     <h2>How to learn the most</h2>
@@ -35,7 +47,7 @@ const all = (await getCollection('projects')).sort((a, b) => a.data.order - b.da
       <li><b>Guess first.</b> Before each experiment, write down what you think will happen.</li>
       <li><b>Run it yourself.</b> Your numbers will be different from ours, and those are the ones you can talk about.</li>
       <li><b>Close the page and rebuild one part from memory.</b> This is where the knowledge becomes yours.</li>
-      <li><b>Explain it aloud in two minutes,</b> as if someone had asked you in an interview.</li>
+      <li><b>Explain it aloud in two minutes,</b> as if you were teaching a friend. Where you hesitate, read again.</li>
     </ol>
   </div>
 </Base>

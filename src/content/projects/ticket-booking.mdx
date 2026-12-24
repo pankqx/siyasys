@@ -215,9 +215,9 @@ Nobody has to be “called in”, and nothing has to be cleaned up. The ticket i
 <CodeFrom file="ticket_booking/gate.py" region="ticket" />
 </Step>
 
-<Step id="interview" title="Answer the follow-up questions">
+<Step id="further" title="Think one step further">
 
-Try each one aloud before you open it.
+Your program works. What if there were a thousand times more of everything? Engineers discuss these questions at work, and interviewers love them. Answer each one aloud before you open it.
 
 <Fold title="Why not keep the holds in Redis?">
 
@@ -253,11 +253,15 @@ Refunds are their own small state machine: `refunding`, then `refunded`, with th
 
 <Step id="own" title="Make it your own">
 
+**First, build it again from an empty file.** Reading working code feels like understanding, but only writing it shows you what is missing. Move our files away, keep `schema.sql` and `break_it.py`, and go in this order: holding a seat, then paying a bank that always answers, then one that does not, and the waiting room last. `break_it.py race` and `bank` check your work. Look at our version only when you have been stuck for half an hour. This one exercise teaches more than all the reading before it.
+
+**Then go beyond it.** Choose at least one:
+
 - **At most four tickets for each buyer**, over all orders. Then write an attack with ten requests at the same moment. Does your rule hold?
 - **The random draw** from the question above.
 - **“The best two together.”** Let the system choose neighbours, and measure how many fewer buyers get a “no”.
 - **A bank that refuses.** Let `bank.py` answer 402 for some cards. Are the seats free again at once?
 
-**For your CV,** with your own numbers: “Built a ticket shop in Python and Postgres. A test with 1,000 simultaneous buyers for 50 seats sold each exactly once, and 50 payments were charged once each, although 30% of the bank's answers were lost and the server was killed during the test.”
+**If you are looking for a job,** put it in your CV, with your own numbers: “Built a ticket shop in Python and Postgres. A test with 1,000 simultaneous buyers for 50 seats sold each exactly once, and 50 payments were charged once each, although 30% of the bank's answers were lost and the server was killed during the test.”
 
 </Step>
