@@ -31,6 +31,8 @@ The result is a static site, so any static host can serve `dist/`. Set `SITE_URL
 | `src/lib/scene.ts` | Turns a few lines of text into a moving diagram |
 | `src/lib/models.ts` | The arithmetic behind the simulators |
 | `src/components/sims/` | The simulators |
+| `src/lib/stories.ts`, `grow.ts`, `cases.ts`, `sheets.ts` | The step-by-step scenes, growing products, fix-it cases and cheatsheets, shown at /scenes, /grow, /fix and /cheatsheets |
+| `src/components/story/` | The player for those scenes and cases |
 | `src/lib/progress.ts` | Saved progress. Kept in the browser today, and the only file to change when accounts arrive |
 
 ## Add a lesson
@@ -77,3 +79,12 @@ app > you "an answer"
 - Kinds: person, crowd, phone, server, big, gate, cache, db, replica, queue, worker, cdn, dns, store, wall, service, clock, tree.
 
 The build stops with a clear message if a kind is unknown or a road would run through another building.
+
+## Add a step-by-step scene
+
+Add a story to `src/lib/stories.ts`. Its `map` places every building once, and each step's `show` says what is standing and what moves. The page, the list and the links from the lessons follow by themselves.
+
+- `s` shows a building, `s"New label"` renames it, `s=80` shows how busy it is, `s!` is hot and `s-` is dead.
+- `u~s` is traffic, `u~~s` heavy traffic, `u>s"asks"` one numbered step, and `u#s` a broken road.
+
+Cases in `cases.ts` use the same language. `npm test` draws every step and reports roads that run through a building, unknown lessons and cases that cannot be solved.

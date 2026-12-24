@@ -7,8 +7,13 @@ import { PARTS, ALL } from '../lib/syllabus.ts';
 import { cssVars, PALETTES } from '../lib/palette.ts';
 import { MOCKS, MUST } from '../lib/interview.ts';
 import { LEVELS } from '../lib/path.ts';
+import { STORIES } from '../lib/stories.ts';
+import { PRODUCTS } from '../lib/grow.ts';
+import { CASES } from '../lib/cases.ts';
+import Player from '../components/story/Player.tsx';
 import { written } from '../lib/content.ts';
 const w = await written();
+const taste = STORIES.find((s) => s.slug === 'sale-day')!;
 const first = ALL.find((l) => w.has(l.id))!;
 const story = [
   ['One person, one server', 'Someone asks. One machine answers. Every system you have ever used began this small.'],
@@ -67,6 +72,13 @@ const story = [
         </a></li>
       ))}
     </ol>
+  </section>
+
+  <section class="band wrap" style={cssVars(2)}>
+    <h2>Click through a bad day</h2>
+    <p class="intro">A sale begins, and one server is not enough. Each click changes the picture and the numbers. There are {STORIES.length} of these scenes, {PRODUCTS.length} products to grow from their first users, and {CASES.length} broken systems to repair.</p>
+    <Player client:visible id={`scenes/${taste.slug}`} map={taste.map} shots={taste.shots} here />
+    <p class="intro" style="margin-bottom:0"><a class="btn" href="/practice" style="color:var(--go-ink)">See all the ways to practise</a></p>
   </section>
 
   <section class="sample">

@@ -1,0 +1,18 @@
+---
+import Base from '../../layouts/Base.astro';
+import Case from '../../components/story/Case.tsx';
+import Onward from '../../components/story/Onward.astro';
+import { CASES } from '../../lib/cases.ts';
+import { ALL, PARTS } from '../../lib/syllabus.ts';
+import { cssVars } from '../../lib/palette.ts';
+export const getStaticPaths = () => CASES.map((c, i) => ({ params: { slug: c.slug }, props: { c, next: CASES[(i + 1) % CASES.length] } }));
+const { c, next } = Astro.props;
+const pi = PARTS.findIndex((p) => p.slug === c.look);
+---
+<Base title={c.title} description={`A system in trouble. ${c.report} Find the cause and choose the first repair.`}>
+  <article class="wrap show" style={cssVars(pi)}>
+    <header><p><a href="/fix">Fix it</a>, {c.level.toLowerCase()}</p><h1>{c.title}</h1></header>
+    <Case client:load c={c} />
+    <Onward lessons={c.lessons.map((id) => ALL.find((l) => l.id === id)!)} part={PARTS[pi]} next={{ href: `/fix/${next.slug}`, title: next.title }} back={{ href: '/fix', title: 'All cases' }} />
+  </article>
+</Base>

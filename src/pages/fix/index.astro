@@ -1,0 +1,14 @@
+---
+import Base from '../../layouts/Base.astro';
+import Cards from '../../components/story/Cards.astro';
+import { CASES } from '../../lib/cases.ts';
+const levels = [['Warm-up', 'One clear sign points to the cause.'], ['Solid', 'The part that suffers is not always the part that is guilty.'], ['Tricky', 'The numbers look fine at first sight.']] as const;
+---
+<Base title="Fix it" description={`${CASES.length} systems in trouble. Read what people say, look at the numbers, find the real cause and choose the first repair.`}>
+  <div class="wrap page">
+    <h1>Fix it</h1>
+    <p class="intro">{CASES.length} systems are in trouble. Read what people say, look at the picture, and click the part that is the real cause. Then choose what to do first. Each wrong answer tells you why it is wrong, so you learn from those too.</p>
+    {levels.map(([name, line]) => <section><h2>{name}</h2><p>{line}</p><Cards base="fix" cards={CASES.filter((c) => c.level === name).map((c) => ({ slug: c.slug, title: c.title, line: c.report, look: c.look, map: c.map, show: c.sick.show }))} /></section>)}
+  </div>
+</Base>
+<style>.page { padding-block: clamp(36px, 5vw, 70px) 100px; } h1 { font-size: clamp(2.5rem, 1.6rem + 3vw, 4.2rem); } h2 { font-size: clamp(1.7rem, 1.3rem + 1.4vw, 2.4rem); margin-top: 1.6em; } .intro { max-width: 62ch; margin-top: 0.8em; font-size: 1.15rem; }</style>

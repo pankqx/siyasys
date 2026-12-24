@@ -1,0 +1,17 @@
+---
+import Base from '../../layouts/Base.astro';
+import Player from '../../components/story/Player.tsx';
+import Onward from '../../components/story/Onward.astro';
+import { PRODUCTS } from '../../lib/grow.ts';
+import { ALL, PARTS } from '../../lib/syllabus.ts';
+import { cssVars } from '../../lib/palette.ts';
+export const getStaticPaths = () => PRODUCTS.map((s, i) => ({ params: { slug: s.slug }, props: { s, next: PRODUCTS[i + 1] } }));
+const { s, next } = Astro.props;
+---
+<Base title={s.title} description={s.idea}>
+  <article class="wrap show" style={cssVars(PARTS.findIndex((p) => p.slug === s.look))}>
+    <header><p><a href="/grow">Grow a product</a></p><h1>{s.title}</h1><p class="idea">{s.idea}</p></header>
+    <Player client:load id={`grow/${s.slug}`} map={s.map} shots={s.shots} names={s.shots.map((x) => x.who)} />
+    <Onward lessons={s.lessons.map((id) => ALL.find((l) => l.id === id)!)} next={next && { href: `/grow/${next.slug}`, title: next.title }} />
+  </article>
+</Base>

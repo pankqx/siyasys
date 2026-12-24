@@ -1,0 +1,9 @@
+---
+import { picture } from '../../lib/shots.ts';
+interface Props { map: string; show: string }
+const g = picture(Astro.props.map, Astro.props.show);
+---
+<svg class="thumb" viewBox={g.view.map((v) => v.toFixed(0)).join(' ')} aria-hidden="true">
+  {g.roads.map((f) => f.map((p) => <path d={p.d} fill={`var(--${p.t})`} />))}
+  {g.buildings.map(({ node, faces }) => <g style={node.state === 'dead' ? 'filter:grayscale(1) brightness(.72)' : undefined}>{faces.map((p) => <path d={p.d} fill={node.state === 'hot' && p.t.startsWith('wall') ? (p.t.endsWith('r') ? '#c23a26' : '#ef6a4c') : `var(--${p.t})`} />)}</g>)}
+</svg>

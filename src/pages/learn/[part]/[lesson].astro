@@ -13,6 +13,9 @@ import Quiz, { type Item } from '../../../components/Quiz.tsx';
 import { ALL } from '../../../lib/syllabus.ts';
 import { cssVars, PALETTES } from '../../../lib/palette.ts';
 import { hash } from '../../../lib/models.ts';
+import { STORIES } from '../../../lib/stories.ts';
+import { CASES } from '../../../lib/cases.ts';
+import { SHEETS } from '../../../lib/sheets.ts';
 import { written } from '../../../lib/content.ts';
 
 export async function getStaticPaths() {
@@ -31,6 +34,7 @@ const items: Item[] = d.quiz.map((q) => {
   return { q: q.q, options: order.map((x) => x.o), right: order.findIndex((x) => x.i === 0), why: q.why };
 });
 const pal = PALETTES[l.pi];
+const watch = STORIES.filter((s) => s.lessons.includes(l.id)), solve = CASES.filter((c) => c.lessons.includes(l.id)), sheet = SHEETS.some((s) => s.part === l.part.slug);
 ---
 <Base title={l.title} description={`${d.idea} ${l.covers}.`.slice(0, 300)}>
   <article data-id={l.id} style={cssVars(l.pi)}>
@@ -54,6 +58,11 @@ const pal = PALETTES[l.pi];
       <div class="prose">
         <Content components={{ CodeFrom, Classes, Scene, Sim, Note, Fold, table: Table }} />
         <section class="recap"><h2>Remember this</h2><ul>{d.recap.map((r) => <li>{r}</li>)}</ul></section>
+        {(watch.length > 0 || solve.length > 0 || sheet) && <section class="more"><h2>Practise it</h2><ul>
+          {watch.map((s) => <li>Watch it step by step: <a href={`/scenes/${s.slug}`}>{s.title}</a></li>)}
+          {solve.map((c) => <li>Repair a system: <a href={`/fix/${c.slug}`}>{c.title}</a></li>)}
+          {sheet && <li>One page to keep: <a href={`/cheatsheets/${l.part.slug}`}>{l.part.title}, the cheatsheet</a></li>}
+        </ul></section>}
         {ask && <section class="asked" id="asked"><h2>If you are asked in an interview</h2><p class="q">“{ask.ask}”</p><p>Answer it aloud first. Then compare.</p><Fold title="One strong answer"><p>{ask.say}</p></Fold><p><a href="/interview">More questions, plans and mock interviews</a></p></section>}
         <Quiz client:visible id={l.id} items={items} />
         <div class="done"><button class="btn" id="mark" aria-pressed="false">Mark as finished</button>{next && <a class="btn quiet" href={`/learn/${next.id}`}>Next: {next.title}</a>}</div>
@@ -88,6 +97,7 @@ const pal = PALETTES[l.pi];
   nav ol { margin: 6px 0 0; padding-left: 1.7em; } nav li { padding: 5px 0; line-height: 1.35; } nav a { text-decoration: none; } nav a:hover { text-decoration: underline; } nav a[aria-current] { font-weight: 700; text-decoration: underline; text-decoration-color: var(--go); text-decoration-thickness: 3px; } nav span { color: var(--soft); } nav a.ok::after { content: ' ✓'; color: var(--yes); font-weight: 700; }
   .must { display: inline-block; margin-left: 8px; padding: 1px 10px; border-radius: 8px; background: var(--ink); color: var(--bg); font-weight: 600; text-decoration: none; }
   .asked { margin-top: 3em; } .asked .q { font: 600 1.35rem/1.35 var(--display); margin-block: 0.6em; } .asked > :global(* + *) { margin-top: 0.8em; }
+  .more { margin-top: 3em; } .more ul { margin-top: 0.7em; }
   .recap { margin-top: 3em; } .recap ul { margin-top: 0.7em; }
   .done { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 3em; } .prev { font-size: 1rem; }
   @media (max-width: 1020px) { .body { grid-template-columns: minmax(0, 1fr); gap: 20px; } nav details { position: static; max-height: none; } nav summary { padding: 10px 0; } nav li { padding: 0; } nav li > * { display: block; padding: 9px 0; } nav a.ok::after { content: ' ✓'; } }

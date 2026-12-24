@@ -1,0 +1,35 @@
+---
+import Base from '../../layouts/Base.astro';
+import { SHEETS } from '../../lib/sheets.ts';
+import { ALL, PARTS } from '../../lib/syllabus.ts';
+const title = new Map(ALL.map((l) => [l.id, l.title])), part = (s: string) => PARTS.find((p) => p.slug === s)!.title;
+const rows = SHEETS.flatMap((s) => s.signs.map((r) => ({ r, part: s.part })));
+---
+<Base title="Cheatsheets" description={`One page for each part of the course, and ${rows.length} signs of trouble with their likely cause and what to try.`}>
+  <div class="wrap page">
+    <h1>Cheatsheets</h1>
+    <p class="intro">One page for each part: the numbers, the choices, the signs of trouble and the questions to ask. They print well too. For the meaning of a single word, there is <a href="/glossary">the glossary</a>.</p>
+    <ul class="list">{SHEETS.map((s) => <li><a href={`/cheatsheets/${s.part}`}>{part(s.part)}</a><span>{s.core}</span></li>)}</ul>
+    <section id="signs">
+      <h2>What are you seeing?</h2>
+      <p class="intro">All {rows.length} signs in one list. Type a word that describes your trouble, such as slow, twice, old or bill.</p>
+      <p class="find"><input id="word" type="search" placeholder="slow" aria-label="Search the signs" autocomplete="off" /><span id="n" role="status"></span></p>
+      <div class="table"><table class="signs"><thead><tr><th>You see</th><th>The likely cause</th><th>Try this</th><th>Lesson</th></tr></thead>
+        <tbody>{rows.map(({ r, part: p }) => <tr data-t={`${r.slice(0, 3).join(' ')} ${title.get(r[3])} ${part(p)}`.toLowerCase()}><td><b>{r[0]}</b></td><td data-h="The likely cause">{r[1]}</td><td data-h="Try this">{r[2]}</td><td><a href={`/learn/${r[3]}`}>{title.get(r[3])}</a></td></tr>)}</tbody></table></div>
+      <p id="none" hidden>Nothing fits. Try a shorter word, or describe what people notice.</p>
+    </section>
+  </div>
+</Base>
+<script>
+  const word = document.getElementById('word') as HTMLInputElement, rows = [...document.querySelectorAll<HTMLElement>('[data-t]')];
+  word.addEventListener('input', () => {
+    const w = word.value.toLowerCase().split(/\s+/).filter(Boolean);
+    let n = 0; for (const r of rows) { const on = w.every((x) => r.dataset.t!.includes(x)); r.hidden = !on; if (on) n++; }
+    document.getElementById('n')!.textContent = w.length ? `${n} of ${rows.length} fit` : ''; document.getElementById('none')!.hidden = n > 0;
+  });
+</script>
+<style>
+  .page { padding-block: clamp(36px, 5vw, 70px) 100px; } h1 { font-size: clamp(2.5rem, 1.6rem + 3vw, 4.2rem); } h2 { font-size: clamp(1.8rem, 1.3rem + 1.8vw, 2.7rem); } .intro { max-width: 62ch; margin-top: 0.8em; font-size: 1.12rem; }
+  .list { list-style: none; padding: 0; margin: 2.4em 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 26px clamp(26px, 4vw, 56px); } .list li { display: grid; align-content: start; gap: 4px; } .list a { font: 600 1.35rem/1.25 var(--display); padding-block: 5px; word-spacing: 0.08em; } .list span { color: var(--soft); line-height: 1.5; }
+  #signs { margin-top: clamp(56px, 7vw, 96px); scroll-margin-top: 84px; } .find { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-block: 1.4em; } .find input { flex: 0 1 420px; min-height: 52px; padding: 8px 18px; border: 2px solid var(--line); border-radius: 12px; background: var(--bg); font-size: 1.1rem; }
+</style>

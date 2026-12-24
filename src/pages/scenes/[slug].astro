@@ -1,0 +1,18 @@
+---
+import Base from '../../layouts/Base.astro';
+import Player from '../../components/story/Player.tsx';
+import Onward from '../../components/story/Onward.astro';
+import { STORIES } from '../../lib/stories.ts';
+import { ALL, PARTS } from '../../lib/syllabus.ts';
+import { cssVars } from '../../lib/palette.ts';
+export const getStaticPaths = () => STORIES.map((s, i) => ({ params: { slug: s.slug }, props: { s, next: STORIES[i + 1] } }));
+const { s, next } = Astro.props;
+const pi = PARTS.findIndex((p) => p.slug === s.look);
+---
+<Base title={s.title} description={s.idea}>
+  <article class="wrap show" style={cssVars(pi)}>
+    <header><p><a href="/scenes">Step by step</a></p><h1>{s.title}</h1><p class="idea">{s.idea}</p></header>
+    <Player client:load id={`scenes/${s.slug}`} map={s.map} shots={s.shots} />
+    <Onward lessons={s.lessons.map((id) => ALL.find((l) => l.id === id)!)} part={PARTS[pi]} next={next && { href: `/scenes/${next.slug}`, title: next.title }} shots={s.shots} />
+  </article>
+</Base>

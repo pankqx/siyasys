@@ -1,0 +1,46 @@
+---
+import Base from '../layouts/Base.astro';
+import Thumb from '../components/story/Thumb.astro';
+import { STORIES } from '../lib/stories.ts';
+import { PRODUCTS } from '../lib/grow.ts';
+import { CASES } from '../lib/cases.ts';
+import { SHEETS } from '../lib/sheets.ts';
+import { cssVars, PALETTES } from '../lib/palette.ts';
+const pic = (list: { slug: string; map: string }[], slug: string) => list.find((x) => x.slug === slug)!.map;
+const ways = [
+  { href: '/scenes', title: 'Watch it step by step', text: 'Click through a story in which one picture keeps changing: a sale day, a lost message, an alarm at night. The best beginning if an idea is new to you.', small: `${STORIES.length} scenes, about 3 minutes each`, look: 2, map: pic(STORIES, 'sale-day'), show: STORIES.find((s) => s.slug === 'sale-day')!.shots.at(-1)!.show, group: 'scenes', n: STORIES.length, word: 'seen' },
+  { href: '/grow', title: 'Grow a product', text: 'Lead a shop, a chat, a video platform or a food delivery from its first users to millions. See what each stage needs, and above all what it does not need yet.', small: `${PRODUCTS.length} products with 5 stages each`, look: 5, map: pic(PRODUCTS, 'shop'), show: PRODUCTS[0].shots[2].show, group: 'grow', n: PRODUCTS.length, word: 'grown' },
+  { href: '/fix', title: 'Fix it', text: 'A system is in trouble. You read what people say, find the guilty part and choose the first repair. This is the skill that cannot be learned by reading.', small: `${CASES.length} cases in 3 levels`, look: 8, map: pic(CASES, 'one-of-three'), show: CASES[0].sick.show, group: 'fix', n: CASES.length, word: 'repaired' },
+];
+---
+<Base title="Practice" description="Four ways to practise system design: moving scenes, growing products, broken systems to repair, and simulators to play with.">
+  <header class="wrap head">
+    <h1>Practice</h1>
+    <p>Reading gives you words. Here you use them. Watch an idea at work, let a product grow, repair a broken system, or play with one single machine until it gives up.</p>
+  </header>
+  {ways.map((w) => (
+    <section style={`${cssVars(w.look)};color:${PALETTES[w.look].ink}`}>
+      <div class="wrap row">
+        <Thumb map={w.map} show={w.show} />
+        <div><h2><a href={w.href}>{w.title}</a></h2><p>{w.text}</p><p class="go"><a class="btn" href={w.href}>{w.title}</a><span data-group={w.group} data-n={w.n} data-word={w.word}>{w.small}</span></p></div>
+      </div>
+    </section>
+  ))}
+  <div class="wrap rest">
+    <div><h2><a href="/lab">The lab</a></h2><p>Small simulators with controls that you can push to the end: overload a system, fill a cache, move keys around a ring.</p></div>
+    <div><h2><a href="/cheatsheets">Cheatsheets</a></h2><p>{SHEETS.length} single pages to keep beside you, and one long list: what you see, what it probably is, and what to try.</p></div>
+    <div><h2><a href="/projects">Projects</a></h2><p>Real programs in Python that you run, attack and repair on your own computer.</p></div>
+  </div>
+</Base>
+<script>
+  import { read } from '../lib/progress.ts';
+  const seen = Object.keys(read().seen ?? {});
+  document.querySelectorAll<HTMLElement>('[data-group]').forEach((e) => { const n = seen.filter((id) => id.startsWith(`${e.dataset.group}/`)).length; if (n) e.textContent = `${n} of ${e.dataset.n} ${e.dataset.word}`; });
+</script>
+<style>
+  .head { padding-block: clamp(40px, 6vw, 84px); } h1 { font-size: clamp(2.5rem, 1.6rem + 3vw, 4.2rem); } .head p { max-width: 62ch; margin-top: 1em; font-size: 1.15rem; }
+  section { background: linear-gradient(var(--sky0), var(--sky1)); padding-block: clamp(40px, 5vw, 72px); } .row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(24px, 6vw, 90px); align-items: center; } section:nth-of-type(even) .row > :first-child { order: 2; } .row :global(.thumb) { width: 100%; max-height: 330px; }
+  h2 { font-size: clamp(1.9rem, 1.4rem + 1.7vw, 2.9rem); } h2 a { text-decoration: none; } h2 a:hover { text-decoration: underline; } .row p { margin-top: 0.8em; max-width: 52ch; font-size: 1.12rem; } .row .go { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-top: 1.4em; font-size: 1rem; }
+  .rest { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 34px clamp(28px, 4vw, 60px); padding-block: clamp(48px, 7vw, 90px); } .rest h2 { font-size: 1.7rem; } .rest h2 a { text-decoration: underline; text-decoration-thickness: 2px; } .rest p { margin-top: 0.6em; }
+  @media (max-width: 760px) { .row, .rest { grid-template-columns: minmax(0, 1fr); } section:nth-of-type(even) .row > :first-child { order: 0; } .row :global(.thumb) { max-height: 220px; } }
+</style>

@@ -12,7 +12,7 @@
 import { P, U, KINDS, shape, slab, box, type Face, type Kind, type Pt } from './iso.ts';
 
 export type Node = { id: string; kind: Kind; x: number; y: number; label: string; state?: string };
-export type Edge = { a: string; b: string; op: '>' | '~' | 'x'; label?: string };
+export type Edge = { a: string; b: string; op: '>' | '~' | 'x'; label?: string; heavy?: boolean };
 export type Parsed = { nodes: Node[]; edges: Edge[] };
 
 export function parse(src: string): Parsed {
@@ -66,7 +66,7 @@ export function road(pts: [number, number][], w = 0.3): Face[] {
 export type Drawn = {
   view: [number, number, number, number];
   roads: Face[][]; buildings: { node: Node; faces: Face[] }[];
-  orbs: { d: string; op: Edge['op']; step: number; len: number }[];
+  orbs: { d: string; op: Edge['op']; step: number; len: number; heavy?: boolean }[];
   steps: number;
   labels: { x: number; y: number; text: string; state?: string }[];
   /** Words beside a road. Several steps on the same road share one card. */
@@ -93,7 +93,7 @@ export function draw({ nodes, edges }: Parsed): Drawn {
     let len = 0;
     for (let i = 1; i < px.length; i++) len += Math.hypot(px[i][0] - px[i - 1][0], px[i][1] - px[i - 1][1]);
     if (e.op === '>') step++;
-    if (e.op !== 'x') orbs.push({ d: 'M' + px.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L'), op: e.op, step: step - 1, len });
+    if (e.op !== 'x') orbs.push({ d: 'M' + px.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L'), op: e.op, step: step - 1, len, heavy: e.heavy });
     // Middle of the longest leg.
     let bi = 1, bl = 0;
     for (let i = 1; i < px.length; i++) { const l = Math.hypot(px[i][0] - px[i - 1][0], px[i][1] - px[i - 1][1]); if (l > bl) { bl = l; bi = i; } }

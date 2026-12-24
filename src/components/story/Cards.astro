@@ -1,0 +1,27 @@
+---
+import Thumb from './Thumb.astro';
+import { PARTS } from '../../lib/syllabus.ts';
+import { cssVars, PALETTES } from '../../lib/palette.ts';
+interface Props { base: 'scenes' | 'grow' | 'fix'; cards: { slug: string; title: string; line: string; look: string; map: string; show: string; small?: string }[] }
+const { base, cards } = Astro.props;
+---
+<ul class="cards">{cards.map((c) => { const pi = PARTS.findIndex((p) => p.slug === c.look); return (
+  <li><a href={`/${base}/${c.slug}`} style={`${cssVars(pi)};color:${PALETTES[pi].ink}`} data-seen={`${base}/${c.slug}`}>
+    <Thumb map={c.map} show={c.show} />
+    <span><b>{c.title}</b><span>{c.line}</span><small>{c.small ?? PARTS[pi].title}<em></em></small></span>
+  </a></li>
+); })}</ul>
+<script>
+  import { read } from '../../lib/progress.ts';
+  const seen = read().seen ?? {};
+  document.querySelectorAll<HTMLElement>('[data-seen]').forEach((a) => {
+    const id = a.dataset.seen!, v = seen[id];
+    if (v) a.querySelector('em')!.textContent = id.startsWith('fix/') ? `✓ repaired, ${v - 1} of 2 at the first try` : '✓ seen to the end';
+  });
+</script>
+<style>
+  .cards { list-style: none; margin: 2em 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 22px; }
+  .cards a { display: flex; flex-direction: column; gap: 14px; height: 100%; padding: 22px; border-radius: var(--round); background: linear-gradient(var(--sky0), var(--sky1)); text-decoration: none; }
+  .cards :global(.thumb) { height: 190px; width: 100%; transition: transform 0.3s; } @media (hover: hover) { .cards a:hover :global(.thumb) { transform: translateY(-6px); } .cards a:hover b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.15em; } }
+  .cards a > span { display: grid; gap: 6px; margin-top: auto; } .cards b { font: 600 1.4rem/1.18 var(--display); word-spacing: 0.08em; } .cards span span { line-height: 1.45; } .cards small { font-size: 0.95rem; font-weight: 600; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; } .cards em { font-style: normal; }
+</style>

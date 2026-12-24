@@ -7,7 +7,7 @@ const over = (a: Box, b: Box, gap = 3) =>
   Math.max(0, Math.min(a.x + a.w / 2, b.x + b.w / 2) - Math.max(a.x - a.w / 2, b.x - b.w / 2) + gap) *
   Math.max(0, Math.min(a.y + a.h / 2, b.y + b.h / 2) - Math.max(a.y - a.h / 2, b.y - b.h / 2) + gap);
 
-function settle(stage: HTMLElement) {
+export function settle(stage: HTMLElement) {
   const all = [...stage.querySelectorAll<HTMLElement>('.tag')];
   for (const t of all) { t.style.marginLeft = t.style.marginTop = ''; }
   if (!small.matches) return;
@@ -36,7 +36,7 @@ function settle(stage: HTMLElement) {
   }
 }
 
-const small = matchMedia('(max-width: 600px)');
+const small = typeof matchMedia === 'undefined' ? { matches: false } : matchMedia('(max-width: 600px)'); // pages are also drawn at build time
 let started = false;
 export function tidy() {
   if (started) return;

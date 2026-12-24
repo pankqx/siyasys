@@ -46,10 +46,10 @@ const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : un
         <nav aria-label="Main" id="links">
           <a href="/course" aria-current={path.startsWith('/course') || path.startsWith('/learn') ? 'page' : undefined}>Course</a>
           <a href="/path" aria-current={path.startsWith('/path') ? 'page' : undefined}>Path</a>
+          <a href="/practice" aria-current={['/practice', '/scenes', '/grow', '/fix', '/lab'].some((x) => path.startsWith(x)) ? 'page' : undefined}>Practice</a>
           <a href="/projects" aria-current={path.startsWith('/projects') ? 'page' : undefined}>Projects</a>
           <a href="/interview" aria-current={path.startsWith('/interview') ? 'page' : undefined}>Interview</a>
-          <a href="/lab" aria-current={path.startsWith('/lab') ? 'page' : undefined}>Lab</a>
-          <a href="/glossary" aria-current={path.startsWith('/glossary') ? 'page' : undefined}>Glossary</a>
+          <a href="/cheatsheets" aria-current={path.startsWith('/cheatsheets') ? 'page' : undefined}>Cheatsheets</a>
         </nav>
         <div style="display:flex">
           <button class="icon" id="find" aria-label="Search the course"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg></button>
@@ -62,7 +62,7 @@ const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : un
     <footer class="foot">
       <div class="wrap">
         <p>SIYASYS is free. Your progress stays in this browser.</p>
-        <a href="/course">Syllabus</a><a href="/path">Path to mastery</a><a href="/projects">Projects</a><a href="/interview">Interview</a><a href="/lab">Lab</a><a href="/glossary">Glossary</a>
+        <a href="/course">Syllabus</a><a href="/path">Path to mastery</a><a href="/practice">Practice</a><a href="/projects">Projects</a><a href="/interview">Interview</a><a href="/lab">Lab</a><a href="/cheatsheets">Cheatsheets</a><a href="/glossary">Glossary</a>
       </div>
     </footer>
     <Search />

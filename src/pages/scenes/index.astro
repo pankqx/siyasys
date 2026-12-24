@@ -1,0 +1,14 @@
+---
+import Base from '../../layouts/Base.astro';
+import Cards from '../../components/story/Cards.astro';
+import { STORIES } from '../../lib/stories.ts';
+const cards = STORIES.map((s) => ({ slug: s.slug, title: s.title, line: s.idea, look: s.look, map: s.map, show: s.shots[s.shots.length - 1].show }));
+---
+<Base title="Step by step" description={`${STORIES.length} moving scenes about system design. Each click changes one picture, and live numbers show what it did.`}>
+  <div class="wrap page">
+    <h1>Step by step</h1>
+    <p class="intro">One picture, about eight clicks. With each click something happens, and the numbers show what it changed. In between you are asked what you would do. There is one scene for each part of the course, and you need no preparation.</p>
+    <Cards base="scenes" cards={cards} />
+  </div>
+</Base>
+<style>.page { padding-block: clamp(36px, 5vw, 70px) 100px; } h1 { font-size: clamp(2.5rem, 1.6rem + 3vw, 4.2rem); } h2 { font-size: clamp(1.7rem, 1.3rem + 1.4vw, 2.4rem); margin-top: 1.6em; } .intro { max-width: 62ch; margin-top: 0.8em; font-size: 1.15rem; }</style>

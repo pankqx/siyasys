@@ -1,0 +1,26 @@
+---
+import type { Shot } from '../../lib/shots.ts';
+import type { ALL, Part } from '../../lib/syllabus.ts';
+import { SHEETS } from '../../lib/sheets.ts';
+interface Props { lessons: (typeof ALL)[number][]; part?: Part; next?: { href: string; title: string }; shots?: Shot[]; back?: { href: string; title: string } }
+const { lessons, part, next, shots, back } = Astro.props;
+---
+<div class="onward">
+  <div><h2>Read more about it</h2><ul>{lessons.map((l) => <li><a href={`/learn/${l.id}`}>{l.title}</a></li>)}</ul></div>
+  <div>
+    <h2>Go on</h2>
+    <ul>
+      {next && <li>Next: <a href={next.href}>{next.title}</a></li>}
+      {part && SHEETS.some((s) => s.part === part.slug) && <li>Cheatsheet: <a href={`/cheatsheets/${part.slug}`}>{part.title}</a></li>}
+      {back ? <li><a href={back.href}>{back.title}</a></li> : <li><a href="/practice">All ways to practise</a></li>}
+    </ul>
+  </div>
+  {shots && <details class="fold all"><summary>Read all the steps as text</summary><div><ol>{shots.map((s) => <li><b>{s.title}.</b> {s.text}</li>)}</ol></div></details>}
+</div>
+<style is:global>
+  .show { padding-block: clamp(26px, 3vw, 44px) 90px; }
+  .show > header { margin-bottom: clamp(18px, 2.4vw, 32px); } .show > header h1 { font-size: clamp(2rem, 1.4rem + 2.2vw, 3.3rem); margin-block: 0.1em 0.3em; } .show > header .idea { max-width: 64ch; font-size: 1.15rem; }
+  .onward { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px clamp(28px, 5vw, 70px); margin-top: clamp(44px, 6vw, 80px); padding-top: clamp(28px, 3vw, 44px); border-top: 2px solid var(--line); }
+  .onward h2 { font-size: 1.5rem; } .onward ul { list-style: none; margin: 0.6em 0 0; padding: 0; } .onward li a { display: inline-block; padding-block: 7px; } .onward .all { grid-column: 1 / -1; max-width: 860px; } .onward ol { margin: 0; padding-left: 1.4em; } .onward ol li + li { margin-top: 0.7em; }
+  @media (max-width: 700px) { .onward { grid-template-columns: minmax(0, 1fr); } }
+</style>

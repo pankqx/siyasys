@@ -45,7 +45,7 @@ button, input, select { font: inherit; color: inherit; }
 :root:not([data-theme='dark']) .sun, :root[data-theme='dark'] .moon { display: none; }
 .icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .foot { padding-block: 40px; border-top: 1px solid var(--line); font-size: 1rem; color: var(--soft); }
-.foot .wrap { display: flex; flex-wrap: wrap; gap: 14px 34px; align-items: center; }
+.foot .wrap { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; }
 .foot p { margin-right: auto; } .foot a { padding-block: 9px; }
 @media (max-width: 560px) {
   .bar .wrap { gap: 6px; justify-content: space-between; } .brand { min-width: max-content; }
@@ -140,3 +140,7 @@ details.fold > div { padding: 0 22px 20px; } details.fold > div > * + * { margin
 .quiz .opt.right { background: var(--yes-bg); border-color: var(--yes); }
 .quiz .opt.wrong { background: var(--no-bg); border-color: var(--no); }
 .quiz .why { margin-top: 10px; padding: 2px 4px; } .quiz .why b { color: var(--yes); } .quiz .why.miss b { color: var(--no); }
+
+/* Tables of signs: what you see, why, and what to try. On a phone, each row becomes a small block. */
+.signs th:first-child { width: 30%; } .signs td:last-child { font-size: 0.95rem; }
+@media (max-width: 760px) { .signs thead { display: none; } .signs, .signs tbody, .signs tr, .signs td { display: block; } .signs tr { padding-block: 14px; border-bottom: 1px solid var(--line); } .signs td { border: 0; padding: 2px 0; } .signs [data-h]::before { content: attr(data-h) ': '; color: var(--soft); } .signs td:last-child a { display: inline-block; padding-block: 8px; } }

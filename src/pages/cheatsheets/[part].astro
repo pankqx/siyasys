@@ -1,0 +1,48 @@
+---
+import Base from '../../layouts/Base.astro';
+import { SHEETS } from '../../lib/sheets.ts';
+import { STORIES } from '../../lib/stories.ts';
+import { CASES } from '../../lib/cases.ts';
+import { ALL, PARTS } from '../../lib/syllabus.ts';
+import { cssVars, PALETTES } from '../../lib/palette.ts';
+export const getStaticPaths = () => SHEETS.map((s, i) => ({ params: { part: s.part }, props: { s, prev: SHEETS[i - 1], next: SHEETS[i + 1] } }));
+const { s, prev, next } = Astro.props;
+const pi = PARTS.findIndex((p) => p.slug === s.part), part = PARTS[pi], name = (slug: string) => PARTS.find((p) => p.slug === slug)!.title, title = new Map(ALL.map((l) => [l.id, l.title]));
+const watch = STORIES.filter((x) => x.look === s.part), solve = CASES.filter((x) => x.look === s.part);
+---
+<Base title={`${part.title}: cheatsheet`} description={s.core}>
+  <article class="sheet" style={cssVars(pi)}>
+    <header style={`color:${PALETTES[pi].ink}`}><div class="wrap"><p><a href="/cheatsheets">Cheatsheets</a></p><h1>{part.title}</h1><p class="core">{s.core}</p></div></header>
+    <div class="wrap grid">
+      <section><h2>Good to know</h2><dl>{s.facts.map(([a, b]) => <div><dt>{a}</dt><dd>{b}</dd></div>)}</dl></section>
+      <section><h2>{s.choose.q}</h2><dl>{s.choose.rows.map(([a, b]) => <div><dt class="light">{a}</dt><dd class="strong">{b}</dd></div>)}</dl></section>
+      <section class="wide"><h2>What you see, and what to try</h2>
+        <div class="table"><table class="signs"><thead><tr><th>You see</th><th>The likely cause</th><th>Try this</th><th>Lesson</th></tr></thead>
+          <tbody>{s.signs.map((r) => <tr><td><b>{r[0]}</b></td><td data-h="The likely cause">{r[1]}</td><td data-h="Try this">{r[2]}</td><td><a href={`/learn/${r[3]}`}>{title.get(r[3])}</a></td></tr>)}</tbody></table></div></section>
+      <section class="wide"><h2>Questions to ask</h2><ul>{s.ask.map((q) => <li>{q}</li>)}</ul></section>
+      <nav class="wide" aria-label="Go on">
+        <button type="button" class="btn" id="print">Print this page</button>
+        <a class="btn quiet" href={`/course#${part.slug}`}>The lessons of this part</a>
+        <ul>
+          {watch.map((x) => <li>Watch: <a href={`/scenes/${x.slug}`}>{x.title}</a></li>)}
+          {solve.map((x) => <li>Repair: <a href={`/fix/${x.slug}`}>{x.title}</a></li>)}
+          {prev && <li>Before: <a href={`/cheatsheets/${prev.part}`}>{name(prev.part)}</a></li>}
+          {next && <li>Next: <a href={`/cheatsheets/${next.part}`}>{name(next.part)}</a></li>}
+        </ul>
+      </nav>
+    </div>
+  </article>
+</Base>
+<script>document.getElementById('print')!.addEventListener('click', () => print());</script>
+<style>
+  header { background: linear-gradient(var(--sky0), var(--sky1)); padding-block: clamp(28px, 3.6vw, 50px); } h1 { font-size: clamp(2.3rem, 1.5rem + 2.9vw, 3.9rem); margin-block: 0.15em 0.3em; } .core { font-size: 1.28rem; line-height: 1.45; max-width: 52ch; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(34px, 4vw, 56px) clamp(30px, 5vw, 76px); padding-block: clamp(32px, 4vw, 56px) 90px; } .wide { grid-column: 1 / -1; } h2 { font-size: 1.6rem; }
+  dl { margin: 0.6em 0 0; } dl div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--line); line-height: 1.4; } dt { font-weight: 700; } dd { margin: 0; } dt.light { font-weight: 400; } dd.strong { font-weight: 700; }
+  section ul { padding-left: 1.2em; margin: 0.6em 0 0; } section li::marker { color: var(--go); } section li + li { margin-top: 0.3em; }
+  nav { display: flex; flex-wrap: wrap; gap: 12px; } nav ul { flex-basis: 100%; list-style: none; padding: 0; margin: 0.6em 0 0; } nav li a { display: inline-block; padding-block: 6px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  @media print {
+    @page { margin: 12mm; } :global(.bar), :global(.foot), nav, header p:first-child, .sheet :global(th:last-child), .sheet :global(td:last-child) { display: none !important; } :global(:root), :global(body) { background: #fff !important; color: #000 !important; font-size: 11.500px !important; line-height: 1.4 !important; }
+    header { background: none; color: #000 !important; padding: 0; } h1 { font-size: 26px; } h2 { font-size: 15px; } .core { font-size: 14px; } .grid { gap: 16px 28px; padding: 12px 0 0; } .wrap { padding: 0; } dl div { padding: 3px 0; } section :global(table) { font-size: inherit; } section :global(td), section :global(th) { padding-block: 4px; }
+  }
+</style>
