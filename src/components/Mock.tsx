@@ -18,7 +18,7 @@ export default function Mock({ tasks }: { tasks: Task[] }) {
   return (
     <section class="sim mock">
       {!began && <>
-        <label class="pick"><span>Task</span><select value={i} onChange={(e) => other(+e.currentTarget.value)}>{[false, true].map((c) => <optgroup label={c ? 'Low-level design: classes and code' : 'System design'}>{tasks.map((x, n) => !!x.classes === c && <option value={n}>{x.task.replace(/^Design (the classes for |the seat booking of |the lift system of )?(an? |the )?/, '').replace(/\.$/, '').replace(/^./, (c) => c.toUpperCase())}{past[x.id] ? ` (last time ${past[x.id]})` : ''}</option>)}</optgroup>)}</select></label>
+        <label class="pick"><span>Task</span><select value={i} onChange={(e) => other(+e.currentTarget.value)}>{[false, true].map((c) => <optgroup label={c ? 'Low-level design: classes and code' : 'System design'}>{tasks.map((x, n) => !!x.classes === c && <option value={n}>{x.task.replace(/^Design (the classes for )?(an? |the )?/, '').replace(/\.$/, '').replace(/^./, (c) => c.toUpperCase())}{past[x.id] ? ` (last time ${past[x.id]})` : ''}</option>)}</optgroup>)}</select></label>
         <h3>{t.task}</h3>
         <p>Take a sheet of paper and speak aloud. The clock runs for 45 minutes and tells you which step you should be at. Do not open the lesson before.</p>
         <div class="tries"><button type="button" class="btn" onClick={start}>Start the clock</button><button type="button" class="btn quiet" onClick={() => other((i + 1 + Math.floor(Math.random() * (tasks.length - 1))) % tasks.length)}>Surprise me</button></div>
