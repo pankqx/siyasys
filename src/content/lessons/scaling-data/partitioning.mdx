@@ -1,0 +1,108 @@
+---
+minutes: 12
+idea: "When one machine cannot hold the data or the writes, cut the data into slices. The key you cut by decides everything."
+recap:
+  - "Copies share out reads. Shards share out writes and storage."
+  - "Range sharding keeps neighbours together, and hash sharding spreads them evenly."
+  - "A good key has many values, spreads load evenly, and appears in most queries."
+  - "Sharding is costly to live with, so use up the simpler steps first."
+quiz:
+  - q: "Orders are split by date, one shard for each month. What happens this month?"
+    options:
+      - "All new writes hit a single shard while the others rest"
+      - "Writes spread evenly"
+      - "Old orders disappear"
+    why: "Time always moves forward, so the newest shard takes everything. You have many machines and the write speed of one."
+  - q: "Which key suits a chat app that mostly asks for \"the latest messages in this conversation\"?"
+    options:
+      - "The conversation ID"
+      - "The message time"
+      - "The sender's country"
+    why: "Each conversation then lives in one place, so the main question visits one shard, and there are millions of conversations to spread."
+  - q: "What should you try before sharding?"
+    options:
+      - "Better indexes, a cache, read copies and a bigger machine"
+      - "A new programming language"
+      - "Splitting the app into microservices"
+    why: "Each of these is easier to undo. Sharding changes how every query works."
+---
+
+A library has outgrown its building. You open four buildings. Which books go where? By the author's first letter? By year? At random? A reader standing at the door needs to know which building to walk to.
+
+Cutting data into slices is called **partitioning**. When each slice lives on its own machine, it is usually called **sharding**.
+
+## Are you sure?
+
+Sharding is powerful, and you live with it every day afterwards. Go through this list first:
+
+1. Fix the slow queries and add the right indexes.
+2. Put a cache in front of hot reads.
+3. Add followers for reading.
+4. Move old data and large files elsewhere.
+5. Buy a bigger machine. Really. They are enormous now.
+
+If writes or storage are **still** too much for one machine, it is time.
+
+## Three ways to cut
+
+**By range.** Names A to F here, G to M there. Neighbours stay together, so "all orders from March" is quick. But ranges fill unevenly, and if the key is a time, all new data goes to the last one.
+
+**By hash.** Turn the key into a number and let that decide. The spread is even, but neighbours are torn apart, so a range question must visit everyone.
+
+**By directory.** Keep a table that says where each customer lives. You can move anyone at any time, and give a giant its own machine. But the table is now something that must never fail, and each request needs it, so it is cached everywhere.
+
+<Scene d={`
+a: server 0,0 "Your app"
+r: gate 4.6,0 "Router"
+s: db 9.4,-3.6 "Shard 1"
+t: db 9.4,0 "Shard 2"
+u: db 8,5.4 "Shard 3"
+a > r "orders of customer 7"
+r > t "customer 7 lives here"
+r ~ s
+r ~ u
+`} caption="The router knows the rule. The best questions go to exactly one shard." />
+
+## The key decides everything
+
+Pick a key for an online shop and watch what happens.
+
+<Sim name="shard-key" />
+
+A good shard key passes three tests:
+
+- **Many different values.** Millions of customers, yes. Three order states, no.
+- **Even load.** No single value is far busier than the others.
+- **Present in most questions.** If your main queries include it, each visits one shard.
+
+For many products, the answer is "the customer" or "the workspace". Most questions are asked on behalf of one of them.
+
+Keys can also have two parts. In a chat app, the **conversation** decides the shard and the **time** sorts messages within it. You get an even spread and quick ranges together.
+
+## What becomes harder
+
+| Was easy | Is now |
+|---|---|
+| Joining any two tables | Easy only if both are on the same shard |
+| A transaction over any rows | Easy only inside one shard |
+| A unique email for everyone | Needs a separate table to check |
+| A counter for IDs | Needs IDs that can be made anywhere, such as UUIDv7 |
+| One backup, one upgrade | Many |
+
+So keep things that belong together **on the same shard**. If orders, order items and invoices all use the customer ID as their key, then nearly everything about one customer still works as it did before.
+
+<Note title="Slice more finely than you need">
+Do not create 4 shards on 4 machines. Create 256 or 1,024 small **logical** shards and spread them over 4 machines. When you add a fifth machine, you move some whole slices, and no key ever changes its slice.
+</Note>
+
+<Note kind="trap" title="A key you cannot change">
+The shard key is written into the place where each row lives. Changing it later means moving everything. Spend a week choosing it. It is one of the few decisions in system design that is truly expensive to reverse.
+</Note>
+
+<Fold title="Practice: choose a shard key for a photo app">
+The main questions are "photos by this person" and "this one photo".
+
+Shard by **owner**. A profile page then visits one shard. But how do you find a single photo when you know only its ID? Put the shard number, or the owner's ID, **inside** the photo ID. Instagram did this early on: each ID holds a time, a logical shard number and a small counter. Any server can look at an ID and know at once where to go.
+
+And the home feed, with photos from 300 different people? That would visit many shards, so it is prepared in advance, which is the subject of the news feed case study.
+</Fold>

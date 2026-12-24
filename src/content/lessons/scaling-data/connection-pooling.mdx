@@ -1,0 +1,110 @@
+---
+minutes: 9
+idea: "Each database connection costs memory and attention. Share a small number of them among many requests."
+recap:
+  - "Opening a connection is slow, so keep some open and lend them out."
+  - "A database works fastest with surprisingly few busy connections."
+  - "Total connections = app servers × pool size, and it grows quietly as you scale."
+  - "A pooler such as PgBouncer lets thousands of clients share a few dozen real connections."
+quiz:
+  - q: "The database has 16 cores and is slow with 100 busy connections. You raise the limit to 500. What probably happens?"
+    options:
+      - "It becomes slower still"
+      - "It becomes five times quicker"
+      - "Nothing changes"
+    why: "Sixteen cores can run about sixteen things at once. The rest only get in each other's way."
+  - q: "Each server has a pool of 20, and autoscaling goes from 10 to 60 servers. How many connections may the database see?"
+    options:
+      - "1,200"
+      - "200"
+      - "20"
+    why: "60 × 20 = 1,200. Pools multiply with servers, which is why databases often fall over just as an app is growing."
+  - q: "With a transaction-mode pooler, what may break?"
+    options:
+      - "Features that belong to a session, such as temporary settings and session locks"
+      - "Ordinary SELECT statements"
+      - "All transactions"
+    why: "Your next transaction may use a different real connection, so anything remembered by the last one is gone."
+---
+
+A bank branch has eight clerks. When 500 people come in, the bank does not hire 500 clerks for the afternoon. It puts up a rope, and people wait a moment for the next free clerk. Everyone is served sooner than in a crowd at the counter.
+
+Databases need that rope more than almost anything else.
+
+## What a connection costs
+
+Opening one takes several round trips: TCP, then TLS, then the password. That can be 20 to 50 ms, to run a query that takes 1 ms.
+
+And it keeps costing while it is open. In PostgreSQL, each connection is a whole operating-system **process**, using several megabytes of memory. Five thousand of them use a great deal of memory before doing any work.
+
+So applications keep a **pool**: a handful of open connections, lent out and returned.
+
+```js
+const pool = new Pool({ max: 10, connectionTimeoutMillis: 2000 });
+const { rows } = await pool.query('SELECT name FROM users WHERE id = $1', [7]);
+```
+
+## Fewer is quicker
+
+This surprises nearly everyone. A machine with 16 cores can truly work on about 16 things at a time. With 500 busy connections, it spends its time switching between them, and they fight over the same locks and memory.
+
+A well-known starting point is:
+
+```text
+busy connections ≈ cores × 2 + number of disks
+```
+
+For 16 cores, that is about 35. Not 500. A short queue **outside** the database beats a crowd inside it. You met the reason in [queueing](/learn/scaling/finding-bottlenecks): the total work is the same, but there is far less fighting.
+
+## The multiplication
+
+<Scene d={`
+a: server 0,-4 "Server 1, pool of 20"
+b: server 0,0 "Server 2, pool of 20"
+c: server 0,4 "Server 60, pool of 20"
+p: gate 5.6,0 "Pooler"
+d: db 10.4,0 "40 real connections"
+a ~ p
+b ~ p
+c ~ p
+p ~ d
+`} caption="Sixty servers want 1,200 connections. The pooler gives them 40, and hands each one over the moment it is free." />
+
+Each server has a modest pool of 20. Then you scale to 60 servers, and there are 1,200. During a deploy, old and new servers run together, so for a few minutes it is 2,400. Many databases have died exactly like this, at the best moment in the company's life.
+
+Serverless functions are worse still, since a thousand copies may start in seconds, each with a connection of its own.
+
+## A pooler in between
+
+**PgBouncer**, or a managed version such as Amazon RDS Proxy, accepts thousands of cheap client connections and shares a few dozen real ones.
+
+| Mode | A real connection is lent for | Note |
+|---|---|---|
+| Session | As long as the client stays | Safe, but saves little |
+| Transaction | One transaction | The usual choice |
+| Statement | One statement | No multi-step transactions |
+
+In transaction mode, the next transaction may use another connection. So things that live in a session, such as `SET` values, session locks and `LISTEN`, do not work as expected. Check this before switching.
+
+## Leaks and long holders
+
+A pool runs empty for two common reasons:
+
+- **A leak.** Code borrows a connection, an error occurs, and it is never returned. Always give it back in a `finally` block, or use a helper that does.
+- **Holding on while waiting.** Code opens a transaction and then calls another company's server for two seconds. The connection is idle, but nobody else may use it.
+
+Set a limit on **waiting for** a connection, about one or two seconds. Failing quickly is better than having ten thousand requests stand in line for ever.
+
+<Note kind="trap" title="Raising the limit as first aid">
+"Too many connections" appears, someone doubles the limit, and the error goes away for a week. Then the database runs out of memory and takes everything down. The message was a symptom. Look for leaks, slow queries and missing poolers first.
+</Note>
+
+<Fold title="Practice: size the pools">
+Your database has 32 cores and one fast disk. You run 25 app servers. Each request spends about 5 ms in the database, and you expect 6,000 requests a second at peak.
+
+**How many are busy on average?** By Little's law: 6,000 × 0.005 = 30 connections.
+
+**How many should be allowed?** 32 × 2 + 1 = 65. That leaves comfortable room above 30.
+
+**For each server?** 65 ÷ 25 = 2.6. That is awkwardly small, because one server may get a burst while another is idle. So give each server a pool of 10 towards **PgBouncer**, and let PgBouncer hold 60 real connections. Bursts are then shared by everyone, and the database never sees more than 60.
+</Fold>
