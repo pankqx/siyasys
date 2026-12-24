@@ -1,0 +1,5 @@
+keys on each machine: {'Ada': 5195, 'Bo': 6710, 'Cy': 5370, 'Dee': 6344, 'Eli': 6381}
+Cy is down. Writes refused: 0   old answers: 0
+Cy is back with 5370 old values. Neighbours deliver 5370
+old values left on Cy: 0
+A sixth machine joins: 15% of the keys get a new first home

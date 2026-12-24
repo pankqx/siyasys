@@ -1,0 +1,8 @@
+ask 50 machines and wait       half of the pages under     15 ms   slow pages  39.2%   extra requests 0.0%
+ask a second one after 20 ms   half of the pages under     15 ms   slow pages   0.5%   extra requests 1.0%
+
+4 servers, 50% busy: a job waits  0.09 times as long as it takes
+4 servers, 70% busy: a job waits  0.36 times as long as it takes
+4 servers, 80% busy: a job waits  0.75 times as long as it takes
+4 servers, 90% busy: a job waits  1.98 times as long as it takes
+4 servers, 95% busy: a job waits  4.75 times as long as it takes

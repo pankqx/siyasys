@@ -1,0 +1,9 @@
+ask for a: from the database
+ask for b: from the database
+ask for a: from the cache
+ask for c: from the database
+ask for a: from the cache
+ask for b: from the database
+
+200 people, empty cache, simple way:   200 trips to the database
+200 people, empty cache, together:     1 trip to the database

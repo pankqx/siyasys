@@ -1,0 +1,3 @@
+everybody at once, nobody looks     4780 people saw an error of the new version   never stopped
+everybody at once, with a guard      369 people saw an error of the new version   stopped after 45 s
+1%, 10%, 50%, 100%, with a guard      42 people saw an error of the new version   stopped after 172 s

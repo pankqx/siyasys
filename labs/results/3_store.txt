@@ -1,0 +1,4 @@
+tea: 1   cups: 12   spoons: None
+file: 11965 bytes for 2 keys
+after the crash: threw away 10 damaged bytes, tea is still 1
+after tidying up: 46 bytes, tea is still 1

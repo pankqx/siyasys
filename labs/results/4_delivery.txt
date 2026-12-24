@@ -1,0 +1,5 @@
+It should be 1000.
+
+send once                          balance   788   sender unsure about 372   messages 1788
+send until confirmed               balance  1254   sender unsure about   0   messages 2856
+until confirmed, with a memory     balance  1000   sender unsure about   0   messages 2856

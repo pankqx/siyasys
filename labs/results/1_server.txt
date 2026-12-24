@@ -1,0 +1,9 @@
+HTTP/1.1 200 OK
+Content-Type: text/plain
+Content-Length: 21
+Connection: close
+
+Hello from a socket!
+
+8 visitors, one at a time      quickest 0.2 s   slowest 1.6 s
+8 visitors, a helper for each  quickest 0.2 s   slowest 0.2 s
