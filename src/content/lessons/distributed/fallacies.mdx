@@ -1,0 +1,100 @@
+---
+minutes: 10
+idea: "Once two machines must cooperate, some part can fail while the rest carries on, and nobody can be completely sure what happened."
+recap:
+  - "Partial failure is what makes distributed systems different from ordinary programs."
+  - "Silence can mean that the request was lost, the machine is slow, or the reply was lost."
+  - "The eight fallacies are comfortable beliefs about networks, and all of them are false."
+  - "Every remote call needs a timeout, a plan for failure, and safety when repeated."
+quiz:
+  - q: "You call another service and hear nothing for five seconds. Which statement is certain?"
+    options:
+      - "Only that you have not received an answer"
+      - "The other machine has crashed"
+      - "The work was not done"
+    why: "The request, the machine or the reply may be the problem. From your side they look identical."
+  - q: "What is a partial failure?"
+    options:
+      - "Some parts of a system have stopped while others keep working"
+      - "A failure that lasts a short time"
+      - "A failure of less than half the machines"
+    why: "On one computer, a crash usually stops everything. With many, you must handle a world that is half working."
+  - q: "A function call becomes a call to a service in another building. What changes?"
+    options:
+      - "It is thousands of times slower, and it can fail in new ways"
+      - "Only its name"
+      - "Nothing, if the network is good"
+    why: "Even a good network takes about half a millisecond for a round trip, and sometimes it simply does not answer."
+---
+
+Two generals camp on opposite hills. They will win only if they attack at the same time. Their messengers must cross a valley full of enemies. General A sends: "Attack at dawn." Did it arrive? B sends back: "Agreed." Did **that** arrive? However many messengers they send, neither can ever be completely sure.
+
+This old puzzle has been proved to have no solution. It is also a normal Tuesday for your servers.
+
+## What makes it different
+
+On one computer, things mostly work or everything stops. That is simple to reason about.
+
+With many computers, **one part** can fail while the others carry on. Worse, the others may not know. This is **partial failure**, and nearly every idea in this part of the course exists because of it.
+
+<Scene d={`
+a: server 0,0 "You"
+b: server 6,-3.4 "Lost on the way" dead
+c: server 6,1 "Working, but slow"
+d: server 3,6 "Done, reply lost"
+a x b
+a ~ c "still busy..."
+a x d
+`} caption="Three completely different situations. From where you stand, each of them is only silence." />
+
+You cannot tell these apart, and the difference matters. In the third case the payment **has** been made.
+
+## The eight fallacies
+
+In the 1990s, engineers at Sun Microsystems wrote down the beliefs that newcomers bring along. Each one is false.
+
+| We assume | In reality |
+|---|---|
+| The network is reliable | Packets vanish, cables are cut, switches restart |
+| Latency is zero | A nearby round trip costs 0.5 ms, across an ocean 150 ms |
+| Bandwidth is infinite | Large answers fill the pipe |
+| The network is secure | Someone may be listening, even inside |
+| The map never changes | Servers come and go every hour |
+| There is one administrator | Your request crosses the equipment of many companies |
+| Transport costs nothing | Clouds charge for moving data |
+| The network is the same everywhere | Phones, offices and data centres behave differently |
+
+Read the list again when something odd happens. The answer is often in it.
+
+## Machines pause, too
+
+A machine need not crash to disappear. Its program may stop for a few seconds to clean up memory, its virtual machine may be moved, or its disk may hang. Then it wakes up and **carries on as if no time had passed**.
+
+It might still believe that it is the leader. It might finish a job that has already been given to someone else. Many of the nastiest bugs come from machines that were not dead, only asleep.
+
+## Four habits that protect you
+
+1. **Always set a timeout.** Without one, a single silent server can hold all your threads for ever.
+2. **Decide what failure means.** Try again? Use an old value? Tell the person?
+3. **Make it safe to repeat**, since you will not know whether the first try worked. This is [idempotency](/learn/apis/idempotency).
+4. **Give work a number.** With a version or a fencing number, late messages from a sleeper can be recognised and refused.
+
+## How long should a timeout be?
+
+Look at how long answers usually take. If 99.9% come within 200 ms, then waiting 300 to 500 ms is reasonable. Waiting 30 seconds, which many libraries do by default, helps nobody.
+
+A short timeout notices trouble quickly, but gives up on calls that would have worked. A long one is patient, and lets waiting requests pile up. There is no perfect value, only a sensible trade.
+
+<Note kind="trap" title="Making remote calls look local">
+Some tools make a call to another machine look exactly like an ordinary function. It is convenient, and it hides everything that matters. A loop that calls such a function 200 times is suddenly 200 trips across the network. Keep remote calls **visible** in the code.
+</Note>
+
+<Note title="Do you need several machines at all?">
+Every idea here has a cost in complexity. One large server with a good backup avoids nearly all of it. Distribute when you need to: for size, for safety, or for distance. Not because it looks impressive.
+</Note>
+
+<Fold title="Think first: can the two generals ever be sure?">
+No. Suppose that some fixed number of messages were enough. Then look at the **last** one. Its sender does not know whether it arrived, so the plan must work even if it was lost. But then it was not needed, and you can leave it out. Repeat the argument until no messages are left.
+
+So real systems do not look for certainty. They settle for something achievable: B acts as soon as it hears the plan, and A repeats the message until it hears back. Or they let a **majority** decide, so that losing a few messages or machines does not matter. That second idea is the foundation of consensus, which comes later in this part.
+</Fold>

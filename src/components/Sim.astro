@@ -2,11 +2,14 @@
 import './sims/sims.css';
 import { IndexTree, Isolation, Quorum, ShardKey } from './sims/Data.tsx';
 import { Backlog, LogTape } from './sims/Flow.tsx';
+import { Bloom, Election } from './sims/Theory.tsx';
 import Overload from './sims/Overload.tsx';
 import { Balancer, CacheBox, Estimator, HumanTime, Journey, Nines, Queueing, Realtime, Ring, TokenBucket } from './sims/Small.tsx';
-interface Props { name: 'backlog' | 'log-tape' | 'quorum' | 'shard-key' | 'index-tree' | 'isolation' | 'overload' | 'balancer' | 'cache' | 'estimator' | 'human-time' | 'journey' | 'nines' | 'queueing' | 'realtime' | 'ring' | 'token-bucket' }
+interface Props { name: 'bloom' | 'election' | 'backlog' | 'log-tape' | 'quorum' | 'shard-key' | 'index-tree' | 'isolation' | 'overload' | 'balancer' | 'cache' | 'estimator' | 'human-time' | 'journey' | 'nines' | 'queueing' | 'realtime' | 'ring' | 'token-bucket' }
 const { name } = Astro.props;
 ---
+{name === 'bloom' && <Bloom client:visible />}
+{name === 'election' && <Election client:visible />}
 {name === 'backlog' && <Backlog client:visible />}
 {name === 'log-tape' && <LogTape client:visible />}
 {name === 'quorum' && <Quorum client:visible />}

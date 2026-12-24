@@ -1,0 +1,126 @@
+---
+minutes: 14
+idea: "A group of machines agrees by majority. As long as more than half are alive, it can decide, and it never changes its mind."
+recap:
+  - "Raft elects one leader for each numbered term, and the leader puts all changes in order."
+  - "An entry is confirmed once a majority has stored it."
+  - "Any two majorities share a machine, so a new leader always knows what was confirmed."
+  - "Three machines survive one failure, and five survive two."
+quiz:
+  - q: "Why can a confirmed entry never be lost, even if the leader dies?"
+    options:
+      - "A majority has it, a new leader needs votes from a majority, and those groups overlap"
+      - "The leader writes it twice"
+      - "The clients keep a copy"
+    why: "At least one voter knows the entry, and it refuses to vote for a candidate whose log is behind its own."
+  - q: "Five machines are split into groups of 3 and 2. What happens in the group of 2?"
+    options:
+      - "It cannot elect a leader or confirm anything"
+      - "It elects its own leader and continues"
+      - "It takes over from the others"
+    why: "Two is not a majority of five. This is how Raft makes split brain harmless."
+  - q: "Why do machines wait a random time before starting an election?"
+    options:
+      - "So that they rarely all become candidates at once and split the votes"
+      - "To save electricity"
+      - "To let the clocks synchronise"
+    why: "Usually one wakes first, asks for votes, and wins before the others begin."
+---
+
+Five friends share one shopping list, but each keeps a private copy. Phones die, messages are lost, and still the copies must never contradict each other. How would you do it?
+
+A good answer is: elect one person to write the list. Every item is read aloud. As soon as **three of five** have written it down, it counts. If the writer falls asleep, elect another, but only someone whose copy is up to date.
+
+You have just invented **Raft**.
+
+## What consensus means
+
+A group of machines has **consensus** when they agree on a sequence of decisions, and:
+
+- no two of them ever decide differently
+- a decision never changes afterwards
+- they can still decide while a minority is broken
+
+From this, almost anything can be built: locks, leaders, configuration, and whole databases. If each machine applies the same changes in the same order, they all end up in the same state. This is a **replicated state machine**.
+
+## Terms and elections
+
+Time is divided into numbered **terms**. Each has at most one leader.
+
+The leader sends regular heartbeats. If a follower hears nothing for a while, perhaps 150 to 300 ms with some randomness, it becomes a **candidate**. It starts a new term, votes for itself and asks the others.
+
+Each machine votes **once in each term**, and only for a candidate whose log is at least as up to date as its own. Whoever gets a majority leads.
+
+If an old leader wakes up and sees a higher term, it steps down at once.
+
+## Copying the log
+
+<Scene d={`
+c: person 0,0 "Client"
+l: server 4.6,0 "Leader, term 4"
+a: db 9.6,-3.6 "Follower"
+b: db 9.6,0 "Follower"
+c > l "set x to 5"
+l > a "entry 12: x is 5"
+l > b "entry 12: x is 5"
+b > l "stored"
+l > c "done"
+`} caption="The leader and one follower make two of three, which is a majority. The leader can confirm without waiting for the slowest." />
+
+1. The client sends a change to the leader.
+2. The leader adds it to its log and sends it to all followers.
+3. When a **majority** has stored it, the entry is **committed**.
+4. The leader applies it and answers. The followers apply it too.
+
+If a follower was away, the leader finds the last point where both logs agree and sends everything after it. Uncommitted entries that conflict are overwritten.
+
+## Try to break it
+
+<Sim name="election" />
+
+Some experiments:
+
+- Switch off two machines and write. Then switch off a third. What happens?
+- Turn off a machine, write three entries, then make the others fail until the old one could win. Can it?
+- With three machines off, write on a leader, and see that the entry stays unconfirmed.
+
+## Why it is safe
+
+Everything rests on one fact: **any two majorities overlap**. In a group of five, two groups of three must share at least one machine.
+
+An entry was confirmed by a majority. A new leader was elected by a majority. So at least one voter had the entry, and it would not vote for anyone who lacked it.
+
+## How many machines?
+
+| Machines | Majority | May fail |
+|---|---|---|
+| 3 | 2 | 1 |
+| 4 | 3 | 1 |
+| 5 | 3 | 2 |
+| 7 | 4 | 3 |
+
+Four is no better than three, and it is a little slower. Use odd numbers. Five is common for important systems, since you can repair one while another fails. More than seven is rarely useful, because each write must reach more machines.
+
+## Where it lives
+
+etcd, which holds the state of Kubernetes, uses Raft. So do Consul, CockroachDB, TiDB, and Kafka in its newer versions. You will hardly ever write it yourself, and you should not, because the details are treacherous. But you will **use** it, and now you know why it needs three machines and why it stops when two are gone.
+
+<Note kind="trap" title="Three machines, one power socket">
+Raft survives the loss of a minority. If all three machines stand in the same building, they are lost together. Spread them over three zones. And with only **two** buildings, one of them always holds the majority, so losing that one stops you. You need a third place, even if it is tiny.
+</Note>
+
+<Note title="Consensus is slow, so use it sparingly">
+Each decision needs a trip to a majority and a safe write to disk. Within a region that is a few milliseconds, and between continents 100 or more. Use it for decisions that must be right. Do not store your page views in it. Large databases run **thousands of small Raft groups**, one for each slice of data.
+</Note>
+
+<Fold title="Go deeper: can you read from the leader without asking anyone?">
+Surprisingly, no. The "leader" may have been replaced a second ago without knowing it. Its data would then be old.
+
+There are three ways out:
+
+- **Ask the majority for each read.** Safe, and slow.
+- **Read index.** The leader sends one heartbeat round to confirm that it still leads, then answers many waiting reads at once.
+- **Lease.** The followers promise not to elect anyone else for, say, 200 ms after a heartbeat. During that time the leader may answer alone. This depends on clocks running at about the same **speed**, which is a much safer assumption than clocks showing the same **time**.
+
+When a system offers a "stale read" or "linearizable read" option, this is the choice behind it.
+</Fold>

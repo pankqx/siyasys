@@ -1,0 +1,99 @@
+---
+minutes: 9
+idea: "With a thousand machines, nobody can keep track of everyone. So each tells a few others what it knows, and news spreads like a rumour."
+recap:
+  - "Each machine regularly swaps news with a few random others, and everyone knows within seconds."
+  - "The number of rounds grows very slowly with the size of the group."
+  - "A machine is first suspected and later declared dead, with others helping to check."
+  - "Anti-entropy compares data in the background and repairs what was missed."
+quiz:
+  - q: "A rumour starts at one machine, and each informed machine tells one new one per round. About how many rounds for 1,000 machines?"
+    options:
+      - "10"
+      - "500"
+      - "1,000"
+    why: "The number that know doubles each round, and 2 to the power of 10 is 1,024. In real life a few more are needed, since some calls are wasted."
+  - q: "A cannot reach B. Why does it ask C to try before declaring B dead?"
+    options:
+      - "The problem may lie only between A and B"
+      - "C is always more reliable"
+      - "To share out the work"
+    why: "One failed connection says little. If several others cannot reach B either, the suspicion is much stronger."
+  - q: "What is the disadvantage of gossip?"
+    options:
+      - "For a short time, machines have different pictures of the group"
+      - "It needs a powerful leader"
+      - "It stops working with more than 100 machines"
+    why: "News takes a few seconds to reach all. Do not use it for decisions that need one certain answer."
+---
+
+You tell a secret to one friend. Each day, everybody who knows it tells one more person. After ten days, a thousand people know. Nobody organised it, no list was kept, and it would still have worked if several of them had been ill.
+
+It is a terrible way to keep a secret, and a wonderful way to spread news between computers.
+
+## The problem
+
+A cluster has 1,000 machines. Everyone wants to know who is alive and who holds which data.
+
+- **Ask a central list?** It must never fail, and it is always busy.
+- **Everyone checks everyone?** That is nearly a million checks each second.
+
+## Gossip
+
+Each second, every machine picks one or a few **random** others and exchanges news: "This is what I know. What do you know?" Both keep whatever is newer, using a version number for each fact.
+
+<Scene d={`
+a: server 0,0 "A knows" hot
+b: server 5,0 "B"
+c: server 0,5.4 "C"
+d: server 5,5.4 "D"
+a > b "round 1: E has joined"
+a > c "round 2"
+b > d "round 2"
+`} caption="One knows, then two, then four. The number doubles each round, so even a huge group is informed quickly." />
+
+The number of rounds grows with the logarithm of the size. For 1,000 machines about 10 to 15, and for 1,000,000 about 20 to 30. And each machine does the **same small amount of work**, however large the group is.
+
+It is also very tough. Messages get lost, machines vanish, and the news simply takes another path.
+
+## Who is still alive?
+
+Detecting death is harder than it sounds, since [silence proves nothing](/learn/distributed/fallacies). A well-known method called **SWIM** does it in steps:
+
+1. Each second, A checks one random machine, B.
+2. No answer? A asks three others: "Could **you** try B?"
+3. If nobody reaches B, it is marked **suspected**, and this news is gossiped.
+4. B may hear that it is suspected and protest: "I am alive!"
+5. If no protest arrives in time, B is declared **dead**.
+
+The step in the middle avoids many false alarms, caused by one slow moment or a single bad connection.
+
+Another idea, the **phi accrual** detector, does not say yes or no. It gives a **level of suspicion** that grows with the length of the silence, compared with what is normal for that machine. Each user of this information can then choose their own limit. Cassandra does this.
+
+## Repairing data the same way
+
+Copies of data can drift apart, because some updates never arrive. **Anti-entropy** means that two copies regularly compare notes and repair the differences.
+
+Comparing a billion rows one by one would take for ever. So they compare **Merkle trees**: a tree of fingerprints. If the top fingerprints are equal, everything is equal, and they are finished after one comparison. If not, go down only into the half that differs. A single wrong row among a billion is found in about 30 steps.
+
+## When to use it
+
+| Good for | Not good for |
+|---|---|
+| Membership, health, rough load | Locks and leaders |
+| Settings that may be a few seconds late | Unique names |
+| Repairing copies in the background | Account balances |
+
+Cassandra, Consul and Redis Cluster all use gossip to know their members. For decisions that need one certain answer, they use [consensus](/learn/distributed/consensus-raft) next to it. The two are partners. **Gossip spreads information, and consensus makes decisions.**
+
+<Note kind="trap" title="The dead who come back">
+You remove a machine, and minutes later it reappears in the list, because somebody who had not heard of the removal is still telling the old news. So a removal must be news as well: "X is gone, version 9". Keep that note for some time, just like the tombstones in [LSM trees](/learn/databases/lsm-trees).
+</Note>
+
+<Fold title="Think first: should each machine tell 1 other per round, or 10?">
+With one, the number that know roughly doubles. With ten, it grows about eleven times each round, so 1,000 machines are informed in 3 or 4 rounds and not 10.
+
+But each round then costs ten times the messages. At the end, almost all of them go to machines that already know, so they are wasted.
+
+Usually 2 to 4 is chosen, with a round every 200 ms to 1 second. It is also wise to **ask** as well as tell. When nearly everyone knows, the few who do not are unlikely to be told by chance, but as soon as they ask anybody, they learn it. Telling is best at the start of a rumour, and asking is best at the end.
+</Fold>

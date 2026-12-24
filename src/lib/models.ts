@@ -133,3 +133,33 @@ export function backlog(p: { rate: number; spike: number; workers: number; polic
 }
 /** Hands partitions out to the readers of one group, one at a time. */
 export const assign = (partitions: number, readers: number) => Array.from({ length: readers }, (_, r) => Array.from({ length: partitions }, (_, p) => p).filter((p) => p % readers === r));
+
+/** A small Raft group of five. A log is the list of terms in which each entry was written. */
+export type Raft = { term: number; leader: number | null; committed: number; next: number; nodes: { up: boolean; log: number[] }[] };
+export const raftStart = (): Raft => ({ term: 1, leader: 0, committed: 1, next: 2, nodes: Array.from({ length: 5 }, () => ({ up: true, log: [1] })) });
+const alive = (s: Raft) => s.nodes.filter((n) => n.up).length;
+export function raftFlip(s: Raft, i: number): Raft {
+  const nodes = s.nodes.map((n, k) => (k === i ? { ...n, up: !n.up } : n));
+  return { ...s, nodes, leader: s.leader === i ? null : s.leader };
+}
+/** The leader copies its log to everyone alive. An entry counts once a majority has it and it, or a later one, is from this term. */
+function share(s: Raft): Raft {
+  if (s.leader === null) return s;
+  const log = s.nodes[s.leader].log, safe = alive(s) >= 3 && log.at(-1) === s.term;
+  return { ...s, nodes: s.nodes.map((n) => (n.up ? { ...n, log } : n)), committed: safe ? log.length : s.committed };
+}
+export function raftWrite(s: Raft): Raft {
+  if (s.leader === null) return s;
+  return share({ ...s, nodes: s.nodes.map((n, i) => (i === s.leader ? { ...n, log: [...n.log, s.term] } : n)) });
+}
+/** Time passes: a leader brings the others up to date, or the group elects the live member with the newest log. */
+export function raftTick(s: Raft): Raft {
+  if (s.leader !== null) return share(s);
+  if (alive(s) < 3) return s;
+  let best = -1;
+  s.nodes.forEach((n, i) => { if (!n.up) return; const b = s.nodes[best]; if (!b || (n.log.at(-1) ?? 0) > (b.log.at(-1) ?? 0) || (n.log.at(-1) === b.log.at(-1) && n.log.length > b.log.length)) best = i; });
+  return { ...s, leader: best, term: s.next, next: s.next + 1 };
+}
+
+/** The three places, out of 32, that a word lights up. */
+export const bloomBits = (w: string) => ['a', 'b', 'c'].map((s) => Math.floor(hash(`${s}:${w}`) * 32));

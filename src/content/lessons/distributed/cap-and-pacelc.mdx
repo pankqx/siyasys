@@ -1,0 +1,104 @@
+---
+minutes: 11
+idea: "When the network splits, you must choose between giving an answer and being sure that it is right. Even on good days, being sure costs time."
+recap:
+  - "A partition means that two groups of machines cannot talk to each other."
+  - "During one, a system either refuses some requests or gives answers that may be out of date."
+  - "PACELC adds that without a partition, you still trade latency against consistency."
+  - "Choose for each feature, not for the whole company."
+quiz:
+  - q: "The link between two data centres breaks. A CP system in the smaller half receives a write. What does it do?"
+    options:
+      - "It refuses, because it cannot check with the majority"
+      - "It accepts and sorts it out later"
+      - "It deletes its data"
+    why: "CP systems prefer an error to a wrong answer. An AP system would accept the write and settle any conflict later."
+  - q: "Why is \"we choose CA\" not a real option for a system spread over a network?"
+    options:
+      - "You cannot decide that networks never break"
+      - "It is too expensive"
+      - "It is slower than the others"
+    why: "Partitions happen whether you like them or not. You only choose how to behave when one arrives."
+  - q: "There is no partition, and you want every read to be perfectly fresh across three regions. What do you pay?"
+    options:
+      - "Extra latency, since regions must check with each other"
+      - "Nothing"
+      - "Lost data"
+    why: "This is the \"else\" half of PACELC. Certainty needs a round trip, and a round trip takes time."
+---
+
+Two shop assistants sell the last tickets for a concert, one in each town, and telephone each other for every sale. The line goes dead. A customer stands at the counter.
+
+One assistant says: "Sorry, I cannot sell until the line is back." Nobody gets a wrong ticket, and some people leave angry. The other says: "Here you are!" Everybody is happy, until two people sit in one seat.
+
+There is no third assistant. That is the **CAP theorem**.
+
+## The three letters
+
+- **C, consistency.** Every read sees the latest write, as if there were a single copy.
+- **A, availability.** Every working machine gives a proper answer, not an error.
+- **P, partition tolerance.** The system continues even if messages between machines are lost.
+
+The famous phrase is "choose two of three". It is catchy and rather misleading, because P is not a choice. Networks break. So the real question is:
+
+> **While the network is split, do you give up C or A?**
+
+<Scene d={`
+a: person 0,0 "Ana"
+l: db 4.4,0 "Copy in Paris"
+r: db 10,0 "Copy in Tokyo"
+b: person 14.4,0 "Bo"
+a > l "seat 7, please"
+l x r "cut off"
+b > r "seat 7, please"
+`} caption="Both copies have received a request, and they cannot ask each other. Refuse, or risk selling the seat twice?" />
+
+**CP: rather an error than a mistake.** The side that has lost contact with the majority refuses. Examples are etcd, ZooKeeper, Google Spanner, and most relational databases with safe failover.
+
+**AP: rather an old answer than none.** Both sides carry on, and differences are settled later. Examples are Cassandra and DynamoDB in their usual settings, DNS, and your phone's calendar.
+
+## And on an ordinary day?
+
+Partitions are rare. CAP says nothing about the other 99.9% of the time. **PACELC** completes the picture:
+
+> If there is a **P**artition, choose **A** or **C**. **E**lse, choose **L**atency or **C**onsistency.
+
+Even when all is well, being certain means asking others, and asking takes time. A read from the nearest copy takes 1 ms. A read that checks with a majority in other regions takes 80.
+
+| | In a partition | On a normal day |
+|---|---|---|
+| Spanner, etcd | Consistency | Consistency |
+| Cassandra, DynamoDB (default) | Availability | Low latency |
+| One leader, reads from followers | Usually consistency for writes | Low latency for reads |
+
+This second choice affects **every single request**, so it often matters more than the first.
+
+## Choose for each feature
+
+Your product does not have to pick one side.
+
+| Feature | Better |
+|---|---|
+| Taking money, selling a seat | Consistent. An error is acceptable |
+| Usernames that must be unique | Consistent |
+| Like counts, view counts | Available and quick |
+| Shopping basket | Available. Merge later |
+| Reading a news page | Available. A minute old is fine |
+
+Ask the business person a plain question: "If we cannot check, should we say **no**, or say **yes** and perhaps apologise?" Shops often prefer yes. Overselling one shirt a year costs less than refusing thousands of orders. Airlines sell too many seats on purpose.
+
+<Note kind="trap" title="Words that are used loosely">
+The C in CAP is **not** the C in ACID. In ACID it means that your rules are kept. In CAP it means that all copies act like one. Also, an "available" system in CAP can still have outages for a hundred other reasons.
+</Note>
+
+<Note title="Many databases let you choose">
+Cassandra lets each query say how many copies must answer. DynamoDB has a "consistent read" option that costs double. So "is it CP or AP?" often has the honest answer "it depends on how you ask it".
+</Note>
+
+<Fold title="Practice: a bank machine loses its connection to the bank. Should it give you money?">
+It feels as if the answer must be no. In fact, many cash machines have been allowed to give out a **small amount** while offline, and to settle the account later.
+
+Think about why. Refusing everyone makes many honest customers angry. Allowing a little limits the loss. The balance might go below zero for a few people, and the bank has fees and letters for that.
+
+So a bank, the usual example of strict consistency, may choose **availability with a limit**. That is how professionals treat CAP: not as a law that picks a side, but as a question about risk. How likely is the mistake, what does it cost, and can we repair it afterwards?
+</Fold>

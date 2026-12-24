@@ -1,0 +1,103 @@
+---
+minutes: 10
+idea: "Some data types are built so that copies can be changed separately and always merge to the same result, without asking anyone."
+recap:
+  - "A CRDT merges to the same answer in any order, even if the same update arrives twice."
+  - "A counter keeps one number for each copy. A set remembers its additions with unique tags."
+  - "Text editing gives each letter its own identity instead of a position."
+  - "They guarantee agreement, but not that the result obeys your business rules."
+quiz:
+  - q: "Two phones each add 1 to a counter that shows 5, while offline. How does a CRDT reach 7?"
+    options:
+      - "Each phone counts its own additions separately, and the total is the sum"
+      - "The later phone wins"
+      - "It asks the user"
+    why: "With separate slots, neither addition overwrites the other. Merging takes the larger value in each slot."
+  - q: "Why must a merge give the same result if it is applied twice?"
+    options:
+      - "Networks repeat messages, and a repeat must do no harm"
+      - "To save memory"
+      - "Because users click twice"
+    why: "Order, grouping and repetition must not matter. Then any way of delivering the updates is good enough."
+  - q: "Which rule can a CRDT not guarantee?"
+    options:
+      - "The balance never goes below zero"
+      - "All copies agree in the end"
+      - "No addition is lost"
+    why: "Two copies can each allow a withdrawal that is fine alone. A limit over all copies needs them to coordinate."
+---
+
+Two people collect shells on different beaches, and each has a basket. In the evening they put them together. It does not matter whose basket is emptied first. The result is always the same pile.
+
+Now they write a story together on two separate sheets, and in the evening they must combine them. That is much harder.
+
+Some things merge naturally, and others do not. **CRDTs** are data types designed to be like shells. The name means **conflict-free replicated data type**.
+
+## Three rules for a painless merge
+
+If merging has these properties, copies can exchange changes in any way they like and always agree:
+
+- **Order does not matter.** A with B is the same as B with A.
+- **Grouping does not matter.** (A with B) with C is the same as A with (B with C).
+- **Repeating does not matter.** A with A is just A.
+
+"Take the larger number" has all three. "Add them up" fails the last one, because a repeated message would count twice.
+
+## A counter that merges
+
+A simple number cannot work. Two phones show 5, both add 1, and both say 6. Is the answer 6 or 7?
+
+So let each phone keep **its own slot**, and change only that one:
+
+<Scene d={`
+a: phone 0,0 "Phone A: 4 + 2"
+s: service 5,0 "Merged: 4 + 3 = 7" hot
+b: phone 10,0 "Phone B: 3 + 3"
+a ~ s "A's slot is 4"
+b ~ s "B's slot is 3"
+`} caption="Each phone knows its own slot best. The merge takes the larger value in each slot, and the total is the sum of the slots." />
+
+To merge, take the **larger** value for each slot. The total is the sum. To allow subtraction as well, keep two such counters, one for plus and one for minus.
+
+## A set that merges
+
+Ana adds "milk" while Bo removes it. What should win?
+
+In an **observed-remove set**, each addition gets a unique tag. Removing "milk" removes only the tags **you have seen**. If Ana added it again at the same moment, her new tag is unknown to Bo, so it survives. The rule "add wins" is clear, and all copies agree on it.
+
+## Text that merges
+
+Positions are the problem in text. "Insert X at position 5" means something else once somebody has typed a word at the beginning.
+
+So each **letter** gets a permanent identity, and an insert says "place X **after letter a7**". However the text shifts, that is still the right place. Libraries such as **Yjs** and **Automerge** do this efficiently, and they are used in many collaborative editors.
+
+An older approach is **operational transformation**, which Google Docs uses. It adjusts the positions of incoming changes, usually with a central server that decides the order. It needs less extra data, but it depends on that server.
+
+## Where they shine
+
+- Apps that work **offline** and synchronise later
+- Several people **editing together**
+- Counters and carts in **several regions**
+- Shared presence, such as cursors and who is online
+
+Redis offers them for databases that run in several regions, and Riak has them built in.
+
+## What they cost, and what they cannot do
+
+**Extra data.** Tags, slots, and notes about deleted items. A text can carry far more bookkeeping than letters, although modern libraries compress this very well.
+
+**Agreement is not the same as good sense.** Two people rewrite the same sentence in different ways. The CRDT will merge them into the same text everywhere, and it may be the same **nonsense** everywhere.
+
+**No limits across copies.** "Never below zero" or "at most 100 seats" need copies to talk to each other **before** they act.
+
+<Note kind="trap" title="Merging without errors is not merging correctly">
+A removed meeting reappears because someone changed its title offline. Technically, "change wins over delete" was applied perfectly. But is it what people want? Choose the winning rule for each field with the people who will use it, and show changes that might surprise them.
+</Note>
+
+<Fold title="Practice: how can you sell 100 tickets in two regions without asking each other every time?">
+A CRDT counter cannot promise "no more than 100". But you can **divide the permission** beforehand.
+
+Give each region the right to sell 50. Each sells its own without asking anyone. When a region is nearly out, it asks the other to transfer 10. Only that step needs coordination, and it is rare.
+
+This is called an **escrow**, or a bounded counter. The same trick helps in many places. An API limit of 1,000 requests a second over ten servers becomes 100 for each, adjusted from time to time. When coordination is expensive, do it **once for many** operations, and not once for each.
+</Fold>

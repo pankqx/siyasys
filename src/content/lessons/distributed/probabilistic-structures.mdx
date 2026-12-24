@@ -1,0 +1,115 @@
+---
+minutes: 12
+idea: "If you accept a small, known error, you can answer questions about billions of items with a few kilobytes of memory."
+recap:
+  - "A Bloom filter says \"definitely not\" or \"maybe\" about membership."
+  - "HyperLogLog counts different items, billions of them, with about 1% error in some 12 KB."
+  - "A count-min sketch estimates how often something occurs, and it never guesses too low."
+  - "Merkle trees find differences between large copies quickly, and they are exact."
+quiz:
+  - q: "A Bloom filter answers \"maybe\" for a username. What do you do?"
+    options:
+      - "Check the database, because it could be a false alarm"
+      - "Refuse the name"
+      - "Accept the name"
+    why: "Only \"no\" is certain. The filter saves you from checking in the many cases where the answer is no."
+  - q: "You want the number of different visitors today, over 50 servers. Why is HyperLogLog convenient?"
+    options:
+      - "The small summaries of all servers can be merged without counting anyone twice"
+      - "It stores each visitor's name"
+      - "It is always exact"
+    why: "Adding up the 50 single counts would count one person several times. Merging the summaries does not."
+  - q: "A count-min sketch says that a song was played 10,040 times. What do you know?"
+    options:
+      - "The true number is 10,040 or slightly less"
+      - "The true number is exactly 10,040"
+      - "The true number may be much higher"
+    why: "Collisions can only add to a counter, never take away. So it may be too high and is never too low."
+---
+
+How many people are in the stadium? You can count each one, which takes hours. Or you count one block, multiply, and say "about 40,000". For most purposes, the second answer is just as good, and you have it in a minute.
+
+Some data structures do this with great care. They give up a **little** accuracy, by a known amount, and need **thousands of times** less memory.
+
+## Have I seen this before? The Bloom filter
+
+You have a row of lamps, all dark. To add a word, use several hash functions to choose a few lamps and switch them on. To check a word, look at its lamps.
+
+- One is dark? It was **definitely** never added.
+- All are lit? **Maybe.** Other words could have lit them.
+
+<Sim name="bloom" />
+
+About **10 bits for each item** give a false "maybe" 1% of the time. A hundred million web addresses need about 120 MB, where the addresses themselves would take many gigabytes.
+
+It is used to avoid useless work: databases skip files that [cannot contain a key](/learn/databases/lsm-trees), crawlers skip pages they have visited, and a sign-up form can check at once whether a name is **surely** free.
+
+You cannot remove an item, since its lamps may belong to others as well. If you need this, look at **cuckoo filters**.
+
+## How many different ones? HyperLogLog
+
+Counting **different** visitors normally means remembering everyone. For a billion people, that is many gigabytes.
+
+The trick uses luck. Toss a coin again and again. If someone tells you that their longest run of heads was 3, they probably did not toss it often. If it was 25, they must have tossed for ages.
+
+Hashes look like random coin tosses. HyperLogLog remembers only **the longest run of zeros** it has seen, in several thousand small groups, and calculates how many different items there must have been.
+
+```text
+PFADD   visitors:2026-05-04  user81 user9 user81
+PFCOUNT visitors:2026-05-04                 → 2
+PFMERGE visitors:week  visitors:2026-05-04  visitors:2026-05-05
+```
+
+In Redis, each counter takes at most **12 KB**, whether it has seen a thousand or a billion items, with an error of about 0.8%. Merging days or servers works without counting anyone twice.
+
+## How often? The count-min sketch
+
+Which songs are played most, out of 100 million? Keep a small table with a few rows of counters. For each play, each row's hash function picks one counter, and all of those go up by one.
+
+To ask about a song, look at its counters and take the **smallest**. Others may have shared a counter and made it too high, so the smallest is the closest to the truth. It is **never too low**.
+
+Together with a short list of the current leaders, it finds the top 100 in an endless stream. This is just what you need to find [hot keys](/learn/scaling-data/hotspots).
+
+## Are these the same? The Merkle tree
+
+This one is **exact**, but it belongs to the same toolbox of small summaries.
+
+Give each block of data a fingerprint. Then make a fingerprint of each pair of fingerprints, and so on, until one remains at the top.
+
+<Scene d={`
+t: service 0,0 "Top: differs" hot
+l: service 5,-3 "Left half: equal"
+r: service 5,3 "Right half: differs" hot
+x: store 10.4,1 "Block 3: equal"
+y: store 9.4,6.6 "Block 4: differs" hot
+t ~ l
+t ~ r
+r ~ x
+r ~ y
+`} caption="Compare the top. If it differs, look at the two halves, and follow only the one that differs. The wrong block is found in a few steps." />
+
+Two copies can compare a billion rows by exchanging about 30 small messages. Git, Cassandra, and blockchains all use it.
+
+## Choosing
+
+| Question | Tool | Mistake it can make |
+|---|---|---|
+| Is it in the set? | Bloom filter | Says "maybe" wrongly |
+| How many different ones? | HyperLogLog | About 1% off |
+| How often did it occur? | Count-min sketch | Slightly too high |
+| What is the slowest 1%? | t-digest, HDR histogram | Slightly off |
+| Where do two copies differ? | Merkle tree | None |
+
+<Note kind="trap" title="Know which way it errs">
+Before you use one, ask what happens when it is wrong. A Bloom filter that says "maybe" about a **safe** website only costs one extra check. The same filter used to **block** people would punish the innocent. Put a precise check behind it whenever the mistake would hurt someone.
+</Note>
+
+<Fold title="Practice: 'Have you already seen this article?' for 50 million readers">
+Each reader has seen about 2,000 articles. Exact storage at 8 bytes for each is 50 million × 2,000 × 8 = **800 GB**.
+
+With a Bloom filter for each reader, at 10 bits for each article, it is 2.5 KB for each person and **125 GB** in total. At 1% error, one new article in a hundred is hidden by mistake. For a recommendation feed, nobody will ever notice.
+
+Can it be smaller? Do you care about articles from last year? If only the last month counts, with 200 articles, it is **12.5 GB**, which fits in the memory of one machine. Use one filter for each week, check the last four, and delete the oldest. That also solves the problem that you cannot remove single items.
+
+As so often, the best saving came from asking what is really needed, and not from the clever structure.
+</Fold>

@@ -1,0 +1,116 @@
+---
+minutes: 11
+idea: "Break a long process into small steps that each commit at once. If a later step fails, undo the earlier ones with opposite steps."
+recap:
+  - "Each step is a local transaction, and each has a compensation that makes up for it."
+  - "Compensating is not the same as rolling back, because other people may have seen the step."
+  - "Orchestration has a conductor, and choreography lets services react to each other."
+  - "Put steps that cannot be undone last, and make every step safe to repeat."
+quiz:
+  - q: "A trip needs a flight, a hotel and a car. The car fails. What does a saga do?"
+    options:
+      - "It cancels the hotel and then the flight, using their own cancel steps"
+      - "It rolls back all three databases"
+      - "It waits until a car is free"
+    why: "The first two steps have already been committed. They can only be made good by new, opposite actions."
+  - q: "Which step belongs at the end?"
+    options:
+      - "Sending the confirmation email"
+      - "Reserving the stock"
+      - "Checking the card"
+    why: "You cannot take back an email. Do it when nothing else can fail."
+  - q: "What can other people see in the middle of a saga?"
+    options:
+      - "Unfinished states, such as a seat that is reserved and then free again"
+      - "Nothing, since it is isolated"
+      - "Only the final result"
+    why: "Sagas are not isolated. You must design the in-between states on purpose, for example with a status called \"pending\"."
+---
+
+You plan a trip. You book the flight. You book the hotel. Then you find that there are no cars. You do not travel back in time. You **cancel** the hotel, and then you cancel the flight, and perhaps you pay a small fee.
+
+This is how businesses have always worked, and it is how a **saga** works.
+
+## Why not one big transaction?
+
+The flight, the hotel and the car belong to different companies, or in your system to different services with their own databases. A [two-phase commit](/learn/distributed/two-phase-commit) would lock all of them while the slowest one thinks. For a process that may take minutes or days, that is impossible.
+
+So each step **commits at once**, and each has a partner that makes up for it.
+
+| Step | Compensation |
+|---|---|
+| Reserve the stock | Release the stock |
+| Charge the card | Refund the card |
+| Create the parcel | Cancel the parcel |
+| Send an email | Send another: "We are sorry" |
+
+<Scene d={`
+o: service 0,0 "Trip service"
+f: store 6,-3.8 "Flight"
+h: store 6,0 "Hotel"
+c: store 3.8,5.6 "Car" dead
+o > f "book"
+o > h "book"
+o > c "book: no cars left"
+o > h "cancel"
+o > f "cancel"
+`} caption="Two steps succeed and the third fails. The saga walks backwards and cancels what was done." />
+
+## Undoing is not erasing
+
+After a rollback, it is as if nothing had happened. After a compensation, **something did happen**, and then something else made up for it. The customer sees a payment and a refund on the statement. Someone else may have been told "sold out" while your reservation existed.
+
+So design the in-between states openly. An order is `pending`, then `confirmed` or `cancelled`. Show "we are confirming your booking", and not "booked!" too early.
+
+## Two styles
+
+**Orchestration.** One service is the conductor. It knows the steps, calls each one, and decides what to do on failure. The whole process can be read in one place.
+
+**Choreography.** No conductor. The stock service hears "order placed" and reserves. The payment service hears "stock reserved" and charges. Each reacts to the one before.
+
+| | Orchestration | Choreography |
+|---|---|---|
+| Understanding the process | Look in one place | Search in many |
+| Adding a step | Change the conductor | Change several listeners |
+| Coupling | The conductor knows everybody | Only events |
+| Best for | Important processes with several steps | Two or three simple steps |
+
+With more than three steps, prefer a conductor.
+
+## The conductor must not forget
+
+If the conductor crashes after step 2, someone must continue. So it saves its progress after **each** step:
+
+```text
+saga 81: flight booked (F-552), hotel booked (H-19), car: trying, attempt 2
+```
+
+After a restart, it reads this and carries on. Because it may repeat a step that already happened, each step needs an [idempotency key](/learn/apis/idempotency), such as `saga-81-hotel`.
+
+Writing this yourself is quite hard. **Workflow engines** such as **Temporal**, AWS Step Functions and Camunda do it for you. You write ordinary code, and the engine remembers where it was, even if a server disappears in the middle of a step that lasts three days.
+
+## The order of steps matters
+
+1. First, the steps that **can be undone easily** and that fail often. Reserve stock, check the address.
+2. Then the **turning point**, after which you will go on to the end. Often this is the payment.
+3. Last, steps that **cannot be undone** but can be repeated until they work. Send the email, tell the warehouse.
+
+Before the turning point, a failure means going back. After it, a failure means trying again.
+
+<Note kind="trap" title="What if a compensation fails?">
+The refund fails. You cannot compensate for a compensation, so it must be tried again and again until it succeeds. After some hours, a person must be told. Every serious saga has a list called "needs a human", and somebody who looks at it.
+</Note>
+
+<Fold title="Practice: design the saga for ordering food">
+**Steps:**
+1. Save the order as `pending`. *Compensation: mark as cancelled.*
+2. **Hold** the amount on the card, without charging it. *Compensation: release the hold.*
+3. Ask the restaurant to accept. It may refuse, or not answer for five minutes. *Compensation: tell it that the order is cancelled.*
+4. Find a driver. *Compensation: release the driver.*
+5. **Charge** the held amount. This is the turning point.
+6. Notify the customer, and repeat until it works.
+
+Note the trick in step 2. Holding money is easy to undo, and a refund takes days and annoys people. Many good sagas use **reserve first, confirm later** in every step.
+
+What should happen if the kitchen has already cooked and no driver is found? That is not a technical question. Somebody in the business must decide who pays for the food. Sagas force these questions into the open, and that is one of their quiet benefits.
+</Fold>

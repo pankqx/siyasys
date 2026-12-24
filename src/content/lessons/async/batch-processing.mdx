@@ -40,10 +40,10 @@ In 2004, Google described a simple pattern called **MapReduce**. Take counting t
 3. **Reduce.** That machine adds them up: `whale 9,412`.
 
 <Scene d={`
-a: worker 0,-4.6 "Map, first half"
-b: worker 0,4.6 "Map, second half"
-c: big 6,-4.6 "Reduce, A to M"
-d: big 6,4.6 "Reduce, N to Z"
+a: worker 0,-4.6 "Map 1"
+b: worker 0,4.6 "Map 2"
+c: big 6,-4.6 "Reduce A–M"
+d: big 6,4.6 "Reduce N–Z"
 r: store 11,0 "Result"
 a > c "sea 210"
 b > d "whale 77"

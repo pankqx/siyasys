@@ -1,0 +1,124 @@
+---
+minutes: 10
+idea: "Some jobs must be done by exactly one machine. A lease gives it the right for a short time, and a fencing number protects you if it oversleeps."
+recap:
+  - "Use a consensus-based store, such as etcd or ZooKeeper, to decide who holds a lock."
+  - "A lease expires by itself, so a dead holder cannot block everyone for ever."
+  - "A paused holder may wrongly believe that it still has the lock, and fencing numbers stop it."
+  - "Often a database constraint or an idempotent job removes the need for a lock."
+quiz:
+  - q: "Why should a lock between machines expire?"
+    options:
+      - "The holder may crash and never give it back"
+      - "To let everybody have a turn"
+      - "Because memory is limited"
+    why: "Inside one program, a crash frees its locks. Between machines, nobody would ever release it."
+  - q: "Worker A pauses for 30 seconds, its lease ends, and B takes over. A wakes up and writes. What stops the damage?"
+    options:
+      - "The storage refuses A's write, because its fencing number is older than B's"
+      - "A checks its own clock before each line of code"
+      - "Nothing can"
+    why: "A cannot protect itself, because it may pause right after its check. The resource being protected must do the refusing."
+  - q: "Two servers might both send the daily report. The report is harmless if sent twice. Do you need a strict lock?"
+    options:
+      - "No. A simple, imperfect lock that saves double work is enough"
+      - "Yes, always"
+      - "Yes, with at least seven machines"
+    why: "Ask whether the lock is there for efficiency or for correctness. Only the second needs the heavy machinery."
+---
+
+A shared kitchen has one key to the oven. Whoever has the key may bake. But what if someone puts the key in a pocket and goes on holiday? The rule becomes: the key is yours for one hour, and after that we make a new one.
+
+Now a new danger appears. You fall asleep beside the oven, wake up after two hours, and open the door, right into somebody else's cake.
+
+## Why have a single worker?
+
+- Run the nightly report **once**.
+- Let only one server write to a file or a partition.
+- Have one coordinator that hands out the work.
+
+You need a **lock**, or a **leader**, which is just a lock that is held for a long time.
+
+## Do not build it on hope
+
+"If the row says `leader = A`, then A leads." Who writes this row? What if two try at once? What if A dies?
+
+Use a system that is built on [consensus](/learn/distributed/consensus-raft): **etcd**, **ZooKeeper** or **Consul**. They store small, important facts on three or five machines, and they never give two different answers. An ordinary database with transactions also works well, if you already have one.
+
+## Leases
+
+A **lease** is a lock with an end.
+
+<Scene d={`
+a: worker 0,0 "Worker A"
+e: service 5.6,0 "Lock service"
+b: worker 5.6,5.8 "Worker B"
+s: store 0,5.8 "Storage"
+a > e "may I lead?"
+e > a "yes, 10 s, number 33"
+e > b "you lead, 34"
+b > s "write, 34"
+a > s "write, 33: refused!"
+`} caption="Worker A slept through the end of its lease. The storage has already seen 34, so it refuses the older 33." />
+
+The holder renews it regularly, for example every 3 seconds for a 10-second lease. If it dies, the lease runs out and someone else can take over.
+
+The length is a trade. A short one recovers quickly, but a small hiccup loses the leadership. A long one is calm, but leaves you without a leader for longer.
+
+## The sleeper problem
+
+```js
+if (await lock.acquire('report')) {
+  // the program pauses here for 30 seconds
+  await storage.write(report);   // the lease is long gone
+}
+```
+
+The pause can be memory cleaning, a frozen disk, or a virtual machine being moved. A cannot notice it. Checking the clock just before writing does not help, since the pause may come **right after** the check.
+
+The cure is a **fencing number**. Each time the lock is given, the number grows: 33, 34, 35. The holder sends it with every write, and **the storage** remembers the highest it has seen and refuses anything lower.
+
+```sql
+UPDATE report SET body = $1, fence = 34
+WHERE id = 7 AND fence <= 34;
+```
+
+The protected thing must take part. A lock service on its own cannot give you complete safety.
+
+## Is a Redis lock good enough?
+
+`SET lock:report A NX PX 10000` means "set it if it does not exist, for 10 seconds". It is popular, simple and quick. But if Redis fails over to a copy that had not yet received the lock, two workers may hold it.
+
+So ask what the lock is **for**:
+
+| Purpose | If two hold it | Good enough |
+|---|---|---|
+| **Efficiency**, avoiding double work | A little waste | Redis is fine |
+| **Correctness**, avoiding damage | Lost or broken data | Consensus and fencing |
+
+When you release such a lock, make sure that it is still **yours**. Otherwise you may delete the lock of the next holder. Store a random value and compare it first.
+
+## Better still: no lock
+
+- **A unique rule.** `UNIQUE (report_date)` lets everyone try, and only one succeed.
+- **Idempotent work.** If doing it twice does no harm, let it happen.
+- **Split the work.** Give each worker its own part, so there is nothing to fight over.
+- **A queue.** It already hands each job to one worker at a time.
+
+<Note kind="trap" title="Everyone waits for the same moment">
+A leader disappears, and 500 waiting machines all rush for the lock at the same instant. Then 499 fail and try again together. Let them wait in a line, where each one watches only the one before it, as ZooKeeper recipes do. Or add some random delay.
+</Note>
+
+<Fold title="Practice: a scheduled job must run once a day, on any of ten servers">
+A strict leader is not needed. Try this instead:
+
+```sql
+INSERT INTO job_runs (job, day, started_at)
+VALUES ('daily-report', '2026-05-04', now())
+ON CONFLICT (job, day) DO NOTHING;
+```
+
+All ten servers wake at 02:00 and try. One inserts the row and does the work. The others see zero rows and go back to sleep.
+
+What if the winner crashes halfway? The row exists, so nobody tries again. Add a `finished_at` column, and let a server take over when a row is older than an hour and still not finished. That is a **lease** in disguise. And because the old worker might only have been slow, the report should replace the previous one rather than add to it.
+</Fold>

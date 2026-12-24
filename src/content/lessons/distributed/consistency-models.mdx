@@ -1,0 +1,99 @@
+---
+minutes: 12
+idea: "A consistency model is a promise about what readers may see. Stronger promises are easier to program with and cost more."
+recap:
+  - "Linearizable means that everyone sees one copy, with changes happening in real time."
+  - "Causal means that nobody sees an effect before its cause."
+  - "Eventual means only that copies agree some time after the changes stop."
+  - "Ask what a person would notice, and buy just enough consistency for that."
+quiz:
+  - q: "Ana sees that her transfer is complete and phones Bo. Bo looks, and it is not there yet. Which promise was broken?"
+    options:
+      - "Linearizability"
+      - "Eventual consistency"
+      - "None that a system can offer"
+    why: "Once one person has seen the new value, everyone after that moment must see it too. That is exactly what linearizable means."
+  - q: "In a chat, someone sees the answer \"Yes!\" before the question. Which model forbids this?"
+    options:
+      - "Causal consistency"
+      - "Eventual consistency"
+      - "Read committed"
+    why: "The answer was caused by the question. Causal consistency keeps such pairs in order for everybody."
+  - q: "What does eventual consistency promise about the next second?"
+    options:
+      - "Nothing at all"
+      - "That at most one copy is old"
+      - "That all copies are the same"
+    why: "'\"Eventually\" has no deadline. In practice it is often milliseconds, but the model itself does not say so.'"
+---
+
+You and some friends watch the same football match in different rooms. If everyone has the same live signal, you all shout at the same moment. If one has a stream that is 20 seconds behind, they hear you shout before the goal. Each still sees the whole match in the right order. It is merely late.
+
+Whether that is a problem depends on what you are doing together. **Consistency models** describe exactly what kind of "together" a system offers.
+
+## The ladder
+
+From strongest to weakest:
+
+**Linearizable.** The system behaves as if there were one copy, and each change happens at a single instant. After anyone has seen the new value, nobody ever sees the old one. This is what you expect from a variable in a program.
+
+**Sequential.** Everyone sees the same order of events, but that order may lag behind the clock on the wall.
+
+**Causal.** If one thing led to another, everyone sees them in that order. Things that have nothing to do with each other may appear in different orders to different people.
+
+**Eventual.** If no new changes come, all copies will agree some day. In the meantime, anything goes.
+
+<Scene d={`
+w: person 0,0 "Ana writes 5"
+a: db 5,0 "Copy 1: 5"
+b: replica 10,-3.4 "Copy 2: 5"
+c: replica 8.4,5 "Copy 3: still 4" hot
+w > a "x is now 5"
+a ~ b
+a ~ c "on its way"
+`} caption="Someone who asks copy 2 and then copy 3 sees 5, and after that 4. A linearizable system never allows this. An eventual one does." />
+
+## The useful middle
+
+Between the two ends lie promises about **one person's** view. They are cheap, and they remove most of what people complain about. You met them in [replication lag](/learn/scaling-data/replication-lag):
+
+- **Read your own writes.** I see my own changes.
+- **Monotonic reads.** Time never runs backwards for me.
+- **Consistent prefix.** I never see an answer without its question.
+
+Together, they are often called **session guarantees**.
+
+## What it costs
+
+| Model | To answer a read | During a partition |
+|---|---|---|
+| Linearizable | Check with a majority, or with a leader that holds a valid lease | The minority side must refuse |
+| Causal | Any copy that has seen what you have seen | Can continue |
+| Eventual | Any copy at all | Can continue |
+
+Causal consistency has a special place. It is about the strongest promise that a system can keep while still answering during a partition.
+
+## When do you truly need the top?
+
+- **Locks and leaders.** Two holders of one lock would be a disaster.
+- **Unique things.** Usernames, seats, coupon codes.
+- **When people talk outside the system.** Ana phones Bo. The system does not know about the call, yet they will notice the difference.
+
+Otherwise, something weaker is usually enough and much quicker.
+
+<Note title="Do not mix it up with isolation">
+**Isolation**, from [an earlier lesson](/learn/databases/isolation), is about several *transactions* touching several things. **Consistency models** are about several *copies* of one thing. The strongest combination of both is called **strict serializable**. Spanner offers it.
+</Note>
+
+<Note kind="trap" title='"It is eventually consistent" is not an explanation'>
+People sometimes use the phrase to excuse any strange behaviour. Ask further. How late is it usually, and at worst? What do people see in between? Who repairs a copy that never catches up? If nobody knows, it is not a design, only a hope.
+</Note>
+
+<Fold title="Practice: which model does each feature of a chat app need?">
+- **Order of messages in one conversation:** everyone should see the same order, and no answer before its question. Give each conversation one place that numbers its messages.
+- **My own message appears at once:** read your own writes. The phone can show it before the server confirms.
+- **"Last seen at 10:42":** eventual. Nobody is harmed if it is a minute old.
+- **The list of group members after someone is removed:** stronger than you might think. If Ana removes Bo and **then** writes a secret, Bo must not receive it. The removal must take effect before the message. This is a causal need, and mistakes here are security bugs, not cosmetic ones.
+
+The last example is the interesting one. Look for the places where a delay is not only ugly, but harmful.
+</Fold>

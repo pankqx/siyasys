@@ -1,0 +1,112 @@
+---
+minutes: 12
+idea: "Every machine has its own clock, and each is slightly wrong. To know what came first, count events instead of seconds."
+recap:
+  - "Clocks drift, jump and disagree, so do not order events by comparing them."
+  - "Measure durations with a monotonic clock, not with the time of day."
+  - "Lamport clocks respect cause and effect. Vector clocks can also reveal true conflicts."
+  - "Hybrid clocks and TrueTime combine real time with safe ordering."
+quiz:
+  - q: "You measure how long a request took, and the answer is minus 3 ms. What happened?"
+    options:
+      - "The wall clock was corrected during the request"
+      - "The request finished before it began"
+      - "The processor is broken"
+    why: "Time synchronisation may move the wall clock backwards. A monotonic clock only moves forward, so use it for durations."
+  - q: "Event A has Lamport time 5 and event B has 9, on different machines. What do you know?"
+    options:
+      - "B did not cause A, but they may be unrelated"
+      - "A caused B"
+      - "A happened exactly 4 seconds before B"
+    why: "A cause always has a smaller number, but a smaller number does not prove a cause."
+  - q: "Two vector clocks are [2, 0] and [1, 3]. What does this mean?"
+    options:
+      - "The events happened side by side, without knowing of each other"
+      - "The first is newer"
+      - "The second is newer"
+    why: "Each is ahead in one position. Neither side had seen the other, so this is a genuine conflict."
+---
+
+You and a friend each keep a diary. Your watch is three minutes fast. Later, you compare: who called whom first? The written times say one thing, and your memories say another. But if your diary says "**he told me** about the party", then he clearly knew before you did. No watch is needed for that.
+
+Computers have the same problem, and the same solution.
+
+## Why clocks cannot be trusted
+
+A computer's clock is a small crystal that swings a bit too fast or too slow, depending on its temperature. It can drift by some seconds each week. So machines regularly ask a time server, using **NTP**. On a good network this keeps them within a few milliseconds. On a bad one, it can be a hundred or more.
+
+And corrections cause trouble of their own:
+
+- The clock may **jump backwards**, so that something ends before it began.
+- A **leap second** can make a minute last 61 seconds.
+- A virtual machine that was paused wakes up in the past.
+
+Now remember [last write wins](/learn/scaling-data/multi-leader-and-leaderless). If machine A's clock is 200 ms fast, its writes beat newer ones from machine B, and good data vanishes without an error.
+
+## Two clocks in every computer
+
+- The **wall clock** tells the time of day. It may jump. Use it to show dates to people.
+- The **monotonic clock** counts from some starting point and only moves forward. Use it to measure **how long** something took.
+
+```js
+const start = performance.now();   // monotonic
+await work();
+const took = performance.now() - start;
+```
+
+## Lamport clocks: counting instead
+
+In 1978, Leslie Lamport noticed that we rarely need the time. We need the **order**. And the only order that truly matters is cause and effect.
+
+The rule is tiny. Each machine keeps a counter.
+
+1. For each event, add one.
+2. When you send a message, include your counter.
+3. When you receive one, set yours to **the larger of the two, plus one**.
+
+<Scene d={`
+a: server 0,0 "A, counter 1"
+b: server 5,0 "B, counter 7"
+c: server 10,0 "C, counter 3"
+a > b "message with 2"
+b > c "message with 9"
+`} caption="B is at 7 when A's 2 arrives, so B moves to 8. It sends with 9, and C jumps from 3 to 10. An effect always has a larger number than its cause." />
+
+So if X caused Y, then X has the smaller number. But not the other way round: a smaller number does not prove anything, because the two events may be unrelated.
+
+## Vector clocks: detecting conflicts
+
+To know whether two events were **related at all**, keep one counter for **each** machine, in a list.
+
+- `[2, 1]` and `[3, 1]`: the second has seen everything the first had. It is newer.
+- `[2, 1]` and `[1, 4]`: each has something that the other lacks. They happened side by side, and this is a **conflict**.
+
+The price is size, since the list grows with the number of machines. Many databases use a shorter form that covers only the machines that store the item.
+
+## Mixing in real time
+
+Counters know nothing about the actual time, and people want to ask "what did it look like at 10:00?"
+
+**Hybrid logical clocks** join the two: the wall clock, plus a small counter for ties. They stay close to real time and never contradict cause and effect. CockroachDB and MongoDB use this idea.
+
+**TrueTime**, at Google, takes another path. It admits the uncertainty. With atomic clocks and GPS in each data centre, it does not say "it is 10:00:00.000", but "it is between 10:00:00.000 and 10:00:00.004". Spanner then simply **waits** until that interval has surely passed before it confirms a write. After those few milliseconds, the order is certain all over the world.
+
+| Tool | Tells you | Cost |
+|---|---|---|
+| Wall clock | Roughly when | Order may be wrong |
+| Lamport clock | An order that respects cause | Cannot spot conflicts |
+| Vector clock | Newer, older or conflict | A list with every item |
+| Hybrid clock | Cause, and roughly when | Relies on decent clocks |
+| TrueTime | Order in real time | Special hardware, and a short wait |
+
+<Note kind="trap" title="Expiry times across machines">
+"This lock is valid until 10:00:05" is judged by two different clocks: the one that gave it, and the one that holds it. Leave a generous margin, send durations instead of moments, and protect important things with a [fencing number](/learn/distributed/leader-election) as well.
+</Note>
+
+<Fold title="Think first: why not let one machine hand out numbers?">
+Often you should! A single counter that gives 1, 2, 3 is perfectly ordered and easy to understand. A database sequence does precisely this.
+
+It has two costs. Every event must make a trip to that machine, and if it dies, everyone stops. Both can be softened. Hand out numbers in blocks of 1,000, or let each **conversation**, **account** or **document** have its own counter on its own shard.
+
+So before you reach for vector clocks, ask how much needs to be ordered together. If the answer is "one document", a simple version number in one database row does the whole job.
+</Fold>

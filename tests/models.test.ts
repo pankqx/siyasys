@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assign, backlog, play, quorum, SHARD_KEYS, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
+import { bloomBits, raftFlip, raftStart, raftTick, raftWrite, assign, backlog, play, quorum, SHARD_KEYS, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
 import { PARTS, ALL } from '../src/lib/syllabus.ts';
 import { TERMS } from '../src/lib/glossary.ts';
 import { parse, draw, route } from '../src/lib/scene.ts';
@@ -63,6 +63,24 @@ test('a backlog grows in the spike, drains afterwards, and respects its limit', 
 });
 test('each partition has one reader, and spare readers get nothing', () => {
   assert.deepEqual(assign(3, 2), [[0, 2], [1]]); assert.deepEqual(assign(3, 4), [[0], [1], [2], []]);
+});
+test('an election needs a majority, and a confirmed entry survives every crash that leaves one', () => {
+  let s = raftStart(); assert.equal(s.leader, 0);
+  s = raftFlip(raftFlip(raftFlip(s, 0), 1), 2); assert.equal(raftTick(s).leader, null);
+  let seed = 7; const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  s = raftStart(); const kept: number[] = [];
+  for (let i = 0; i < 5000; i++) {
+    const k = rnd(4); s = k === 0 ? raftFlip(s, rnd(5)) : k === 1 ? raftWrite(s) : raftTick(s);
+    if (s.leader === null) continue;
+    const log = s.nodes[s.leader].log;
+    kept.forEach((t, x) => assert.equal(log[x], t));
+    for (let x = kept.length; x < s.committed; x++) kept.push(log[x]);
+  }
+  assert.ok(kept.length > 50);
+});
+test('a Bloom filter never forgets a word it was given', () => {
+  const words = ['apple', 'pear', 'plum'], on = new Set(words.flatMap(bloomBits));
+  for (const w of words) assert.ok(bloomBits(w).every((b) => on.has(b) && b >= 0 && b < 32));
 });
 test('scene roads are the same in both directions', () => { const a = { x: 0, y: 3 }, b = { x: 3, y: 0 }; assert.deepEqual(route(a, b), route(b, a).reverse()); });
 test('roads avoid other buildings', () => { const r = route({ x: 0, y: 0 }, { x: 3, y: 3 }, [{ x: 3, y: 0 }]); assert.deepEqual(r[1], [0, 3]); assert.throws(() => route({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]), /run through/); });

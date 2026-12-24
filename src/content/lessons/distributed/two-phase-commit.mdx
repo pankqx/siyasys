@@ -1,0 +1,95 @@
+---
+minutes: 9
+idea: "To make several databases commit together, first ask everybody whether they can, then tell everybody to do it. The danger lies in between."
+recap:
+  - "Phase one collects promises. Phase two announces the decision."
+  - "A participant that has promised cannot change its mind, so it must wait."
+  - "If the coordinator disappears at the wrong moment, locks are held until it returns."
+  - "It fits well inside one product, and badly between independent services."
+quiz:
+  - q: "All participants have voted yes, and then the coordinator crashes. What can a participant do?"
+    options:
+      - "Wait and keep its locks, because it does not know the decision"
+      - "Commit, since everyone agreed"
+      - "Roll back, to be safe"
+    why: "The coordinator may have told someone else either result. Any guess could contradict it. This is the blocking problem."
+  - q: "One of five participants votes no. What happens?"
+    options:
+      - "All five roll back"
+      - "Four commit and one does not"
+      - "They vote again"
+    why: "The transaction is all or nothing. A single no is enough to cancel it."
+  - q: "Why is two-phase commit unpopular between microservices?"
+    options:
+      - "One slow or broken service holds up the locks in all the others"
+      - "It cannot use HTTP"
+      - "It works only with two services"
+    why: "It ties the availability of every service together, which is the opposite of what separate services are for."
+---
+
+At a wedding, the registrar asks: "Do you?" and "Do you?" Only after both have said yes comes: "You are now married." If one says no, nobody is married. And there is a moment, after both answers and before the announcement, when everything hangs in the air. Imagine that the registrar faints right then.
+
+That is **two-phase commit**, with its beauty and its flaw.
+
+## The problem
+
+You move 50 from an account in database A to one in database B. Each can do its own [transaction](/learn/databases/transactions) perfectly. But A may commit while B fails. Who makes sure that both do the same?
+
+## The two phases
+
+<Scene d={`
+c: service 0,0 "Coordinator"
+a: db 5.6,0 "Database A"
+b: db 0,6 "Database B"
+c > a "can you commit?"
+c > b "can you commit?"
+a > c "yes, I promise"
+b > c "yes, I promise"
+c > a "commit!"
+c > b "commit!"
+`} caption="First the question, then the decision. After saying yes, a database may no longer back out." />
+
+**Phase 1: prepare.** The coordinator asks everyone: "Can you commit?" Each database does all the work, checks the rules, and writes everything safely to disk. It does **not** make it visible yet. Then it answers yes or no.
+
+A yes is a **promise**: "Whatever happens, even if I crash and restart, I will be able to commit."
+
+**Phase 2: commit.** If all say yes, the coordinator **writes the decision down** and tells everyone to commit. If anyone says no, it tells everyone to roll back.
+
+## The awkward moment
+
+The coordinator crashes after the votes and before the announcement. Database A has promised. What should it do?
+
+- Commit? Perhaps B voted no.
+- Roll back? Perhaps B has already been told to commit.
+
+It can only wait, and it **keeps its locks** while waiting. Everyone who wants those rows waits as well. It might last minutes, or until a person steps in. This is called the **blocking problem**.
+
+## What else it costs
+
+- **Time.** Two round trips, and several writes to disk, while locks are held.
+- **Availability.** All participants must be up. If each works 99.9% of the time, five together manage 99.5%.
+- **Support.** Every participant must offer it. Most web services do not.
+
+## Where it works well
+
+**Inside one database product.** Spanner, CockroachDB and others use two-phase commit between their own shards. They repair the weakness by making each participant, and the coordinator, a **Raft or Paxos group** instead of a single machine. If one fails, its group carries on, so there is no blocking. Combining consensus with two-phase commit is one of the great ideas in modern databases.
+
+**Between a few systems that you control**, when correctness is worth the wait. PostgreSQL offers `PREPARE TRANSACTION` for this. If you use it, watch closely for forgotten ones, since they hold locks for ever.
+
+**Between independent services**, avoid it. Use a [saga](/learn/distributed/sagas) or an [outbox](/learn/async/outbox) instead.
+
+<Note title="Not the same as consensus">
+They look alike, but they answer different questions. **Consensus** needs a majority: "Shall we agree on this value?" **Atomic commit** needs **everyone**: "Can each of us do our own part?" A majority is not enough if the money has to leave one bank and arrive at the other.
+</Note>
+
+<Note kind="trap" title="Two-phase commit across the internet">
+You prepare a payment at another company and then wait for its answer with your rows locked. Their system is slow today, so your shop stands still too. Never hold locks while waiting for somebody that you do not control.
+</Note>
+
+<Fold title="Think first: what about a third phase?">
+There is a **three-phase commit**. It adds a step: "everybody has said yes, get ready". If the coordinator then vanishes, participants can work out the decision among themselves.
+
+It works, if messages always arrive within a known time and machines fail by stopping. In a network partition, those conditions do not hold, and two sides can decide differently. So it is rarely used.
+
+The lasting solution was a different one: make the coordinator unable to disappear, by replicating it with consensus. When you have a weak point in a protocol, it is often easier to make that **part** reliable than to invent a protocol that does not need it.
+</Fold>

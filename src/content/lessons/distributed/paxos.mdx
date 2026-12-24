@@ -1,0 +1,114 @@
+---
+minutes: 10
+idea: "Paxos lets a group settle on one value, even if several people propose at once, by asking for a promise before asking for a vote."
+recap:
+  - "Proposers suggest, acceptors decide, and a majority of acceptors makes a decision."
+  - "Phase one asks for a promise. Phase two asks for acceptance."
+  - "If a proposer learns that a value may already be chosen, it must continue with that value."
+  - "Real systems use Multi-Paxos or Raft, which settle a whole sequence and not just one value."
+quiz:
+  - q: "What does an acceptor promise in the first phase?"
+    options:
+      - "To ignore any proposal with a lower number from now on"
+      - "To accept the proposer's value"
+      - "To become the leader"
+    why: "The promise blocks older proposals. It also makes the acceptor report anything it has already accepted."
+  - q: "A proposer hears that one acceptor has already accepted \"blue\". What must it now propose?"
+    options:
+      - "Blue, even if it wanted red"
+      - "Red, since it has the higher number"
+      - "Nothing"
+    why: "Blue might already have a majority. Continuing with blue is what makes it impossible to change a decision."
+  - q: "Two proposers keep outbidding each other, and nothing is decided. What is the usual cure?"
+    options:
+      - "Choose one distinguished proposer, or wait a random time"
+      - "Add a sixth acceptor"
+      - "Accept both values"
+    why: "Safety is never in danger, only progress. A stable leader removes the duel."
+---
+
+A group of friends wants to choose a restaurant by text message. Messages get lost, people fall asleep, and two people may suggest different places at the same time. They need a method so that no two of them ever turn up at different restaurants.
+
+Leslie Lamport solved this in the late 1980s, and described it as the parliament of a Greek island called Paxos. Many readers took it for a joke. It became the foundation of the whole field.
+
+You already know [Raft](/learn/distributed/consensus-raft), which was designed to be easier to understand. Seeing Paxos as well shows you what is **essential** in both.
+
+## The roles
+
+- **Proposers** suggest a value.
+- **Acceptors** vote and remember. A majority of them decides.
+- **Learners** find out the result.
+
+One machine usually plays all three. Every proposal carries a **number**, and no two proposers ever use the same one.
+
+## Two phases
+
+<Scene d={`
+p: person 0,0 "Proposer"
+a: db 6,-5 "Acceptor 1"
+b: db 6,0 "Acceptor 2"
+c: db 3.6,5.6 "Acceptor 3" dead
+p > a "prepare 7"
+p > b "prepare 7"
+a > p "promise"
+b > p "promise"
+p > a "accept Lemon"
+p > b "accept Lemon"
+p x c
+`} caption="Two of three acceptors promise, and then accept. Lemon House is chosen for ever, although the third never answered." />
+
+**Phase 1: prepare.** The proposer asks: "Will you promise to ignore every number below 7?" An acceptor agrees if it has not promised a higher number. It also reports **any proposal that it has already accepted**.
+
+**Phase 2: accept.** When a majority has promised, the proposer sends its value. The acceptors take it, unless they have promised a higher number in the meantime.
+
+Once a majority has accepted the same proposal, the value is **chosen**.
+
+## The rule that makes it work
+
+Suppose Ana's proposal, "Lemon House", was accepted by some acceptors, and then Ana's phone died. Now Bo comes with "Noodle Bar".
+
+In phase 1, Bo hears from one acceptor: "I have already accepted Lemon House, with number 7." Bo cannot know whether that is only one acceptor or already a majority. So there is a strict rule:
+
+> If anyone reports an accepted value, you must propose **that value**, taking the one with the highest number.
+
+Bo gives up his wish and completes Ana's proposal. The decision can be **finished** by someone else, but never **changed**.
+
+And if a majority had already accepted Lemon House, Bo's majority must overlap with it. So he is certain to hear about it.
+
+## The endless duel
+
+Ana prepares 7. Before she can finish, Bo prepares 8, so her accept is refused. She prepares 9, and his is refused. And so on.
+
+Nothing wrong is ever decided, but nothing is decided at all. Theory says that this cannot be ruled out completely: the **FLP result** proves that no method can **guarantee** a decision in limited time when messages can be delayed for ever and a machine may fail.
+
+In practice, random waiting or a stable leader solves it within milliseconds.
+
+## From one decision to many
+
+Paxos as described chooses **one** value. A real system needs a long list of them. **Multi-Paxos** keeps one leader and does phase 1 once for all future decisions. Each new entry then needs only phase 2, which is a single round trip.
+
+By now it looks very much like Raft.
+
+| Paxos | Raft |
+|---|---|
+| Proposal number | Term |
+| Distinguished proposer | Leader |
+| Phase 1 | Election |
+| Phase 2 | Copying the log |
+| Leader may have gaps to fill | Only an up-to-date machine can lead |
+
+Google's Chubby and Spanner are built on Paxos.
+
+<Note title="What you should take away">
+In an interview or at work, nobody expects you to write Paxos. It is enough to explain three things: a **majority** decides, a **higher number** blocks older attempts, and a newcomer must **finish what may already be decided**. Those three ideas appear in every safe system of this kind.
+</Note>
+
+<Fold title="Think first: why is one phase not enough?">
+Imagine that acceptors simply accept the first value they hear, and three votes of five win.
+
+Ana reaches two acceptors with "Lemon", Bo reaches two with "Noodle", and Cy reaches one with "Pizza". Nobody has three. Everyone has used their vote. You are stuck for ever.
+
+So acceptors must be allowed to change. But if they may change freely, a decision that had three votes could later be undone.
+
+The first phase resolves this. It allows changes, but forces every newcomer to **look first** and to respect what might already have been decided. Freedom before the decision, and none after it.
+</Fold>
