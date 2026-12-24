@@ -1,0 +1,145 @@
+---
+minutes: 11
+idea: "Store a piece of text and hand out a link. The interesting part is keeping small facts and large contents apart, and letting things disappear on time."
+recap:
+  - "Store the text in object storage and only its facts in the database."
+  - "A paste never changes, so it can be cached without worry, up to its expiry."
+  - "Check the expiry when reading, and clean up later at leisure."
+  - "Decide who may see something before you decide where it is cached."
+quiz:
+  - q: "Why not store the text itself in the main database?"
+    options:
+      - "Large texts fill its memory and backups, although nobody ever searches in them"
+      - "Databases cannot hold text"
+      - "It would be less safe"
+    why: "The database is the most expensive place you have. It should hold what you ask questions about, and the text is only fetched as a whole."
+  - q: "A paste expires at 12:00, but the clean-up runs at 03:00. What does a visitor see at 12:01?"
+    options:
+      - "Nothing, because the server checks the date when reading"
+      - "The text, until 03:00"
+      - "An empty page with an error 500"
+    why: "Expiry is a rule that applies on reading. Clearing away only saves space, and may happen whenever there is time."
+  - q: "A private paste is stored in the CDN under its address. What is the danger?"
+    options:
+      - "The CDN gives it to anyone who knows the address, without asking whether they may"
+      - "The CDN will change the text"
+      - "It becomes slower"
+    why: "The CDN knows nothing about your rules. Private things need a signed address with a short life, or must not go through a shared cache."
+---
+
+You have 300 lines of an error message and want to show them to a colleague. You paste them into a page, get a link and send it. A week later, it has gone.
+
+It looks like the [URL shortener](/learn/case-studies/url-shortener), and it is a relative. But there is one important difference: here we store the **content** ourselves.
+
+## 1. Ask first
+
+**It must:** save text up to 10 MB, return a link, expire after a chosen time, be public or private, and show code in colour.
+
+**How well?** Reading under 200 ms. Nothing is lost before its time. 99.9% available.
+
+**Not now:** editing, comments, folders.
+
+## 2. Do the sums
+
+```text
+writes    1 million pastes a day          ≈  12 a second
+reads     10 for each paste               ≈ 120 a second
+size      10 KB on average                = 10 GB a day
+kept      1 year on average               ≈ 3.6 TB of text
+facts     365 million × 300 bytes         ≈ 110 GB
+```
+
+What do we see? The traffic is **small**. One server could handle it. The content is much larger than the facts about it, and the two are used differently. This is the only real design question.
+
+## 3. The API
+
+```http
+POST /pastes   { "text": "…", "expiresIn": "7d", "private": false, "language": "js" }
+201            { "id": "h7Kq2mXw", "url": "https://paste.example/h7Kq2mXw" }
+
+GET /pastes/h7Kq2mXw
+DELETE /pastes/h7Kq2mXw     only with the owner's key
+```
+
+The code should be **random** and long enough, at least 8 characters. Counting up would let anyone leaf through other people's pastes.
+
+## 4. The picture
+
+<Scene d={`
+u: person 0,0 "Visitor"
+c: cdn 4.8,0 "CDN: public pastes"
+s: server 9.8,0 "Servers"
+d: db 14.6,0 "Facts"
+o: store 9.8,5.8 "Texts, compressed"
+w: clock 14.6,5.8 "Clean-up"
+u > c "GET h7Kq2mXw"
+c > s "not here yet"
+s > d "expired? private?"
+s > o "fetch the text"
+w ~ d "nightly"
+`} caption="The database answers questions about a paste. The object store only holds the text, and is never asked anything else." />
+
+**Writing:** generate the ID, compress the text and put it into [object storage](/learn/databases/blob-storage), then write the facts into the database. In this order! If it breaks off in between, a text without an entry is left over, and nobody notices. The other way round, you would have a link that leads to nothing.
+
+**Reading:** look up the facts, check expiry and rights, fetch the text.
+
+```sql
+CREATE TABLE pastes (
+  id         char(8) PRIMARY KEY,
+  owner_id   bigint,
+  private    boolean NOT NULL DEFAULT false,
+  language   text,
+  size       int NOT NULL,
+  expires_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ON pastes (expires_at);
+```
+
+For very small texts under, say, 1 KB, you may put them directly into the table. That saves a trip. But do it only if you have measured that it helps.
+
+## 5. Caching and expiry
+
+A paste never changes. So the CDN may keep it, but **not longer than it lives**: `Cache-Control: max-age` is the smaller of one hour and the time remaining.
+
+If someone deletes a paste early, you must also clear it from the CDN.
+
+**Expiry has two halves:**
+
+1. On reading: `if (paste.expiresAt < now) return 404`. This is the rule.
+2. At night, a job deletes expired rows in small batches, and the texts with them. Many object stores can also do this by themselves with a lifecycle rule.
+
+## 6. Private
+
+- The link itself is not protection if it is short or can be guessed.
+- Private pastes do not go into a shared cache. After checking, the server gives out a [signed address](/learn/databases/blob-storage) that is valid for five minutes.
+- "Burn after reading": delete at the first reading. Here two people could be quick enough to read it at once. So **first** mark it as read with one atomic step, and only the one who succeeded gets the text.
+
+## 7. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| A server | The others continue, since they hold nothing |
+| Object store | New pastes fail with a clear message. Popular ones still come from the CDN |
+| Database | A copy takes over |
+| Clean-up does not run | Nobody sees expired texts. It only costs space. Raise an alarm after two days |
+
+## 8. Abuse
+
+People will store stolen passwords, harmful programs and insults. You need: [limits](/learn/apis/rate-limiting) on creating, a "report" button, a scanner for known patterns, and a way to take something down within minutes. And show the text **as text**. If it can run as a page on your domain, you have built an [XSS](/learn/security/web-attacks) machine.
+
+<Note title="What this design teaches">
+**Small facts and large contents belong in different places.** You will see this again with photos, videos, emails and files. The rest is ordinary, and that is a good sign.
+</Note>
+
+<Fold title="Practice: now with 100 times the traffic">
+1,200 writes and 12,000 reads a second, 1 TB of new text a day.
+
+**Reading:** the CDN takes most of it. Popular pastes are in the cache, and texts that are read only once still go to the object store, which handles this without effort.
+
+**Facts:** 36 billion rows a year. Divide the table by `id`. Every question contains the ID. Only "all my pastes" does not. For that, keep a second table, divided by owner.
+
+**Clean-up:** deleting 100 million rows a day is hard work for a database. Better: divide the table by **expiry week**. When the week has passed, drop the whole partition in a moment. But then you need the week to find a paste. Put it into the ID! `h7Kq2mXw` becomes `26w18-h7Kq2mXw`, or an encoded form of it.
+
+This is a trick worth remembering: if the ID tells you **where** something is, you save a lookup.
+</Fold>

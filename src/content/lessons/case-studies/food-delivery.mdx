@@ -1,0 +1,148 @@
+---
+minutes: 12
+idea: "Three parties who do not know each other must meet at the right moment. The kitchen decides the rhythm, and the estimate decides the mood."
+recap:
+  - "Guest, restaurant and courier each see a different side of the same order."
+  - "Send the courier so that they arrive when the food is ready, not when the order is placed."
+  - "An estimate is a promise with uncertainty, so show a range and update it."
+  - "Menus are read constantly and changed seldom, but \"sold out\" must take effect at once."
+quiz:
+  - q: "Why is the courier not sent as soon as the order arrives?"
+    options:
+      - "The food takes 20 minutes, and the courier would stand waiting instead of delivering something else"
+      - "Couriers are not allowed to know the order"
+      - "The payment is still running"
+    why: "Waiting costs couriers money and the system capacity. So estimate the cooking time and count backwards."
+  - q: "The restaurant's tablet is offline. What should the system do with new orders?"
+    options:
+      - "Notice it by the missing sign of life, and stop taking orders for this restaurant"
+      - "Collect the orders until tomorrow"
+      - "Cancel them after an hour"
+    why: "Nobody is cooking. It is better to appear closed than to take money for food that nobody makes."
+  - q: "What should an order store about its dishes?"
+    options:
+      - "Name and price as they were at the time of ordering"
+      - "Only the ID of the dish"
+      - "The restaurant's whole menu"
+    why: "Tomorrow the dish may cost more or have a new name. The invoice must show what was agreed."
+---
+
+Think of a relay race in which the runners have never met. The first is still running, and the second must set off **before** the first arrives, but not too early. If the timing is wrong, the baton falls, or the soup is cold.
+
+It is related to [ride hailing](/learn/case-studies/ride-hailing), with one more person: the **kitchen**. And that changes everything.
+
+## 1. Ask first
+
+**It must:** find restaurants nearby, show menus, order and pay, the restaurant confirms, a courier delivers, live tracking.
+
+**How well?** Search under 300 ms. No order is lost. An estimate that is right to within 5 minutes, 80% of the time.
+
+**Not now:** groceries, subscriptions, advertising.
+
+## 2. Do the sums
+
+```text
+orders      10 million a day, two thirds of them in 4 hours
+            ≈ 460 a second at meal times, peak 1,000
+browsing    50 page views for each order   ≈ 25,000 a second, peak 50,000
+couriers    500,000 on the road, every 5 s ≈ 100,000 positions a second
+```
+
+Three very different loads: **a lot of reading** for menus, **careful writing** for orders, **quick forgetting** for positions.
+
+## 3. The picture
+
+<Scene d={`
+g: phone 0,0 "Guest"
+c: cdn 4.8,0 "Menus, search"
+o: server 0,5.8 "Orders" hot
+r: store 5.4,5.8 "Restaurant"
+k: service 0,11.4 "Dispatch"
+w: person 5.4,11.4 "Courier"
+g > c "what is near?"
+g > o "2 × curry, paid"
+o > r "new order"
+r > o "ready in 20 min"
+o > k "ready at 19:20"
+k > w "be there at 19:18"
+`} caption="The order service is the conductor. It knows the state, and tells each of the three only what concerns them." />
+
+**Menus and search** come from a [read model](/learn/architecture/cqrs) and caches. **Orders** live in a relational database, divided by city. **Dispatch** works on [positions in memory](/learn/building-blocks/geo-index).
+
+## 4. The order as a chain of states
+
+```text
+created → paid → confirmed → cooking → ready → picked up → delivered
+             └→ refused → money back
+```
+
+It is a [saga](/learn/distributed/sagas) with an orchestrator, and each step has a time limit. If the restaurant does not confirm within 5 minutes, call them. After 8 minutes, cancel and release the money.
+
+At first, the money is only **reserved**, and it is charged when the restaurant accepts. A refusal then costs nobody anything.
+
+## 5. Sold out
+
+The curry is finished at 19:40. Guests with the menu open can still see it.
+
+- The restaurant's tablet reports it, and the read model and cache are renewed **within seconds**. This small list, "not available now", is kept separate from the large menu, which seldom changes.
+- When ordering, it is checked **again**, against the truth. The display may be a bit old, but the order may not.
+
+## 6. Dispatch: counting backwards
+
+```text
+ready at          19:20
+way to restaurant  8 min
+→ send courier at 19:12
+```
+
+Several orders at the same time make it interesting. A courier can take two that lie on the same way. But the first must not get cold. So every 20 to 30 seconds, all open orders and all couriers in an area are **distributed anew**. Nothing is fixed until a courier has accepted.
+
+Finding the very best distribution is too expensive. A good one within a second is worth more than a perfect one in a minute.
+
+## 7. When will it be here?
+
+```text
+arrival = cooking time + handover + way + stairs
+```
+
+**The kitchen** is the largest uncertainty. A model learns from the past: this restaurant, this dish, Friday evening, 14 orders open at the moment. Restaurants tend to be optimistic, so learn from what **really** happened, and not from what they said.
+
+Show a **range**, "19:35 to 19:45". And be careful: 30 minutes promised and 35 taken is a disappointment. 40 promised and 35 taken is a pleasant surprise. It is the same dinner.
+
+## 8. The tablet in the kitchen
+
+This is the most fragile point: a cheap device with greasy fingers on it and poor Wi-Fi.
+
+- A new order rings **loudly** until somebody taps it.
+- The tablet sends a sign of life. If it goes silent for 2 minutes, a [phone call](/learn/building-blocks/notification-service) follows, and then the restaurant is shown as closed.
+- It fetches "all open orders" again and again, not only the new ones. Nothing is lost through a missed message.
+
+## 9. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| Dispatch of a city | Restaurants cook on. After a restart, all open orders are distributed again |
+| Payment | Orders wait for a short time. Offer cash or another method |
+| Search | Show favourites and "ordered recently" |
+| Positions | The guest sees the last estimate instead of the moving dot |
+
+<Note title="What this design teaches">
+**Some parts of your system are people, and they work at their own speed.** They forget, are cheerful, have their hands full. Build time limits, reminders and a way out for each step where a person is needed.
+</Note>
+
+<Fold title="Practice: it begins to rain, and orders double within ten minutes">
+In rain, more people order, and fewer couriers drive, more slowly. All three at once.
+
+What happens if you do nothing? Orders pile up. Food waits and gets cold. Couriers wait in front of overloaded kitchens. **Everything** arrives late, including orders placed before the rain.
+
+Better, in this order:
+
+1. **Be honest at once.** The estimate rises before people order. Some decide against it, and this is good.
+2. **Reduce the area.** Offer only restaurants within 2 km instead of 5. Shorter ways mean that each courier manages more orders.
+3. **Bundle more.** Two orders for each trip instead of one.
+4. **Slow down intake** for each kitchen. Whoever has 25 open orders gets no new ones for ten minutes.
+5. **Pay more** to couriers who are out in the rain.
+6. **Stop** taking orders when nothing else helps, area by area, not the whole city.
+
+This is [load shedding](/learn/reliability/load-shedding), with umbrellas. The principle is the same as on servers: it is better to do 70% well than 100% badly.
+</Fold>

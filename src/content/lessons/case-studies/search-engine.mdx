@@ -1,0 +1,164 @@
+---
+minutes: 14
+idea: "Find the ten best among billions of pages in a fifth of a second. Most of the work is done long before anybody asks."
+recap:
+  - "The inverted index says for every word which pages contain it."
+  - "The index is divided by pages, all parts are asked at once, and each returns its best."
+  - "Ranking goes in stages, from cheap for many to expensive for few."
+  - "The slowest part decides the time, so ask a second copy and accept an incomplete answer if necessary."
+quiz:
+  - q: "Why is the index divided by pages and not by words?"
+    options:
+      - "Each part can answer a question of several words by itself, and the load is evenly spread"
+      - "There are fewer pages than words"
+      - "Words cannot be divided"
+    why: "Divided by words, \"red\" and \"bicycle\" would be on different machines, and long lists would have to travel over the network."
+  - q: "A question goes to 1,000 machines, and each is slow once in 100. How often is the answer slow?"
+    options:
+      - "Nearly always, because one of them is almost certainly slow"
+      - "Once in 100"
+      - "Once in 1,000"
+    why: "0.99 to the power of 1,000 is about 0.00004. Therefore, you need a second try at another copy and a deadline."
+  - q: "What does PageRank add to counting words?"
+    options:
+      - "How often and by whom a page is recommended"
+      - "How long a page is"
+      - "How new a page is"
+    why: "Anyone can write a word a hundred times. A link from a respected page is harder to get, and says something about trust."
+---
+
+At the end of a thick book, there is a list: "Bicycle: 14, 87, 203". You do not leaf through the book, you look there. Somebody made this list in advance, and it took them weeks. You need three seconds.
+
+A search engine is such a list for the whole web.
+
+## 1. Ask first
+
+**It must:** type words, get the ten best pages with a short extract, and the next ones on page 2.
+
+**How well?** Under 200 ms. Billions of pages. News within minutes. Always **some** answer.
+
+**Not now:** pictures, advertising, answers in whole sentences.
+
+## 2. Do the sums
+
+```text
+pages       20 billion × 25 KB of text        = 500 TB
+index       about a quarter of it              ≈ 125 TB
+questions   1 billion a day                    ≈ 12,000 a second, peak 40,000
+```
+
+125 TB, and all of it must be in memory or on very fast disks. With 100 GB for each machine, that makes about **1,250 parts**, each with several copies.
+
+## 3. Before anybody asks
+
+<Scene d={`
+c: worker 0,0 "Crawler"
+p: store 4.8,0 "Pages"
+a: worker 9.6,0 "Analyse, index"
+r: worker 4.8,-5.4 "Links: who is trusted?"
+i: db 14.4,0 "Index, 1,250 parts" hot
+m: server 14.4,7.6 "Mixers"
+u: person 8.4,7.6 "“red bicycle”"
+c ~ p
+p ~ a "words"
+p ~ r
+a ~ i "new parts"
+u > m "red bicycle"
+m > i "all parts"
+i > m "10 best each"
+m > u "10 results"
+`} caption="Above, the slow half, working all day. On the right, the quick half, which only looks up what has long been prepared." />
+
+The [crawler](/learn/case-studies/web-crawler) brings pages. Then:
+
+**Analysing.** Text is broken into words, and these are reduced to their basic form: "bicycles" → "bicycle". Languages differ: Chinese has no spaces, and German glues words together.
+
+**The inverted index.** For each word, a list of the pages that contain it, with position and frequency:
+
+```text
+bicycle → [ (page 14, 3 times, title), (page 87, once), … ]
+red     → [ (page 14, once), (page 52, 9 times), … ]
+```
+
+You know the principle from [search engines in databases](/learn/databases/search-engines). For "red bicycle", run through both lists at the same time and keep what is in both.
+
+The lists are sorted by page number and stored as **differences**. This makes them small, and shortcuts allow large jumps.
+
+**Trust.** A link is a recommendation. A page is important if important pages link to it. It sounds like a circle, but it can be calculated: give all pages the same value, let them pass it on over their links, and repeat until it settles. This is **PageRank**, a typical [batch job](/learn/async/batch-processing).
+
+## 4. When somebody asks
+
+1. **Understand the question.** Correct spelling mistakes, add related words ("bike"), recognise language and place.
+2. **Look in the cache.** A large share of all questions has been asked in the last hour. "Weather" need not be calculated again.
+3. **Ask all parts at the same time.** Each searches its own pages and sends back its best 10 with scores.
+4. **Mix.** 1,250 × 10 become the best 10.
+5. **Extracts.** Only for these ten, fetch the text and cut out a suitable passage.
+
+This pattern is called **scatter and gather**.
+
+## 5. Ranking in stages
+
+A good model looks at hundreds of signals: words in the title, trust, age, distance, how people behaved with it. For 5 million matching pages, that would take minutes.
+
+| Stage | How many | Time for each | Method |
+|---|---|---|---|
+| 1 | 5 million | Nanoseconds | Simple formula such as BM25, in each part |
+| 2 | 10,000 | Microseconds | Small model |
+| 3 | 200 | Milliseconds | Large model that understands meaning |
+
+Within each part, the pages are sorted by importance. So you can **stop early**, when nothing better is likely to follow.
+
+Besides words, meaning is searched too: question and page become [vectors](/learn/databases/search-engines), and near ones are a match. "How do I repair a flat tyre" then finds "patching an inner tube". Both lists are combined.
+
+## 6. The slowest of a thousand
+
+If each part is slow in only 1% of cases, then with 1,250 parts, **practically every** question meets a slow one. Three remedies:
+
+- **Ask a second time.** If a part has not answered after 20 ms, ask its copy too. Whoever is quicker counts. This costs about 5% more load and shortens the long tail enormously.
+- **A deadline.** After 100 ms, take whatever is there. If 3 of 1,250 parts are missing, hardly anybody notices.
+- **Two levels.** Most questions are answered by the best 5% of pages. Ask these parts first, and the rest only if there is too little.
+
+## 7. New pages
+
+Rebuilding the whole index takes days. So keep **two**: a large one that is rebuilt regularly, and a small, quick one in memory for the last hours. Search asks both. It is the idea of the [LSM tree](/learn/databases/lsm-trees).
+
+Deleted pages come into a list and are filtered out until the next rebuild. A demand for deletion then takes effect at once.
+
+## 8. Is it any good?
+
+Speed is easy to measure, and quality is not.
+
+- **People judge** thousands of examples by fixed rules.
+- **Behaviour**: does someone click on the first result and stay, or do they come back after 3 seconds?
+- **[Comparison](/learn/building-blocks/feature-flags)**: 1% of people get the new ranking.
+
+And millions of people try to **trick** you, because the first place is worth money. Every signal that you use will be abused. This race never ends.
+
+## 9. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| One copy of a part | Another answers |
+| All copies of a part | Results without 0.08% of the pages |
+| The large model | Results of stage 2 |
+| Extracts | Title and address without text |
+
+Never an empty page.
+
+<Note title="What this design teaches">
+**Do the work before the question comes, and in order from cheap to expensive.** And if a thousand helpers are needed for one answer, plan from the beginning that one of them will always be late.
+</Note>
+
+<Fold title="Think first: 'jaguar'. The animal or the car?">
+One word, two meanings, and you know nothing about the person. What do you show?
+
+**Mix.** If you show ten car pages and somebody meant the animal, they have nothing. With seven and three, everybody finds something. Measure not only how good each result is, but how probable it is that **somebody** is satisfied. The second result with the same meaning is worth less than the first with the other.
+
+**Use the context.** Did the person just search for "zoo opening times"? Are they in the Pantanal? But be careful: the more you use, the more you have to know about people. Often, the last few minutes are enough, and they need not be stored.
+
+**Ask back.** "Did you mean: jaguar (animal) · Jaguar (car)?" This is honest and quick.
+
+**Learn from everybody.** What do most people click on after "jaguar"? This changes: when a new model appears, the car moves up. In a week with a nature film, it is the animal.
+
+There is no right order for this question. A good system therefore admits its uncertainty, instead of hiding it behind ten equal answers.
+</Fold>

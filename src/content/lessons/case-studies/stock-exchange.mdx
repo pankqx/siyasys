@@ -1,0 +1,157 @@
+---
+minutes: 14
+idea: "One single line of orders, processed one at a time, in memory, in microseconds. Here, simplicity is faster than parallel work."
+recap:
+  - "An order book holds buyers and sellers, and the best price goes first, then the earliest."
+  - "A sequencer gives every order a number. After that, everything is predictable."
+  - "The matching engine for a share runs on one core, without locks and without a database."
+  - "Copies process the same numbered list and therefore always have the same state."
+quiz:
+  - q: "Why does the matching engine use only one thread for each share?"
+    options:
+      - "The order of orders is the rule of the game, and without locks one core manages millions a second"
+      - "Computers have only one core"
+      - "To save electricity"
+    why: "Working side by side would need locks to protect the order. These cost more than the actual work, which takes under a microsecond."
+  - q: "The engine crashes. How does the copy know the exact state?"
+    options:
+      - "It has processed the same numbered orders, and the same input always gives the same result"
+      - "It asks all the traders"
+      - "It reads the database every second"
+    why: "This only works if the program is strictly deterministic. No random numbers and no look at the clock, because the time comes with the order."
+  - q: "Two orders at the same price. Who is served first?"
+    options:
+      - "Whoever came first, by the sequencer's number"
+      - "The larger one"
+      - "Both get half"
+    why: "Price first, then time. The number decides, and not the clock on somebody's computer."
+---
+
+At a market, a man stands on a box. "Who offers more than 100?" "I sell at 101!" Everyone shouts, but he hears **one after the other**, writes down each call, and when two fit, he strikes: sold.
+
+An electronic exchange is this man, a million times faster. And he still hears one after the other.
+
+## 1. Ask first
+
+**It must:** accept orders to buy and sell, bring them together, cancel, publish prices, keep a record of everything.
+
+**How well?** Under 100 microseconds, and **always equally quick**. Fair: whoever came first is served first. Nothing may be lost. After a crash, exactly the same state.
+
+**Not now:** the settlement of shares and money after two days, the trader's app.
+
+## 2. Do the sums
+
+```text
+orders    1 billion a day in 6.5 hours   ≈ 43,000 a second, peak 1 million
+trades    about 2% of them. Most orders are cancelled again
+size      100 bytes
+prices    every change to thousands of listeners
+```
+
+A million a second sounds like many machines. It is the opposite.
+
+## 3. The order book
+
+<Sim name="orderbook" />
+
+For each share, two sorted lists. On the left the buyers, highest first. On the right the sellers, cheapest first. When a new order comes:
+
+1. Does it fit the best one on the other side? Then trade, at the price of the one who was **already waiting**.
+2. Is something left? Take the next.
+3. Does nothing fit any more? The rest joins the list.
+
+**Structure in memory:** for each price a queue, and in addition a table `order ID → position`, because most orders are **cancelled**, and that must be just as quick. All steps take the same tiny time, however long the lists are.
+
+## 4. The picture
+
+<Scene d={`
+t: person 0,0 "Traders"
+g: gate 4.8,0 "Check: allowed?"
+s: clock 9.6,0 "Sequencer" hot
+m: big 14.4,0 "Matching engine"
+c: big 14.4,-6 "Copy, same state"
+j: db 9.6,5.6 "Journal"
+p: queue 14.4,5.8 "Prices, to all"
+t > g "buy 40 at 101"
+g > s "in order"
+s > j "written down"
+s > m "7,712"
+s ~ c "7,712"
+m > p "40 at 100"
+`} caption="The sequencer makes many voices into one numbered list. Everything after that only has to work through the list." />
+
+**Gate.** Checks the format, the sign-in, and whether the trader may do this and has enough money. This can be done in parallel, on many machines.
+
+**Sequencer.** Gives each order the next number. It is the narrowest point, and does nothing else. Its order **is** the truth.
+
+**Matching engine.** Processes the numbered list. One share, one core.
+
+**Prices.** Results also get numbers and are sent to everyone.
+
+## 5. Why only one core?
+
+You have learned to spread work. Why not here?
+
+Because the order **is** the task. Two cores working on the same book would constantly have to wait for each other. A lock costs around 100 nanoseconds, and often more. The actual work on an order takes about **200 nanoseconds**. One core alone manages several million a second.
+
+You divide **by share**: each share is independent. 100 cores, 5,000 shares.
+
+This core never waits for anything:
+
+- No database, no disk, no network request in the middle.
+- No new memory while running. Everything is reserved beforehand, because clearing up would cause pauses.
+- The core belongs to this program **alone**. The operating system may not take it away.
+- Data goes from one step to the next in a **ring** in memory, without locks. The LMAX Disruptor made this idea famous.
+
+## 6. Nothing lost, although no database?
+
+You already know the answer: [event sourcing](/learn/architecture/event-sourcing), in its purest form.
+
+The numbered list goes into a **journal** and to a copy **before** the result is announced. The engine is **deterministic**: the same input gives the same result, always. So:
+
+- The **copy** reads the same list and has the same state at every moment. If the first fails, it takes over within milliseconds. It has merely kept its answers to itself so far.
+- **After a total failure**: load the snapshot from this morning, play the journal. A few minutes.
+- **Two years later**, the supervisory authority asks, "Why did this trader get this price?" Play it back.
+
+For this, the engine must never look at the clock or roll dice. The time is stamped by the sequencer and is **part of the order**.
+
+## 7. Equally quick for everybody
+
+It is not enough to be quick on average. Whoever has to wait 5 milliseconds longer because of a clean-up has a real disadvantage.
+
+So people look at p99.99, and not at the average. And in the data centre, some exchanges give every trader a cable of **exactly the same length**, because light needs about 5 nanoseconds for each metre.
+
+Prices are sent by **multicast**: one packet that the network copies to all at the same moment. If you connected 1,000 listeners one after another, the last would always be the last.
+
+## 8. Protection
+
+- **Limits before the gate**: maximum size, maximum deviation from the present price. A mistyped zero has already cost companies millions.
+- **Circuit breaker**: if a price falls by 10% within minutes, trading pauses.
+- **A red button** for each trader: cancel everything, at once.
+
+## 9. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| Engine | The copy takes over from the same number |
+| Sequencer | A new one is chosen. It must know the last number for certain, or trading **stops** |
+| A listener misses price no. 90,417 | They notice the gap and ask for it |
+| Something contradicts itself | **Stop.** A closed exchange is bad, and a wrong one is worse |
+
+<Note title="What this design teaches">
+**More machines are not always the answer.** If order is essential, the quickest way is a single, undisturbed line. Take everything out of its path that is not absolutely necessary. A modern core is unbelievably fast, if you let it work.
+</Note>
+
+<Fold title="Think first: is being first also fair?">
+"Whoever comes first is served first" sounds fair. But then it becomes worthwhile to be **a microsecond** faster than the others. Firms have built radio towers between Chicago and New York, since light travels faster through air than through glass. That costs hundreds of millions and brings nothing to anyone else.
+
+Is there another way?
+
+- **A detour for all.** The IEX exchange sends every order through 61 kilometres of coiled fibre. That is 350 microseconds. It gives the exchange time to adjust its own prices before the fastest can exploit an old one.
+- **Rounds instead of a line.** All orders within 100 milliseconds are collected and settled together at **one** price. Within a round, it no longer matters who was first. Economists have been recommending this for years.
+- **A small random delay.** Then a microsecond of lead is worth nothing.
+
+Each of these can be built easily with our design. Only the sequencer changes, and that is a few lines. But each changes **who wins**.
+
+What looks like a technical detail, "in which order do I process the queue?", is in truth a decision about justice. That is true here, in [ticket sales](/learn/case-studies/ticket-booking), and in every queue you will ever build.
+</Fold>

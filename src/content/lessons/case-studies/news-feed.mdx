@@ -1,0 +1,134 @@
+---
+minutes: 14
+idea: "Show each person the best of what their friends have posted. The whole question is when to do the work, at posting or at opening."
+recap:
+  - "Delivering at posting makes reading quick. Collecting at reading makes posting cheap."
+  - "Real systems mix both, because a star has millions of followers and most people have a few hundred."
+  - "The feed holds only IDs. Texts, names and like counts are added when it is shown."
+  - "Ranking happens in two steps, first a cheap choice of hundreds, and then an expensive one of dozens."
+quiz:
+  - q: "A star with 80 million followers posts. Why is the post not delivered to every feed?"
+    options:
+      - "80 million writes for one post would take minutes and hold up everyone else"
+      - "Stars have no feeds"
+      - "Their posts are too long"
+    why: "Followers fetch the star's few latest posts when they open the app. That is one cached list, read by millions."
+  - q: "Why does the feed store IDs and not whole posts?"
+    options:
+      - "If a post is changed or deleted, one place is enough, and the feeds stay small"
+      - "IDs are easier to read"
+      - "Posts cannot be copied"
+    why: "With 300 copies of each post, every correction would mean 300 writes. An ID is 8 bytes, and the rest comes from a cache."
+  - q: "Someone scrolls while new posts arrive. Why is \"page 2 = skip 20\" a mistake?"
+    options:
+      - "New posts push the old ones down, so some appear twice"
+      - "Page 2 does not exist"
+      - "Skipping is not allowed"
+    why: "Use a cursor, \"older than this post\". Then it does not matter what has been added at the top."
+---
+
+There are two ways to deliver newspapers. Either the carrier puts one into every letterbox at night, or everyone fetches theirs from the kiosk in the morning. In the first case the carrier has the work, and in the second the readers do.
+
+A news feed has exactly this choice, for hundreds of millions of letterboxes.
+
+## 1. Ask first
+
+**It must:** publish posts with text and pictures, follow people, and show a feed of the newest or best posts.
+
+**How well?** The feed appears in under 300 ms. A new post reaches followers within about ten seconds. Better slightly old than empty.
+
+**Not now:** private messages, advertising, groups.
+
+## 2. Do the sums
+
+```text
+people    200 million a day, each opening the feed 10 times
+reads     2 billion a day                  ≈  23,000 a second, peak 100,000
+posts     50 million a day                 ≈     600 a second
+following 300 on average
+```
+
+Reading outnumbers writing by 40 to 1. Now multiply posts by followers: 600 × 300 = **180,000 deliveries a second**.
+
+## 3. Two ways, and a third
+
+<Sim name="feed" />
+
+**Deliver at once** (fan-out on write). Each person has a finished list. A new post is entered in the lists of all followers. Reading is one lookup.
+
+**Collect when reading** (fan-out on read). Posting writes one row. When opening, fetch the latest posts of all 300 people you follow, merge and sort.
+
+**Mixed.** Deliver for ordinary authors. For the few with more than, say, 100,000 followers, do not. When a reader opens the app, take their finished list and add the latest posts of the four or five stars they follow. This is what the large services do.
+
+And one more saving: **do not deliver to people who have not been here for 30 days.** If they return, build their list once, by collecting. That is often half of all accounts.
+
+## 4. The picture
+
+<Scene d={`
+a: phone 0,0 "Ana posts"
+s: server 4.8,0 "Post service"
+q: queue 9.6,0 "New posts"
+w: worker 14.2,0 "Delivery"
+f: cache 14.2,5.6 "Finished feeds"
+r: server 9,5.6 "Feed service"
+b: phone 3.8,5.6 "Ben opens the app"
+a > s "photo, text"
+s > q "post 88 by Ana"
+q > w "who follows Ana?"
+w > f "to followers"
+b > r "my feed"
+r > f "300 IDs"
+r > b "20 posts"
+`} caption="The upper row works when someone posts, and the lower one when someone reads. They meet only in the finished feeds." />
+
+**The finished feed**: for each person, a list of the newest 500 or so post IDs in [Redis](/learn/caching/redis). 200 million × 500 × 8 bytes ≈ 800 GB, divided over some dozens of machines by person.
+
+If it is lost, build it again by collecting. It is a [read model](/learn/architecture/cqrs), not the truth.
+
+**Filling it in.** The feed service turns 20 IDs into 20 posts: texts, authors, pictures, like counts, "have I liked it?". All of these come from caches, fetched **in bundles**. Here, it is also checked whether the post still exists, and whether the reader may see it.
+
+## 5. The data
+
+- `posts(id, author_id, text, media, created_at)`, divided by ID. The ID [contains the time](/learn/building-blocks/unique-ids), so sorting by ID is sorting by time.
+- `posts_by_author(author_id, post_id)`, for profiles and for collecting.
+- `follows(follower_id, followed_id)`, **twice**: once divided by follower, "whom do I follow?", and once by followed, "who follows me?". Both questions come constantly.
+
+## 6. Ranking
+
+"Newest first" is simple and honest. Most services sort by expected interest. Since that is expensive, it goes in steps:
+
+1. **Candidates**: 500 posts from the finished feed and the stars. Cheap.
+2. **Rough sorting** with a small model: 500 → 100.
+3. **Fine sorting** with a large model: how likely is it that this person will comment, share, or hide it?
+4. **Rules**: not three from the same author in a row, some variety, nothing already seen.
+
+What you optimise for shapes what people see. If you count only clicks, outrage wins. So include signals such as "hide" and "is this useful to you?", and offer a purely chronological view.
+
+## 7. Scrolling
+
+Use a [cursor](/learn/apis/pagination): "20 posts older than 88". For a sorted feed, store the calculated order for a few minutes, so that nothing repeats on page 2.
+
+## 8. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| Delivery is behind | Feeds are some minutes old. Nobody sees an error |
+| A cache machine dies | A [copy](/learn/building-blocks/distributed-cache) takes over, or the feed is rebuilt |
+| Ranking is slow | After 100 ms, show newest first |
+| Like service is down | Show posts without numbers |
+
+A feed should **never** be empty because of an extra.
+
+<Note title="What this design teaches">
+**Work can be moved in time.** Earlier, when writing, or later, when reading. Look at how often each happens, and how unequal the participants are. If a few are a thousand times larger than the rest, treat them separately.
+</Note>
+
+<Fold title="Practice: someone blocks an ex-partner. How quickly does this take effect?">
+In the feed of the blocked person, there are still post IDs. Must they disappear **at once**? In a case like this: yes, absolutely.
+
+**Clearing out the feed** takes time, and there are other places: comments, search, suggestions, notifications already in the queue.
+
+**Better: check when showing.** The feed service has the list of blocks for this person in memory, and removes everything that does not fit when it fills in the posts. It takes effect with the next opening. The clearing out follows at leisure.
+
+The principle: **delivery may be approximate, and permission must be exact.** Whether someone *may* see something is decided at the last moment, at the last station before the screen. The same applies to deleted posts and to accounts that have just been made private.
+</Fold>

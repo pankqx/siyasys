@@ -1,0 +1,157 @@
+---
+minutes: 13
+idea: "Everyone sees a slightly different past, and the game must still feel fair. The server knows the truth, and the devices guess."
+recap:
+  - "The server alone decides what really happens. Devices send only what the player wants to do."
+  - "The game moves in fixed ticks, and only differences are sent."
+  - "Prediction makes your own movement immediate, and interpolation makes that of others smooth."
+  - "A match lives entirely in the memory of one process, and results are saved at the end."
+quiz:
+  - q: "Why does the device send \"forward key pressed\" and not \"I am at 40, 12\"?"
+    options:
+      - "Otherwise a manipulated device could claim to be anywhere"
+      - "Keys are shorter"
+      - "Positions cannot be sent"
+    why: "The server calculates the position itself. A cheater can press keys, but cannot fly."
+  - q: "What is client-side prediction?"
+    options:
+      - "Your device shows your movement at once, without waiting for the server, and corrects it later if needed"
+      - "The server guesses what you will do"
+      - "The game shows tomorrow's weather"
+    why: "With 80 ms there and back, every step would feel sticky. Your device uses the same rules as the server and is almost always right."
+  - q: "You aim exactly at an opponent on your screen. The server has already moved them on. Did you hit?"
+    options:
+      - "Yes, if the server calculates back to what you saw at that moment"
+      - "No, never"
+      - "A random number decides"
+    why: "This is called lag compensation. The server keeps the last few hundred milliseconds, and checks the shot against your view."
+---
+
+Two children play tag, each in their own garden, and shout to each other over the fence where they are. By the time the shout arrives, the other has long moved on. And still they want to know who has caught whom.
+
+Every online game has this problem. With 50 milliseconds of shouting time, or 150.
+
+## 1. Ask first
+
+**It must:** matches with 10 to 100 players, find opponents of equal strength, ranking, friends.
+
+**How well?** Your own movement is **immediate**. Others move smoothly. It is fair, and cheating is difficult. A match does not break off.
+
+**Not now:** a shop, chat, one single endless world.
+
+## 2. Do the sums
+
+```text
+players    10 million a day, at peak 1 million at once
+matches    each 10 players              → 100,000 at the same time
+ticks      60 each second for each match
+data       10 players × 60 × 100 bytes  = 60 KB/s to each player
+one core   manages about 4 matches      → 25,000 cores at peak
+```
+
+Unlike with nearly everything before, the expensive part is **calculating**.
+
+## 3. The server is right
+
+Never let a device say what **is** ("I have hit"). It only says what the player **wants** ("I am pressing the button"). The server calculates what comes of it. Whoever modifies the program can then only press buttons.
+
+It works in **ticks**, for example 60 times a second:
+
+1. Collect everybody's inputs.
+2. Calculate the world one step further.
+3. Send everyone what has changed.
+
+A shooter needs 60 or more ticks. A strategy game manages with 10. And a card game needs none at all, as each move is an ordinary request.
+
+## 4. Hiding the delay
+
+<Scene d={`
+a: phone 0,0 "Ana: guesses ahead"
+g: big 5.4,0 "Match 7: the truth" hot
+b: phone 10.8,0 "Ben: sees the past"
+m: server 5.4,-5.8 "Matchmaking"
+r: queue 5.4,5.8 "Results"
+d: db 10.8,5.8 "Ranks"
+a ~ g "keys, 60 × a second"
+g ~ b "what has changed"
+m ~ g "10 players"
+g ~ r "at the end"
+r ~ d
+`} caption="Only the server knows the truth. Ana's device runs a little ahead of it, and shows everybody else a little behind." />
+
+**Yourself: prediction.** You press forward, and your device moves you **at once**. A moment later, the server's answer comes: "At tick 812 you were at 40.2." If it matches, good. If not, the device goes back to 812, replays all later inputs and glides to the right place.
+
+**Others: interpolation.** Positions arrive in jerks. So your device shows the others about **100 ms in the past** and moves them smoothly between two known points.
+
+You therefore live in the future, and others in the past. All of them on the same screen.
+
+**Shooting: calculating back.** You aim at Ben where you **see** him, which is where he was 100 ms ago, plus the network time. The server keeps the last half a second, turns the world back to your moment, and checks. This is fair to the shooter. Ben sometimes finds that he was hit, although he was already behind the wall. Someone has to bear the delay, and this is a decision and not a mistake.
+
+## 5. Sending little
+
+- **UDP**, as in a [call](/learn/case-studies/video-calls). An old position is worthless, and the next is already on its way.
+- **Only differences** from the last state that this player has confirmed.
+- **Only what they can see.** Whoever is behind the hill is not sent. This saves data **and** stops programs that make walls transparent. What is not there cannot be shown.
+- **Coarser numbers**: 2 bytes for a position, not 8.
+
+## 6. A match is a process
+
+It lives entirely in the memory of **one** process. No database during the game, because it would be far too slow.
+
+- When 10 players have been found, a start-up service assigns them a free process, in the **region** where everybody has a good connection.
+- When it ends, the result goes into a [queue](/learn/async/message-queues). From there, ranking, history and rewards are written.
+- If the machine crashes, the match is lost. It is counted for nobody. For most games, this is acceptable. For tournaments, write a snapshot every few seconds.
+
+Scaling up is simple, scaling down is not: you cannot stop a machine on which people are playing. Give it no new matches, and wait for 20 minutes. Agones does this on [Kubernetes](/learn/operations/kubernetes).
+
+## 7. Finding opponents
+
+Three wishes that contradict each other: **equal strength, short way, short wait.**
+
+Strength is a number, such as Elo, which rises with victories. Begin strictly, and loosen it with time:
+
+```text
+after  5 s   ± 50 points,  up to  40 ms
+after 20 s   ± 150 points, up to  80 ms
+after 60 s   ± 400 points, up to 120 ms
+```
+
+Every few seconds, look at all who are waiting in a region and form good groups, similar to [ride hailing](/learn/case-studies/ride-hailing). Groups of friends stay together, and should play against groups.
+
+## 8. Cheating
+
+- **The server decides**, and sends only what is visible. This prevents most of it.
+- **Impossible values**: too fast, too precise, reacts in 20 ms.
+- **Statistics** over many games: someone who hits 95% of the time.
+- **Recordings**: store all inputs. As the game is deterministic, a small file is enough to replay the whole match. People can then judge.
+- Do not ban immediately, but in **waves**. Otherwise, cheaters learn exactly what gave them away.
+
+## 9. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| A player's network | Their figure stands still, they have 60 seconds to return, and get the whole state |
+| A match's machine | The match does not count, and all are matched again with priority |
+| Matchmaking | Running games go on |
+| Ranking database | Results wait in the queue |
+
+<Note title="What this design teaches">
+**If you cannot remove the delay, distribute it cleverly.** Guess for your own actions, look back for others, and calculate back for disputes. Many apps use the same: they show your like at once and correct it only if necessary.
+</Note>
+
+<Fold title="Practice: from 100 to 10,000 players in one world">
+Each sees each other: 10,000 × 10,000 = 100 million pairs, 20 times a second. It is impossible to calculate, and impossible to send.
+
+**Look only nearby.** Divide the world into [cells](/learn/building-blocks/geo-index). You receive only what is in your cell and its neighbours. 100 million pairs become perhaps 500,000.
+
+**Several servers.** Each looks after an area. The difficulty is the **border**: Ana stands on the left on server 1, and Ben on the right on server 2, and they fight. So both know a strip on the other side as a shadow, and when somebody crosses the line, one server hands them over to the other. During this, they must exist in exactly one place, which is a small [transfer with two sides](/learn/case-studies/digital-wallet).
+
+**And then all 10,000 go to the same market square**, because there is a party. All your cells are empty, apart from one. The hot key, once again!
+
+- Update those further away less often: 20 times a second near you, twice a second at the edge.
+- Show only the nearest 100, and the rest as a crowd without names.
+- Slow down **time**. The game EVE Online does precisely this: in battles with thousands, everything runs at a tenth of the speed. It is absurd, honest, and works.
+- Or open the square five times over, as parallel copies, and put friends in the same one.
+
+None of these is only technical. Each changes the game. That is why, in the best teams, the people who design the game and those who build the servers sit at the same table.
+</Fold>

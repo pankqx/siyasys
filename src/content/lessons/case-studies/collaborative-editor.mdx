@@ -1,0 +1,159 @@
+---
+minutes: 13
+idea: "Ten people write in one document at once. Nobody waits, nothing is lost, and in the end everybody sees the same text."
+recap:
+  - "Everyone types immediately on their own copy, and changes are exchanged afterwards."
+  - "Operational transformation adjusts positions through a server that sets the order. CRDTs give every character a permanent identity."
+  - "Cursors and names are fleeting and do not belong in the document."
+  - "Save a log of changes and a snapshot now and then."
+quiz:
+  - q: "Why does the editor not lock the paragraph somebody is writing in?"
+    options:
+      - "People would have to wait for each other, and a lost connection would leave the lock behind"
+      - "Locks are too expensive"
+      - "Because paragraphs are too short"
+    why: "Every keystroke would need a trip to the server first. Instead, everyone writes at once, and the copies are brought together."
+  - q: "Ana inserts a letter at position 2, while Ben deletes the one at position 5. What does OT do with Ben's operation?"
+    options:
+      - "It becomes \"delete at 6\", because everything has moved by one"
+      - "It is thrown away"
+      - "Nothing changes"
+    why: "Ben meant a particular letter, not the number 5. The transformation keeps the intention."
+  - q: "Which of these does not belong in the permanent history?"
+    options:
+      - "The position of Ana's cursor"
+      - "The deleted sentence"
+      - "A new heading"
+    why: "Cursors change several times a second and are worthless as soon as Ana has gone. They are sent, but not stored."
+---
+
+Two people write on the same board. Ana inserts a word at the top, and Ben wipes something out at the bottom. No problem, since they see each other.
+
+Now imagine that each has **their own** board, in two cities, and they phone each other the changes, with a delay of a second. "I deleted the fifth word!" But for Ana, it is already the sixth.
+
+That is the whole difficulty, and it is a beautiful one.
+
+## 1. Ask first
+
+**It must:** write together, show other people's cursors, comments, history, and work offline for a short time.
+
+**How well?** Your own typing appears **immediately**, in under 16 ms. Other people's within about 200 ms. In the end, all have the **same** text.
+
+**Not now:** spreadsheets, printing.
+
+## 2. Do the sums
+
+```text
+documents   1 billion, 5 million open at once
+people      2 on average for each, up to 100
+changes     5 a second for each writer ≈ 10 million a second altogether
+```
+
+But each document is **alone**. No change ever concerns two. So divide by document, and each part is small. The difficulty lies in **one** document, not in the number.
+
+## 3. Everyone first for themselves
+
+If each letter had to go to the server first, you would wait 80 ms after every key. Unbearable. So:
+
+1. The key takes effect **at once** in your own copy.
+2. The change goes to the server.
+3. Others receive it, and fit it in.
+
+The copies therefore differ for a moment, all the time. We need a rule by which they always find each other again.
+
+## 4. Way 1: operational transformation
+
+The text is `CAT`. At the same moment:
+
+- Ana inserts `H` at position 1 → `CHAT`
+- Ben deletes position 2, the `T` → `CA`
+
+If Ana now carries out "delete position 2" exactly, `A` disappears: `CHT`. Wrong! Ben meant the `T`.
+
+So the operation is **adjusted**: Ana has inserted something before it, so 2 becomes 3. Result: `CHA`, for both.
+
+A **server** sets the order. Every change says, "Based on version 41." If the server is at 43, it transforms the change past 42 and 43, gives it the number 44, and sends it to everyone.
+
+This is how Google Docs works. The server's job is small, but the rules for each pair of operations are surprisingly tricky.
+
+## 5. Way 2: CRDTs
+
+Do not name positions but **letters**. Each gets a permanent ID: "Ana's 17th". Inserting means "after Ana's 17th", and deleting means "Ana's 17th is gone".
+
+These IDs never move, so nothing has to be transformed. The changes can arrive in **any order**, even without a server. How this works in detail is in the [CRDT lesson](/learn/distributed/crdts).
+
+| | OT | CRDT |
+|---|---|---|
+| Needs a server for the order | Yes | No |
+| Long offline work | Difficult | Good |
+| Memory | Little | More, for the IDs |
+| Ready-made libraries | Few | Yjs, Automerge |
+
+If you begin today: **Yjs**, with a server that stores and passes on. You do not have to write either of them yourself.
+
+## 6. The picture
+
+<Scene d={`
+a: person 0,0 "Ana"
+b: person 0,5.6 "Ben"
+g: gate 5,2.8 "Connection"
+s: server 10,2.8 "Room for document 7" hot
+l: db 14.8,2.8 "Log and snapshots"
+a ~ g "typing"
+b ~ g "typing"
+g ~ s "all of doc 7"
+s ~ l "each change"
+`} caption="Everybody who has document 7 open meets in the same room, on one server. It holds the text in memory and writes down every change." />
+
+**One room for each document.** All connections for document 7 lead to the same server, chosen by a [hash ring](/learn/scaling-data/consistent-hashing). It holds the text in memory, sets the order and passes changes on.
+
+If the server dies, another opens the room: it loads the last snapshot and the changes since then. The clients reconnect and send whatever has not been confirmed.
+
+Two servers must never believe that they have the same room at the same time. For this, there is a [lease with a number](/learn/distributed/leader-election).
+
+## 7. Storing
+
+- Every change goes into a **log**. Bundled every half a second is enough.
+- Every few hundred changes, a **snapshot**.
+- Opening = snapshot + the rest of the log.
+
+You know this as [event sourcing](/learn/architecture/event-sourcing), and you get the history for free: "What did it look like on Tuesday?" Later, combine old changes, since nobody wants to see each letter from last year.
+
+## 8. Cursors and presence
+
+Where Ana's cursor is, what she has selected, and that she is there at all: 10 times a second, to all in the room, **never to the disk**. If one gets lost, the next comes in 100 ms. Anchor the cursor to a **letter** and not to a number, or else it will jump when somebody writes above it.
+
+The same applies to comments: they are attached to letters. If the text is deleted, the comment remains in the margin.
+
+## 9. Undo
+
+Ctrl+Z should take back **your** last change, and not Ben's. So everyone needs their own list, and a step backwards is a new, ordinary change, adjusted to everything that has happened since.
+
+## 10. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| Connection gone | You write on. Later, the changes are brought together |
+| The room's server | Another opens the room within seconds |
+| The log is slow | Writing continues in memory. Warn when more than some seconds are unsaved |
+| 5,000 people open one document | Most only read. Send them a finished copy instead of putting them all in the room |
+
+<Note title="What this design teaches">
+**Let people act at once, and sort it out afterwards.** This works if there is a rule that always leads everyone to the same result. Then you can do without locks, and the system feels light, although a lot happens underneath.
+</Note>
+
+<Fold title="Think first: everyone has the same text. Is it also the right one?">
+The sentence is "The meeting is on Monday." At the same moment, Ana changes "Monday" to "Tuesday", and Ben changes it to "Friday". Each deletes the old word and inserts a new one.
+
+Result, for everyone alike: "The meeting is on **TuesdayFriday**."
+
+Technically perfect. All copies are equal, and nothing has been lost. And yet it is nonsense, and neither of them wanted it.
+
+**Agreement is not the same as meaning.** No algorithm knows what was meant. What helps?
+
+- **Being able to see each other.** The coloured cursor with Ben's name is the best protection against conflicts. People step aside when they see that someone is already there. In practice, collisions like this are rare for exactly this reason.
+- **After long offline work**, do not simply merge. Show what others have changed, and let people decide.
+- **For fields with exactly one value**, such as a date or a status, do not use a text algorithm. There "the last one wins" is better, along with a note about who it was.
+
+The most important part of this system is not the mathematics, but the small coloured line with a name on it.
+</Fold>

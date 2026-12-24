@@ -1,0 +1,159 @@
+---
+minutes: 13
+idea: "People notice a delay of a fifth of a second. So here, a lost picture is better than a late one."
+recap:
+  - "Use UDP, because a repeated packet arrives too late to be useful."
+  - "Two people connect directly if possible, and a TURN server helps where a router blocks the way."
+  - "In groups, everyone sends once to an SFU, which passes on a suitable quality to each person."
+  - "Sound comes first. Everything else may get worse before it does."
+quiz:
+  - q: "Why do calls not use TCP?"
+    options:
+      - "It waits for lost packets, and meanwhile the picture stands still"
+      - "TCP cannot transport sound"
+      - "UDP is encrypted"
+    why: "A packet that comes 300 ms later belongs to a moment that is over. It is better to leave it out and go on."
+  - q: "Eight people are in a call. What does an SFU save for each participant?"
+    options:
+      - "They upload their picture once instead of seven times"
+      - "They no longer need a camera"
+      - "The delay disappears"
+    why: "Home connections are usually weakest at uploading. The server multiplies the picture, without unpacking it."
+  - q: "The connection becomes bad. What should the app reduce first?"
+    options:
+      - "The size and frame rate of the picture"
+      - "The sound"
+      - "The number of participants"
+    why: "One can talk without a picture. One cannot talk without sound."
+---
+
+Two people are sitting at a table and talking. If one stops, the other begins, usually after less than a fifth of a second. If there are 400 milliseconds in between, both begin to speak at the same time, stop, "you first", "no, you".
+
+A film can load for 10 seconds beforehand. Conversation **cannot**. That changes everything compared with the [video platform](/learn/case-studies/video-streaming).
+
+## 1. Ask first
+
+**It must:** calls between two people and in groups up to 100, share the screen, in the browser and in the app.
+
+**How well?** Less than **200 ms** from mouth to ear. Usable with a poor connection. Encrypted.
+
+**Not now:** recording, broadcasts to thousands.
+
+## 2. Do the sums
+
+```text
+sound      30 kbit/s for each person
+picture    1.5 Mbit/s at 720p, 150 kbit/s as a small tile
+network    Paris–Tokyo: at least 110 ms one way. Only 90 ms are left for everything else
+```
+
+The budget is **time**, not data.
+
+## 3. The path of a picture
+
+```text
+camera → compress → send → network → jitter buffer → unpack → screen
+ 10 ms     15 ms            20–110 ms    20–60 ms      5 ms     10 ms
+```
+
+**The jitter buffer.** Packets leave every 20 ms, but arrive after 18, 35, 9 ms. The receiver collects for a moment and plays them evenly. Too short, and it crackles. Too long, and it delays. So it adjusts all the time.
+
+**UDP.** If something is lost, there is no waiting for it. For sound, some previous sound is packed in again with each packet, so that a gap can be filled. For the picture, you ask for a new complete image if necessary.
+
+All of this is part of **WebRTC**, which is built into every browser. You do not have to write it.
+
+## 4. How do two find each other?
+
+At home, the router hides your device behind **one** public address. Nobody can simply call in from outside. This is NAT.
+
+<Scene d={`
+a: phone 0,0 "Ana, at home"
+s: server 5.4,0 "Meeting point"
+b: phone 10.8,0 "Ben, at work"
+t: gate 0,-5.6 "STUN: your address?"
+r: gate 5.4,5.8 "TURN: passes on" hot
+a > t "how do I look?"
+a > s "I am here"
+s > b "Ana is calling"
+a ~ r "if direct fails"
+r ~ b "if direct fails"
+`} caption="The meeting point only introduces them to each other. The conversation goes directly if possible, and otherwise through a helper." />
+
+1. Both ask a **STUN** server, "What do I look like from outside?"
+2. They exchange these addresses through your **meeting point**, usually over [WebSocket](/learn/apis/realtime).
+3. Both send to each other **at the same moment**. Each router now believes that its own device started the conversation, and lets the answer in. This trick is called hole punching.
+4. If it does not work, as in strict company networks, everything goes through a **TURN** server. This is the case for perhaps 10 to 20%. It costs you bandwidth, but without it, these people cannot call at all.
+
+The procedure that tries all ways and takes the best is called **ICE**.
+
+## 5. Groups
+
+**Everyone to everyone.** With 8 people, each uploads 7 times 1.5 Mbit/s. This is too much for most from about 4 people onwards.
+
+**MCU.** One server unpacks all, joins them into one picture and packs it again. Easy for the devices, but expensive for you, and with more delay.
+
+**SFU.** Everyone uploads **once**. The server passes on the packets **without unpacking them**. This is what nearly all do today.
+
+The clever part: every device sends **three sizes** at the same time (simulcast), large, medium and tiny. For each receiver, the SFU chooses:
+
+- the person speaking: large
+- the other tiles: tiny
+- someone on the train: everything tiny
+- someone whose window is hidden: nothing
+
+With 100 people, each only ever receives about 5 Mbit/s.
+
+## 6. Near the people
+
+With people in Paris, New York and Tokyo, no location is right for all. So each connects to the **nearest** SFU, and the SFUs connect to each other over good lines. The worst part of the way is usually the last kilometre at home, so keep it short.
+
+One call belongs to one group of SFUs. Calls know nothing of each other, so dividing is easy: more calls, more machines. When you stop a machine for a deployment, first let its calls end, or move them with a short crackle.
+
+## 7. When it gets tight
+
+The sender constantly estimates how much fits through: does the delay between packets grow? Then somewhere a queue is filling up. **Reduce at once**, before anything gets lost.
+
+In this order:
+
+1. Fewer pixels
+2. Fewer images each second
+3. Pictures of others off
+4. Only now: poorer sound
+
+When the screen is shared, it is the other way round: sharp letters matter, and 5 images a second are enough.
+
+## 8. Encryption
+
+WebRTC always encrypts, but only **up to the SFU**. In theory, the server could listen. For real end-to-end encryption, the devices add a second layer whose key the server does not have. This works, because the SFU passes on without looking inside. But then recording and subtitles on the server are no longer possible.
+
+## 9. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| An SFU | Everyone in it connects to another. 2 to 3 seconds of silence |
+| Meeting point | Running calls continue, and new ones cannot begin |
+| Wi-Fi to mobile network | ICE looks for a new way during the call |
+| TURN in one region | The next region, with a little more delay |
+
+Measure on the **devices**: delay, losses, frozen pictures. The server only sees that packets pass through.
+
+<Note title="What this design teaches">
+**Ask when a piece of data loses its value.** With a payment: never. With a picture in a conversation: after 200 milliseconds. Whatever is worthless should be thrown away, not repeated.
+</Note>
+
+<Fold title="Practice: 'Can you hear me?' How do you find the cause?">
+A customer says that yesterday's call was bad. You have a million calls a day. What helps?
+
+**Collect** on each device, every 10 seconds: losses, delay, size of the jitter buffer, processor load, Wi-Fi or mobile, which SFU, direct or TURN. A few hundred bytes. After the call, that gives a timeline.
+
+**Then ask in turn:**
+
+1. **Was it one person or all?** If only one of six, it was their connection or device. If all, it was the SFU or the line between two.
+2. **Up or down?** If the others hear Ana badly, but she hears everybody well, her upload is the problem.
+3. **Network or device?** Losses, or 100% processor load? An old laptop with 25 tiles becomes hot and slow, and people blame the network.
+4. **When?** Every 30 seconds exactly? Then some program on the device is probably synchronising.
+
+**And better still: during the call.** The app knows all this **at this moment**. "Your connection is weak. Switch off your picture?" or "Your microphone is muted, but you are speaking." The second message has probably saved more meetings than any improvement of the codec.
+
+You see that good diagnosis does not begin in the log, but with a sentence that helps the person in the moment.
+</Fold>

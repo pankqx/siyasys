@@ -1,0 +1,170 @@
+---
+minutes: 13
+idea: "The oldest large distributed system on the internet still works, because every station takes responsibility before the one before it lets go."
+recap:
+  - "SMTP passes a letter from station to station, and each one stores it before it says yes."
+  - "The mailbox separates small facts from large contents, and each person has their own small search index."
+  - "Spam is decided in stages, most of it before the content has even been received."
+  - "Sending is easy, and being accepted is hard. Reputation, SPF, DKIM and DMARC decide."
+quiz:
+  - q: "The receiving server is down for two hours. What happens to the email?"
+    options:
+      - "The sending server keeps it and tries again, for days if necessary"
+      - "It is lost"
+      - "The sender must write it again"
+    why: "Only when the other side has confirmed does the responsibility change hands. Until then, the letter lies safely in the queue."
+  - q: "What does DKIM prove?"
+    options:
+      - "That the domain has signed this message, and that it has not been changed on the way"
+      - "That the content is true"
+      - "That the sender is a nice person"
+    why: "The recipient fetches the public key from the DNS of the domain and checks the signature."
+  - q: "Why does each mailbox have its own search index?"
+    options:
+      - "Nobody searches in other people's mail, so each search only needs to look in one small index"
+      - "One large index would be forbidden"
+      - "So that it can be printed"
+    why: "The data divides perfectly by person. A search in 50,000 messages of your own is quick, and nobody ever has to ask a thousand machines."
+---
+
+You drop a letter into the box. The postman collects it, the sorting office receives it, a train carries it, and another postman brings it to the door. At no moment does it belong to nobody. Each one hands it over only when the next has taken it.
+
+Email has worked like this since 1982. And it has outlived nearly everything that was meant to replace it.
+
+## 1. Ask first
+
+**It must:** send and receive, with the whole world. Folders or labels, search, attachments, spam protection.
+
+**How well?** **No email is lost.** The inbox opens in under 200 ms. Search in under a second. 99.99%.
+
+**Not now:** calendar, chat, newsletters.
+
+## 2. Do the sums
+
+```text
+people      500 million, 40 emails received a day    = 20 billion a day ≈ 230,000 a second
+of which    about half is spam and rejected
+stored      10 billion × 50 KB                       = 500 TB a day
+mailbox     15 GB for each person on average         = 7.5 EB
+attachments 80% of the bytes, in 20% of the emails
+```
+
+It is very much, but it divides wonderfully: **every mailbox stands alone.**
+
+## 3. The way of a letter
+
+<Scene d={`
+s: server 0,0 "Another mail server"
+g: gate 4.8,0 "Receives, SMTP"
+f: worker 9.6,0 "Spam? Virus?"
+b: store 14.4,0 "Contents"
+m: db 9.6,5.8 "Ben's mailbox"
+x: tree 14.4,5.8 "Ben's search index"
+p: phone 4,5.8 "Ben"
+s > g "a letter for Ben"
+g > s "250 OK, I have it"
+g > f "check"
+f > b "text, attachments"
+f > m "the facts"
+m ~ x
+m > p "new mail"
+`} caption="Only when the letter is stored safely does the gate say “250 OK”. From this moment, it is our responsibility." />
+
+1. The sender's server looks in the [DNS](/learn/foundations/dns), "Who takes mail for example.com?" This is the **MX** record.
+2. It connects and speaks **SMTP**, a language from another time:
+
+```text
+MAIL FROM:<ana@example.org>
+RCPT TO:<ben@example.com>
+DATA
+…
+250 OK
+```
+
+3. **`250 OK` is a promise.** Before that, the letter must be stored, on several machines. If you cannot do it, say `451`, "try later". The other side will come again, for up to five days.
+
+This one rule makes email so robust. Any station may fail, at any time. It is the same principle as in the [message broker](/learn/building-blocks/message-broker) and in [chat](/learn/case-studies/chat).
+
+The price: if the confirmation is lost, the letter comes twice. Recognise it by its `Message-ID`.
+
+## 4. The mailbox
+
+**Facts**, small and constantly needed: from, subject, date, read, labels. **Contents**, large and rarely opened: text and attachments, compressed in [object storage](/learn/building-blocks/object-store).
+
+```text
+messages:  key = (person, time descending)   →  from, subject, extract, state, address of the content
+labels:    key = (person, label, time)       →  message ID
+```
+
+Everything divided by **person**. Opening the inbox reads the first 50 rows from one place. For this, a store such as Cassandra or Bigtable is a good match.
+
+An attachment that goes to 200 colleagues is stored once **within the company**, by its [hash](/learn/case-studies/file-sync).
+
+"Read" on the phone must also be read on the laptop. For that, each mailbox has a **journal** with numbers, and each device asks, "What came after 4,117?" You know it by now.
+
+## 5. Search
+
+Each mailbox gets its **own small index**, stored beside it. A search by Ben never looks at anyone else's mail. This is quick and also secure: a mistake in the query cannot show other people's letters.
+
+Many mailboxes are never searched. So build the index for the last few months at once, and for older ones only when somebody asks.
+
+## 6. Spam
+
+Half of everything is rubbish, and more on bad days. So decide **as early as possible**:
+
+| Stage | Costs | Catches |
+|---|---|---|
+| Sender's address on a list? | Nothing | The largest part |
+| Is SPF, DKIM, DMARC right? | One DNS query | Forgers |
+| Too much, too quickly? | A counter | Waves |
+| Content, links, pictures | A model | The clever ones |
+| Attachment opened in an isolated machine | Seconds | Harmful programs |
+
+Whoever is refused at the first stage has not even been allowed to send the content.
+
+**When in doubt**: into the spam folder, not into the bin. A lost job offer is worse than ten adverts. And the button "Not spam" is the best teacher.
+
+## 7. Is it really from the bank?
+
+Originally, anyone could write any sender. Three additions help:
+
+- **SPF**: the domain says in DNS which servers may send for it.
+- **DKIM**: the message is [signed](/learn/security/cryptography), and the public key is in DNS.
+- **DMARC**: the domain says what should be done if neither fits: nothing, spam, reject.
+
+If you send yourself: set up all three. Since 2024, the large providers have required this from anyone who sends in bulk.
+
+## 8. Sending
+
+Outgoing mail goes into a [queue](/learn/async/message-queues), **separate for each destination domain**. If one is slow, the others are not held up. With growing pauses, for days. Then a message to the sender: "Could not be delivered."
+
+**Your reputation** is attached to your addresses. If one of your customers sends spam, everybody's mail lands in the bin. So limit new accounts strictly, watch for complaints, and warm up new addresses slowly.
+
+"Undo send" is, by the way, a trick: the email simply waits for 10 seconds in the queue.
+
+## 9. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| The gate | Others try again by themselves. The oldest protection in the internet |
+| Spam filter | Accept, hold back for a while, and check later. Do not let everything through |
+| A mailbox shard | These people wait. Incoming letters collect in the queue |
+| Search | The inbox works, only the search field is grey |
+
+<Note title="What this design teaches">
+**Hand over responsibility, and not only data.** "I have it" may be said only by someone who has stored it. If every station keeps to this, a network of strangers becomes reliable, without anybody being in charge.
+</Note>
+
+<Fold title="Think first: why has nobody replaced email?">
+It is old, unencrypted at heart, full of spam, and technically a patchwork. For thirty years, people have been announcing its end. Why is it still here?
+
+**It belongs to nobody.** You can write from any provider to any other. With chat apps, you must be in the same app. Email is a **protocol**, and not a product. You can change your provider and keep your own domain.
+
+**It was built to be extended.** Unknown header lines are ignored. Therefore, attachments, HTML, signatures and lists could be added, without ever switching off the old. A server from 1995 can still deliver a letter today. You know this from [API versions](/learn/apis/versioning): adding is allowed, removing is not.
+
+**It expects others to fail.** Not a single part assumes that anyone else is reachable at the moment.
+
+The price is also visible: because nobody is in charge, nobody can clean up. Every improvement takes a decade, and spam was only possible because everyone may write to everyone.
+
+If one day you design something that should last forty years, remember this. The most brilliant solution does not win. What lasts is what is **simple, open, patient, and able to grow**. And that is perhaps the best sentence to end 22 case studies with.
+</Fold>

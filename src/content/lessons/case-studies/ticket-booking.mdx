@@ -1,0 +1,159 @@
+---
+minutes: 13
+idea: "50,000 seats, 2 million people, one minute. Nobody may get a seat that somebody else has, and nobody should be treated unfairly."
+recap:
+  - "A seat is held for a few minutes with an expiry time, and only sold when paid for."
+  - "The database guarantees with a unique rule that no seat is sold twice, whatever else goes wrong."
+  - "A waiting room turns a crowd into a line and lets in only as many as the system can serve."
+  - "The seat map may be slightly old, but the booking may not."
+quiz:
+  - q: "Why is a seat first held and not sold at once?"
+    options:
+      - "People need time to pay, and if they do not, the seat must return to the others"
+      - "Selling is slower than holding"
+      - "So that it can be sold twice"
+    why: "The hold is a short lease. It ends by itself, so an abandoned purchase does not block a seat for ever."
+  - q: "The hold expires while the payment is still running. What must not happen?"
+    options:
+      - "That the seat has gone to someone else and the money is taken anyway"
+      - "That the person receives an email"
+      - "That the seat map is updated"
+    why: "Extend the hold before beginning the payment, and check when completing it that it still belongs to this person. If not, give the money back."
+  - q: "What is the waiting room for?"
+    options:
+      - "It keeps the crowd away from the booking system and lets people in at a steady pace"
+      - "To sell advertising"
+      - "To save memory on phones"
+    why: "The system can serve perhaps 5,000 people at a time. Two million at once would mean that nobody gets anything."
+---
+
+The box office opens at ten. In front of it stand two million people, and there are 50,000 tickets. If everybody runs at once, the door breaks, some are hurt, and in the end nobody knows who has which seat.
+
+A good box office has three things: a line, a counter and a lock on every seat.
+
+## 1. Ask first
+
+**It must:** search events, show the seat map, hold seats, pay, issue tickets.
+
+**How well?** **No seat is ever sold twice.** That is above everything else. The system survives a big sale. It is fair.
+
+**Not now:** resale, dynamic prices.
+
+## 2. Do the sums
+
+```text
+normal     5,000 events, 20 bookings a second in all. Boring.
+sale day   2 million people in the first minute
+           ≈ 100,000 requests a second for a single event
+seats      50,000, each sold exactly once
+```
+
+The average means nothing here. We are building for **one minute**. And note: only 50,000 purchases can succeed. 97.5% of people will go home without a ticket, whatever you build.
+
+## 3. The seat
+
+```sql
+CREATE TABLE seats (
+  event_id   bigint,
+  seat       text,
+  state      text NOT NULL DEFAULT 'free',   -- free, held, sold
+  held_by    uuid,
+  held_until timestamptz,
+  PRIMARY KEY (event_id, seat)
+);
+```
+
+**Holding**, in one atomic step:
+
+```sql
+UPDATE seats SET state = 'held', held_by = :me, held_until = now() + interval '8 minutes'
+WHERE event_id = 7 AND seat IN ('A12', 'A13')
+  AND (state = 'free' OR (state = 'held' AND held_until < now()));
+```
+
+If two rows change, both are yours. If only one, undo everything: nobody wants half a pair of seats.
+
+Look at the second condition. An expired hold **counts as free**, even without a clean-up job. If the clean-up stands still for an hour, nothing goes wrong.
+
+**Buying**, after the payment:
+
+```sql
+UPDATE seats SET state = 'sold'
+WHERE event_id = 7 AND seat IN ('A12', 'A13') AND state = 'held' AND held_by = :me;
+```
+
+## 4. The waiting room
+
+<Scene d={`
+u: crowd 0,0 "2 million people"
+w: cdn 5,0 "Waiting room"
+g: gate 10,0 "500 a second enter"
+s: server 10,5.8 "Booking"
+d: db 4.8,5.8 "50,000 seats"
+p: service 14.8,5.8 "Payment"
+u ~ w "your place: 81,204"
+w > g "your turn"
+g > s "with a pass"
+s > d "hold A12, A13"
+s > p "pay within 8 min"
+`} caption="The crowd stays outside, on a page that costs almost nothing. The booking system only sees as many people as it can serve." />
+
+1. Before the start, everyone comes to a static page on the [CDN](/learn/caching/cdn). It survives anything.
+2. At ten o'clock, places are drawn **at random** among all who are there. Otherwise, whoever has the fastest connection or a program wins.
+3. Everyone sees their place and an estimate.
+4. As many are let in as the system can serve. They get a signed pass, valid for 10 minutes.
+5. Without a pass, nobody gets to booking. Not even with a direct link.
+
+If 30,000 seats are gone, **say so**. "It is unlikely that you will still get tickets" is hard, but kinder than two hours of false hope.
+
+## 5. The map with the seats
+
+5,000 people are looking at the same map, and seats change colour every second. Asking the database for each view would be nonsense.
+
+Once a second, calculate a picture of the whole map: 50,000 seats × 2 bits = **12 KB**. Everyone gets the same one. It may be a second old. If someone taps a seat that has just gone, the hold fails, and the app says so and shows alternatives.
+
+Better still: "Find me the **best two together**." Then fewer people fight over the same front row, and the system chooses from different corners.
+
+## 6. Hot spots
+
+All 5,000 want row 1. In the database, they all wait for the same rows. Remedies:
+
+- `FOR UPDATE SKIP LOCKED`, or fail at once instead of waiting.
+- Keep the holds in [Redis](/learn/caching/redis), `SET seat:7:A12 me NX EX 480`. This is very fast. The **sale** still goes into the database, where the rule "each seat once" applies. If Redis loses something, two people may hold the same seat, but only one can buy it.
+- Divide by event. The rush on one must not slow down the theatre next door.
+
+## 7. Paying
+
+It is the slowest part, and it does not belong to you. Before beginning, extend the hold to be longer than the payment can possibly take. With an [idempotency key](/learn/apis/idempotency), so that nobody pays twice.
+
+If the money comes **after** the hold has ended, and the seat is gone: give the money back at once, and say sorry. It must never be left hanging.
+
+## 8. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| Booking is slow | Let in fewer. The waiting room is your throttle |
+| Redis is lost | Holds are gone, and the sales are safe. Some people must choose again |
+| Database | A copy takes over. **No** sale until it is certain that nothing is missing |
+| Payment company | Extend all holds, and stop letting people in |
+
+Here we choose **right** over **available**. A minute of standstill is annoying. Two people in seat A12 is a scandal.
+
+<Note title="What this design teaches">
+**Do not try to serve the whole crowd. Shape it.** With a line, a random draw and an honest word, an impossible load becomes a steady stream. And let one simple rule in the database be the last guardian of the truth.
+</Note>
+
+<Fold title="Practice: programs buy everything within a minute">
+Dealers use thousands of bots with thousands of accounts. How do you keep tickets for people?
+
+No single wall holds. Make it **expensive** and **unprofitable**:
+
+- **Registration beforehand**, days before the sale, with a confirmed phone number. A thousand phone numbers cost money.
+- **A random draw** instead of speed. The bot's greatest advantage, being quick, is worth nothing.
+- **At most four tickets** for each person, card, address and device. Look for groups: 40 accounts with the same delivery address.
+- **Tickets in a name**, or a code in the app that changes every 30 seconds. A screenshot cannot be sold.
+- **Resale only through you**, at the original price. This takes away the reason for the whole business, and is probably the most effective of all.
+- **Check afterwards.** You have weeks until the concert. Whatever turns out to be fraud can be cancelled and drawn again.
+
+The last point is often forgotten. Not everything must be decided in the critical second. It is enough if it is right **in the end**.
+</Fold>

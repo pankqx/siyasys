@@ -1,0 +1,145 @@
+---
+minutes: 14
+idea: "Every phone holds one open line. A message must find the right one among a hundred million, and wait patiently if it is closed."
+recap:
+  - "Clients keep a WebSocket open, and a directory knows which server holds whose connection."
+  - "First store the message, then confirm it, and then deliver it."
+  - "The order is set for each conversation, with a number that the server gives."
+  - "With end-to-end encryption, the server carries sealed letters and cannot read them."
+quiz:
+  - q: "Ben is offline. What happens to a message for him?"
+    options:
+      - "It is stored, and he gets it when he connects, along with a push message to wake the phone"
+      - "It is lost"
+      - "Ana's phone keeps it and tries again every minute"
+    why: "Ana's phone may be switched off in the meantime. As soon as the server has confirmed, the responsibility is the server's."
+  - q: "What does the first tick beside a message mean?"
+    options:
+      - "The server has stored it safely"
+      - "Ben has read it"
+      - "It is encrypted"
+    why: "The second tick comes from Ben's phone when it has arrived, and the coloured one when he has opened the chat."
+  - q: "Ana's phone sends a message, gets no answer and sends it again. Why does it not appear twice?"
+    options:
+      - "The phone gives each message its own ID, and the server recognises it"
+      - "The server compares the text"
+      - "It does appear twice"
+    why: "Comparing the text would be wrong, because people do write \"ok\" twice. The ID says that it is the same message."
+---
+
+Ana writes "Are you coming?" and a second later, Ben's phone vibrates on the other side of the world. In between are two mobile networks, an ocean, and perhaps a tunnel. And there are 100 billion such messages a day.
+
+## 1. Ask first
+
+**It must:** chats between two people, groups up to 1,000, ticks for sent, delivered and read, "online" and "typing", pictures, and several devices for each person.
+
+**How well?** Under 500 ms when both are online. **No message is lost.** The right order within a chat. The server cannot read the content.
+
+**Not now:** calls, public channels, payment.
+
+## 2. Do the sums
+
+```text
+people        500 million a day, at peak 100 million connected at once
+messages      40 for each person                     = 20 billion a day
+              ≈ 230,000 a second, peak 1 million
+one server    holds about 200,000 connections        → 500 servers at least
+storage       20 billion × 200 bytes                 = 4 TB a day
+```
+
+The number that stands out is not the messages. It is **100 million open connections**.
+
+## 3. The path of a message
+
+<Scene d={`
+a: phone 0,0 "Ana"
+g: gate 4.8,0 "Server 12"
+m: server 9.8,0 "Chat service"
+d: db 9.8,-5.4 "Messages"
+r: cache 14.4,0 "Who is where?"
+h: gate 9.8,5.6 "Server 31"
+b: phone 4.6,5.6 "Ben"
+a > g "are you coming?"
+g > m "chat 7"
+m > d "no. 412"
+m > g "safe"
+g > a "one tick"
+m > r "where is Ben?"
+m > h "for Ben"
+h > b "delivered"
+`} caption="First store, then the tick, then deliver. If anything breaks after the second step, the message is still there." />
+
+1. Ana's app has a [WebSocket](/learn/apis/realtime) open to server 12.
+2. The chat service stores the message and gives it the **next number in this chat**.
+3. Only now does Ana get her first tick.
+4. A **directory** in memory knows that Ben is connected to server 31.
+5. Server 31 sends it through his line. His phone confirms: second tick.
+6. If Ben is not connected: a [push message](/learn/building-blocks/notification-service) wakes the phone. It connects and asks, "What has come since number 409?"
+
+The last question is the heart of it. **The phone knows how far it has got.** The server therefore need not know what exactly was lost on the way. Whatever happens, the phone fills its gaps itself.
+
+## 4. Nothing twice, everything in order
+
+**Twice.** Ana's phone gives each message a random ID. If it sends again after a break, the server sees the ID and only answers, "I have it."
+
+**Order.** Clocks of phones are wrong. So the **server's** number counts, and it is unique for each chat. One place gives out the numbers for a chat, since all messages of a chat go to the same shard. Between different chats, order does not matter.
+
+## 5. Storing
+
+```text
+messages:  key = chat_id, sorted by number  →  sender, content, time
+inbox:     key = person   →  chats with last number, last read number
+```
+
+Many writes, always at the end, and read by chat and range: ideal for an [LSM store](/learn/databases/lsm-trees) such as Cassandra or ScyllaDB. Discord and others do it this way.
+
+WhatsApp chose something different: the server **deletes** a message as soon as all the devices have it. The history is only on the phones. This saves storage and protects privacy, but the change to a new phone becomes harder.
+
+## 6. Groups
+
+A message to 200 people is stored **once** and announced 200 times. For groups up to about 1,000, simply deliver to each one. For channels with a million, members fetch it themselves when they open the channel. You know the reason from the [news feed](/learn/case-studies/news-feed).
+
+"Read by" in a group of 1,000 creates 1,000 small messages for each message. Bundle them, and show names only when someone asks.
+
+## 7. Online and typing
+
+These are **weak** facts: quickly out of date and worthless when lost. Do not store them in a database. The phone sends a sign of life every 30 seconds. If two are missing, it says "last seen at 10:14".
+
+Tell only those who have **the chat open at this moment**. Otherwise, each change of 500 million people goes to all of their 200 contacts.
+
+## 8. End-to-end encryption
+
+The keys are only on the phones. With the Signal protocol, the principle is this:
+
+- Each device puts [public keys](/learn/security/cryptography) on the server.
+- Ana's app uses them to agree on a shared key with Ben's device, even if he is offline.
+- For **each message**, a new key is made from the last one. Whoever steals one cannot open the older ones.
+
+The server then cannot search, check content or create previews. That has to happen on the device. It still knows **who** writes to whom and when. Say this openly.
+
+With several devices for each person, Ana encrypts for each device separately, and for groups, there is a shared sender key.
+
+## 9. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| A connection server dies | 200,000 phones reconnect, with a [random delay](/learn/reliability/timeouts-and-retries), and fetch their gaps |
+| Directory lost | It fills itself again with the signs of life |
+| Message store of one shard | A copy takes over. No tick until then, and the phones try again |
+
+<Note title="What this design teaches">
+**Assume that the connection breaks at any moment.** Then the solution is not a perfect line, but a numbered list and the question "What am I missing?" It repairs everything: tunnels, crashes, new phones.
+</Note>
+
+<Fold title="Practice: New Year, midnight">
+Ten times the normal number of messages within a minute, and time zone after time zone. You know the date. What do you prepare?
+
+- **Enough servers beforehand.** Autoscaling is too slow for a jump within seconds.
+- **Switch off extras** in time: "typing", "last seen", "read by" in large groups. They are more than half of all traffic, and nobody misses them at midnight.
+- **Priority:** text before pictures. Pictures may take a minute.
+- **Take in, even if you cannot yet deliver.** Storing is quick. Ana sees her tick, and delivery follows when there is capacity. A queue is your friend here.
+- **No simultaneous reconnecting.** If a server falls over, all its phones must not come back in the same second.
+- **Rehearse.** Play back last year's traffic, times two, in November.
+
+What you must *not* do is refuse messages. "Happy New Year" three minutes late is charming. An error message is not.
+</Fold>

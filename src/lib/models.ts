@@ -300,3 +300,22 @@ export function quadtree(points: Point[], cap: number, x = 0, y = 0, s = 1): Cel
 }
 /** Does a circle around `me` reach into this cell? */
 export const touches = (c: Cell, me: Point, r: number) => Math.hypot(me.x - Math.min(c.x + c.s, Math.max(c.x, me.x)), me.y - Math.min(c.y + c.s, Math.max(c.y, me.y))) <= r;
+
+export const FEEDS = ['Deliver at once', 'Collect when reading', 'Mixed'] as const;
+/** Work for one post, at 200,000 deliveries a second, for readers who follow 300 people, 5 of them stars. */
+export function fanout(kind: (typeof FEEDS)[number], followers: number) {
+  const deliver = kind === 'Deliver at once' || (kind === 'Mixed' && followers <= 1e5), writes = deliver ? followers : 1;
+  return { writes, seconds: writes / 2e5, lists: kind === 'Deliver at once' ? 1 : kind === 'Mixed' ? 6 : 300 };
+}
+
+export type Order = { id: number; side: 'Buy' | 'Sell'; price: number; qty: number; mine?: boolean };
+export type Trade = { price: number; qty: number };
+export const BOOK: Order[] = [[1, 'Buy', 99, 80], [2, 'Buy', 98, 50], [3, 'Buy', 99, 30], [4, 'Buy', 96, 120], [5, 'Sell', 101, 30], [6, 'Sell', 100, 20], [7, 'Sell', 101, 60], [8, 'Sell', 103, 90]].map(([id, side, price, qty]) => ({ id, side, price, qty }) as Order);
+/** Best price first, then whoever came first. What is not filled joins the book. */
+export function placeOrder(book: Order[], o: { side: 'Buy' | 'Sell'; price: number; qty: number }) {
+  const buy = o.side === 'Buy', next = book.map((x) => ({ ...x })), trades: Trade[] = []; let left = o.qty;
+  const others = next.filter((x) => x.side !== o.side && (buy ? x.price <= o.price : x.price >= o.price)).sort((a, b) => (buy ? a.price - b.price : b.price - a.price) || a.id - b.id);
+  for (const x of others) { if (!left) break; const n = Math.min(left, x.qty); x.qty -= n; left -= n; trades.push({ price: x.price, qty: n }); }
+  if (left) next.push({ id: Math.max(0, ...book.map((x) => x.id)) + 1, side: o.side, price: o.price, qty: left, mine: true });
+  return { trades, book: next.filter((x) => x.qty > 0) };
+}

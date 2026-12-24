@@ -1,0 +1,143 @@
+---
+minutes: 12
+idea: "Phones upload large files over poor connections, and everyone wants to see small ones at once. Between them stands a small factory."
+recap:
+  - "The photo goes from the phone straight to object storage, and your servers only give permission."
+  - "Sizes are made in the background, and the author sees their own picture immediately."
+  - "Nearly all traffic is pictures from the CDN, so formats and sizes decide the bill."
+  - "Stories are posts with an expiry date, and need a list of who has seen what."
+quiz:
+  - q: "Why does the phone upload directly to object storage?"
+    options:
+      - "Otherwise all bytes would pass through your servers twice, which do nothing with them"
+      - "It is more colourful"
+      - "Phones cannot reach servers"
+    why: "Your server signs a permission for exactly one file. The heavy traffic then takes the direct road."
+  - q: "What does a photo's row in the database contain?"
+    options:
+      - "Owner, text, time, size and the name of the file in storage"
+      - "The picture itself"
+      - "All sizes as text"
+    why: "You search and sort by these facts. The bytes are only fetched, and for that object storage and a CDN are much better."
+  - q: "The upload breaks off at 80% in a tunnel. What do you want?"
+    options:
+      - "To continue from the last complete piece"
+      - "To begin again"
+      - "To save 80% of the picture"
+    why: "The file is sent in pieces, and the server knows which have arrived. On poor networks, this decides whether people use the app."
+---
+
+In the past, you took a film to the shop. They developed it, made prints in the size you wanted, and kept the negative safe. You got the prints two days later.
+
+A photo app is such a shop for 100 million rolls a day, and nobody wants to wait two seconds.
+
+## 1. Ask first
+
+**It must:** upload photos with a text, show profiles and a feed, and stories that vanish after 24 hours.
+
+**How well?** The author sees their photo at once. Followers see it within ten seconds. Pictures load in under 200 ms, worldwide. Never lose a photo.
+
+**Not now:** videos, which have their own [lesson](/learn/case-studies/video-streaming), messages, shopping.
+
+## 2. Do the sums
+
+```text
+uploads    100 million a day                  ≈ 1,200 a second, peak 5,000
+original   3 MB                               = 300 TB a day
+smaller    4 sizes, together 0.6 MB           =  60 TB a day
+a year     360 TB × 365                       ≈ 130 PB
+views      500 million people × 100 pictures  = 50 billion a day
+           × 80 KB                            = 4 PB a day, about 370 Gbit/s
+```
+
+Everything here is about **bytes**. The facts about the photos are 100 million × 500 bytes = 50 GB a day, which is nothing by comparison.
+
+## 3. Uploading
+
+<Scene d={`
+p: phone 0,0 "Phone"
+s: server 5.2,0 "Your servers"
+d: db 10.2,0 "Facts"
+o: store 0,6 "Originals"
+w: worker 5.4,6 "Makes sizes"
+c: cdn 10.6,6 "Sizes, via CDN"
+p > s "I have a photo"
+s > p "permission for one file"
+p > o "3 MB, directly"
+o > w "something new"
+w > c "4 sizes"
+s ~ d "ready"
+`} caption="Your servers never touch the bytes. They give permission, and later note that the photo is ready." />
+
+1. The phone asks for permission and gets a [signed address](/learn/databases/blob-storage).
+2. It uploads directly, in pieces, and continues after a break.
+3. The storage reports "new file" into a queue.
+4. Workers check it, make the sizes and remove the hidden GPS position.
+5. The photo becomes `ready`, and only now is it [delivered to feeds](/learn/case-studies/news-feed).
+
+**The author** does not wait for this. The app shows the picture from the phone's own memory. From the outside, posting takes no time at all.
+
+A trick of Instagram's early days: begin uploading while the person is still **writing the text**. When they tap "Share", it is already there.
+
+## 4. The right sizes
+
+Make 150, 320, 640 and 1080 pixels wide, in a modern format such as AVIF or WebP, plus JPEG for old devices. AVIF saves about half compared with JPEG. At 4 PB a day, this is an enormous sum of money.
+
+Do you make all sizes in advance, or when they are first requested? For popular sizes, in advance. For rare ones, **on demand**, and then keep them in the CDN.
+
+And first send a tiny blurred preview of 30 bytes, directly with the text. The page then looks full at once and nothing jumps.
+
+## 5. The data
+
+```sql
+photos(id, owner_id, caption, file_key, width, height, blur, state, created_at)
+```
+
+Divided by `owner_id`, so that a profile is in one place. The ID contains the time and the number of the shard. If you have a photo's ID, you know where it is without looking it up.
+
+Likes and comments: [facts exactly, totals comfortably](/learn/building-blocks/counters).
+
+## 6. Keeping 130 PB a year
+
+The originals are hardly ever viewed again. After 30 days, move them into a cheaper storage class. With [erasure coding](/learn/building-blocks/object-store), you save half compared with copies.
+
+Many people upload the same picture. A hash of the content finds exact duplicates. This is worth it for memes, but hardly for holiday photos.
+
+## 7. Stories
+
+A story is a photo with an expiry date, shown in a row at the top of the screen.
+
+- `stories:ana` is a short list in memory that expires by itself after 24 hours.
+- The row at the top: "Which of the people I follow have something new?" Collect this **when reading**. Everyone has at most a few stories, and the lists are short.
+- "Seen" for each person and story: many small writes, which nobody misses after 24 hours. Put them in Redis with an expiry, and not in the main database.
+
+## 8. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| Making sizes is behind | Photos appear later. Uploads are safe |
+| A picture makes the worker crash | After three attempts to the [dead letters](/learn/async/dead-letters). The others go on |
+| CDN location fails | The next one takes over |
+| Main database | A copy takes over. Browsing continues, and posting pauses |
+
+<Note kind="trap" title="A picture that is a bomb">
+A PNG of 40 KB can unpack to 50,000 × 50,000 pixels, and eat 10 GB of memory. Check the dimensions **before** unpacking, limit memory and time, and process pictures in an isolated container. They come from strangers.
+</Note>
+
+<Note title="What this design teaches">
+**Keep heavy bytes away from your servers**, on the way in and on the way out. And show success to the person as soon as the outcome is certain, not when all the work is done.
+</Note>
+
+<Fold title="Think first: someone deletes a photo. Where is it still?">
+In the original storage, in four sizes, in two formats, in the CDN on six continents, in feeds as an ID, in backups, on the phones of those who saw it.
+
+**At once**, within seconds: the row becomes `deleted`. From now on, feeds, profiles and search no longer show it, because all of them check when showing.
+
+**Within minutes**: clear the CDN. Someone who has the direct address of the picture could otherwise still open it. If that is a concern, use addresses that expire after an hour. Then you do not need to clear anything.
+
+**Within days**: delete the files.
+
+**Within 30 days**: backups expire.
+
+Tell people honestly: "Your photo is no longer visible. It will be completely removed within 30 days." It is a [process with several stations](/learn/security/privacy), and each must confirm. Between "no longer visible" and "gone" lies a difference that you should know and name.
+</Fold>

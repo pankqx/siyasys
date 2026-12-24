@@ -1,0 +1,158 @@
+---
+minutes: 14
+idea: "Showing products is a problem of reading, and selling them is a problem of being right. Build two halves with different rules."
+recap:
+  - "Catalogue and search may be seconds old and come from caches. Stock and orders may not."
+  - "Stock is reserved at checkout with one atomic step, and returned if the payment fails."
+  - "Checkout is a saga in which each step can be repeated or undone."
+  - "On sale day, protect checkout first and give up extras one after another."
+quiz:
+  - q: "The product page says \"3 left\", but there are really 2. Is that a serious error?"
+    options:
+      - "No, as long as the reservation at checkout checks the real number"
+      - "Yes, the page must always be exact"
+      - "Yes, so the shop should close"
+    why: "Making every page view exact would cost a great deal and help nobody. What must be exact is the moment of selling."
+  - q: "The payment went through, and then the server crashed. How does the order continue?"
+    options:
+      - "A process reads the stored state and continues from there"
+      - "The customer must order again"
+      - "The money is kept without an order"
+    why: "Every step is stored before the next begins. Together with idempotency keys, continuing after a crash is harmless."
+  - q: "What do you switch off first on an overloaded sale day?"
+    options:
+      - "Recommendations and \"customers also bought\""
+      - "Checkout"
+      - "Product pages"
+    why: "Nobody misses them, and they are expensive. Each extra that is switched off leaves capacity for what earns money."
+---
+
+A department store has a shop window and a cash desk. In front of the window stand thousands, and it does not matter if yesterday's jumper is still on display. At the cash desk stands one person after another, and there every cent must be right.
+
+Nobody would build window and cash desk in the same way. In software, many people do.
+
+## 1. Ask first
+
+**It must:** catalogue and search, basket, checkout with payment, stock, order history.
+
+**How well?** Pages under 200 ms. **Never sell what is not there**, as a rule. No order is lost. It survives a sale with 20 times the traffic.
+
+**Not now:** marketplace for other sellers, returns, recommendations.
+
+## 2. Do the sums
+
+```text
+visitors   20 million a day × 20 pages   ≈  4,600 pages a second
+sale day   × 20                          ≈ 90,000 a second
+orders     600,000 a day                 ≈  7 a second, on sale day 500
+products   10 million, 5 KB each         = 50 GB
+```
+
+600 pages for each order. The two halves are far apart.
+
+## 3. The picture
+
+<Scene d={`
+v: crowd 0,0 "Visitors"
+c: cdn 5,0 "Pages, pictures"
+s: store 10,0 "Search index"
+k: server 0,6 "Basket, checkout" hot
+i: db 5.2,6 "Stock"
+o: db 0,11.6 "Orders"
+e: queue 5.2,11.6 "Events"
+w: worker 10.2,11.6 "Warehouse, emails"
+v ~ c "looking"
+c ~ s
+v > k "buying"
+k > i "reserve 2"
+k > o "order 81"
+o > e "paid"
+e > w "pack it"
+`} caption="Above, the shop window, quick and slightly old. Below, the cash desk, careful and exact. They grow independently of each other." />
+
+## 4. The window
+
+The **catalogue** is written by a few people and read by millions. The truth is in a database. Every change goes [as an event](/learn/async/outbox) into:
+
+- a [search index](/learn/databases/search-engines) for text, filters and sorting
+- finished product documents in a cache, containing everything a page needs
+
+Pages come from the CDN, for 60 seconds. What changes quickly, price and availability, is fetched separately as a small extra request.
+
+## 5. The basket
+
+A list for each person, kept in a [key-value store](/learn/building-blocks/key-value-store). It should **always** accept something. If two devices disagree, join both. A product too many can be removed, but one that has vanished annoys.
+
+Prices in the basket are only a display. They are calculated again at checkout, and if something has changed, say so clearly.
+
+## 6. Stock
+
+```sql
+UPDATE stock SET free = free - 2, reserved = reserved + 2
+WHERE product_id = 42 AND free >= 2;
+```
+
+One step, and never below zero. Is one row changed? Reserved. None? Sold out.
+
+**When** do you reserve? Not when something is put in the basket, or forgotten baskets will empty the shop. Do it at the **beginning of checkout**, for 15 minutes.
+
+**The hot product.** 100,000 people want the same console. All of them want the same row. Divide the stock into 20 rows of 50 pieces each. Each request chooses one at random, and if it is empty, tries another. You know this from [counters](/learn/building-blocks/counters).
+
+## 7. Checkout
+
+A [saga](/learn/distributed/sagas) with a stored state:
+
+| Step | If it goes wrong later |
+|---|---|
+| Create order, `created` | `cancelled` |
+| Reserve stock | Release it |
+| Reserve money | Release it |
+| `confirmed`. From here, only forwards | |
+| Send to the warehouse | Try again until it works |
+| Charge the money when it is sent | |
+
+Every call has an [idempotency key](/learn/apis/idempotency). If a server crashes, another process finds "stuck for 2 minutes" and continues.
+
+The button "Buy" also carries a key, made when the page is opened. Pressing it twice gives **one** order.
+
+In the order, store name, price, tax and address **as they are now**. It is a contract, and not a view of the catalogue.
+
+## 8. Sale day
+
+You know the date, so it is a rehearsal, not a surprise.
+
+1. **Load test** in advance, with double the expected amount. The bottleneck is found in October, and not in November.
+2. **Machines ready** beforehand.
+3. **Prepared switches**, in this order: recommendations off, reviews off, simpler search, [waiting room](/learn/case-studies/ticket-booking) before checkout.
+4. **No deployments** that week, except to repair something.
+5. **Start offers at different times**, so that not everything begins at 00:00.
+
+Checkout has its own servers and its own database. A flood in the window does not reach the cash desk.
+
+## 9. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| Search | Categories and popular products from the cache |
+| Stock service | Take small orders on trust, and check afterwards. Or stop. **Decide it beforehand** |
+| Payment company | A second one takes over |
+| Warehouse system | Orders wait in the queue. The customer notices nothing |
+
+<Note kind="trap" title="Overselling is sometimes right">
+Is one sale too many really the worst thing? Airlines do it on purpose. If the stock is replenished tomorrow, a small excuse is cheaper than turning away a thousand buyers when the stock service is down. For a unique work of art, it is a disaster. Ask the business, because it is not a technical question.
+</Note>
+
+<Note title="What this design teaches">
+**Different parts deserve different promises.** Draw the line between "may be old" and "must be right", and make the second half as small as possible.
+</Note>
+
+<Fold title="Practice: the stock in the computer does not match the shelf">
+The system says 4, and on the shelf are 3. One was stolen, broken, or put in the wrong place. No transaction in the world can prevent this, because the shelf does not know SQL.
+
+- **Expect it.** For some goods, keep a small reserve: at "2 left", online shows "sold out".
+- **Correct with entries, not by overwriting.** Not "set to 3", but "−1, reason: not found, by Sam, 10:14". Otherwise you will never find out why it happens. It is a small [ledger](/learn/case-studies/payments).
+- **Count constantly.** Instead of closing the warehouse once a year, count a few shelves every day, above all those where something was wrong.
+- **A path for failure.** The picker finds nothing. Is there one in another warehouse? If not, tell the customer at once, give the money back, and suggest something similar.
+
+The model in the database is always only a **picture** of the world. Good systems do not only ask, "Is my data consistent?" but also, "Does it still match reality?" and have a regular, dull process for finding out.
+</Fold>

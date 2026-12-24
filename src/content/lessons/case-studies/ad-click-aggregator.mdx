@@ -1,0 +1,140 @@
+---
+minutes: 12
+idea: "Count millions of clicks a second, quickly enough for a dashboard and precisely enough for an invoice."
+recap:
+  - "Store the raw events first and unchanged. Everything else can be calculated from them again."
+  - "Count in windows by the time of the click, not by the time of arrival."
+  - "Exactly-once counting comes from a stored state with a position, and from writes that can be repeated."
+  - "Two paths, a quick one for the display and a checked one for the money, compared every day."
+quiz:
+  - q: "A click happens at 11:59:58 and arrives at 12:00:07. Where does it belong?"
+    options:
+      - "In the minute 11:59, because that is when it happened"
+      - "In the minute 12:00"
+      - "Nowhere"
+    why: "What counts is the time of the event. The window stays open a little longer for such late arrivals."
+  - q: "The counting job crashes and starts again. Why is nothing counted twice?"
+    options:
+      - "It loads its last snapshot, which contains counts and the position in the log together"
+      - "It begins at the end of the log"
+      - "It asks each user again"
+    why: "If counts and position are from exactly the same moment, continuing from there gives the same result as if nothing had happened."
+  - q: "A programming mistake has miscounted for three days. What saves you?"
+    options:
+      - "The raw events are still there, and can be counted again with the corrected program"
+      - "The dashboard's cache"
+      - "Multiplying by a factor"
+    why: "That is the reason for storing them unchanged. Whoever keeps only sums can no longer correct anything."
+---
+
+At a toll road, cars drive past day and night. The operator wants two things: a display showing **now** how much is going on, and a bill at the end of the month that is correct to the cent. A guard at the window with a hand counter is good enough for the first. For the second, you need the photographs.
+
+## 1. Ask first
+
+**It must:** record each click on an advertisement, show clicks for each ad and minute, filter by country and device, and make invoices.
+
+**How well?** The dashboard is at most a minute behind. The bill is **right**. No click is lost. Peak loads must not hurt.
+
+**Not now:** choosing which ad is shown.
+
+## 2. Do the sums
+
+```text
+clicks    10 billion a day   ≈ 115,000 a second, peak 500,000
+size      200 bytes          = 2 TB a day of raw data
+result    2 million ads × 1,440 minutes, most of them empty  ≈ 300 million rows
+```
+
+2 TB become a few gigabytes. The art is in **condensing**, and in doing so exactly.
+
+## 3. The picture
+
+<Scene d={`
+u: crowd 0,0 "Clicks"
+s: server 4.8,0 "Notes, sends on"
+q: queue 9.6,0 "Log" hot
+f: worker 14.4,0 "Counts per minute"
+d: db 14.4,5.8 "Results"
+o: store 9.6,5.8 "Raw, for ever"
+b: worker 4,5.8 "Counts again, daily"
+u ~ s "ad 7"
+s ~ q
+q ~ f "quick path"
+q ~ o "copy"
+f ~ d "to the minute"
+o ~ b "exact path"
+`} caption="The log feeds two paths. The quick one is for the eye, and the exact one is for the invoice." />
+
+**Recording.** The click goes to a small server that writes it into the [log](/learn/async/kafka) and immediately leads the person on. It does nothing else. The person must not wait because we are counting.
+
+Each click carries: an ID, ad, time, country, device. The ID is made when the **ad is shown**, and signed. Then you recognise repeats and made-up clicks.
+
+## 4. The quick path
+
+A [stream processor](/learn/async/stream-processing) such as Flink counts in **windows** of one minute, separately for each ad.
+
+**By event time.** The phone in the tunnel sends its click 20 seconds later. It belongs in the minute in which it happened. The window therefore waits, for example 15 seconds. What comes even later goes only into the exact path.
+
+**Exactly once.** Every 10 seconds, the processor stores a snapshot: "At position 88,120,417, the counts were as follows." After a crash, it continues from there. Results are written as `ad 7, minute 11:59 = 412`, and not as `+412`. Writing twice then changes nothing.
+
+**A hot ad.** The final is on, and a single ad gets 100,000 clicks a second. By ad, everything goes to one worker. So first count in 20 parts `(ad 7, part 0 to 19)`, and then add the 20 sums each second. You know this from [counters](/learn/building-blocks/counters).
+
+## 5. The exact path
+
+The raw events lie in [object storage](/learn/databases/blob-storage), one folder for each hour, in a column format. Every night, a [batch job](/learn/async/batch-processing) counts afresh:
+
+- all late arrivals included
+- repeats removed by ID
+- clicks from bots taken out
+
+**This number goes on the invoice.** It replaces the quick one in the database.
+
+Then compare. If they differ by less than 1%, everything is fine. If by more, somebody looks at it, **before** the bill goes out. It is the same [reconciliation](/learn/case-studies/payments) as with payments.
+
+Are two paths too much? If your stream processor is reliable and you can play back the log for days, one program is enough: for corrections, simply let it run over the old data again. This is called the **Kappa** architecture, and the version with two is called **Lambda**. The question "And what if it was wrong?" must have an answer in both.
+
+## 6. Asking questions
+
+"Clicks for ad 7, last 30 days, by country." For this, use a column store such as ClickHouse, Druid or Pinot. Store sums for each **minute, ad, country, device**, and in addition coarser ones for each hour and day.
+
+The combinations explode quickly: 200 countries × 5 devices × 50 browsers = 50,000 rows for each ad and minute. Keep fine only what someone really asks for.
+
+## 7. False clicks
+
+A competitor has a program click on your ad to make you pay. Or a site's owner clicks on ads on their own site.
+
+- **At once**: invalid signature, the same person 50 times, known data centres. Do not count.
+- **Later**: patterns over days. Only the exact path sees them.
+
+Therefore, keep every click, and give it a **mark**, "suspicious because …". Never delete it. The customer will ask.
+
+## 8. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| The processor | Continues from its snapshot. The dashboard is behind for a moment |
+| Results database | The log keeps everything for 7 days. Catch up later |
+| The log itself | The recording servers write to their own disk for a while |
+| A mistake in the program | Correct it, and count the raw data again |
+
+<Note title="What this design teaches">
+**Keep the raw truth, and calculate everything else.** Then mistakes are not disasters, but a repetition. And do not demand from one number that it be both immediate and exact. Offer two, and say which is which.
+</Note>
+
+<Fold title="Practice: a customer says that their own count is 8% lower">
+They have counted visitors on their website: 9,200. Your bill says 10,000 clicks. Who is right?
+
+Perhaps both. Between click and visit, things happen:
+
+- The person taps, the page takes 6 seconds to load, and they leave. A click, but no visit.
+- Their browser blocks the counting script. A visit that the customer does not see.
+- They tap twice.
+- The customer counts by **their** time zone, and you count in UTC. The day begins at a different hour.
+- Your bot filter let something through.
+
+So you cannot convince them with a total. Give them a **list**: each click with time, ID and country. The customer finds the ID in the address of their page and can compare line by line.
+
+You then see together: 500 left before the page was loaded, so the page is slow, and that is a useful finding for the customer. 200 come from a single network. This was a gap in your filter. Give back the money for it.
+
+A good design can not only count. It can also **explain** each number. It is worth asking about every figure on a dashboard: if somebody doubts it, what could I show them?
+</Fold>

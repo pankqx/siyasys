@@ -1,0 +1,149 @@
+---
+minutes: 13
+idea: "Bring together two moving points on a map, within seconds, and make sure that no driver is promised twice."
+recap:
+  - "Positions live in memory, overwritten every few seconds, and divided by region."
+  - "Matching looks for the best overall, not for the nearest driver for each passenger."
+  - "A driver is reserved with an atomic step before they are asked."
+  - "A trip is a state machine, and every change is stored for good."
+quiz:
+  - q: "Two passengers want the same nearest driver at the same moment. What prevents a double booking?"
+    options:
+      - "An atomic change from \"free\" to \"offered\", which only one can win"
+      - "The faster passenger's phone"
+      - "A second driver in each car"
+    why: "Checking and changing must be one step. Whoever comes second finds that the driver is no longer free, and gets the next one."
+  - q: "Why does the system wait two seconds and collect requests before matching?"
+    options:
+      - "With several at once, it can find a better distribution for everybody"
+      - "To reduce the server's work"
+      - "So that passengers see an animation"
+    why: "The nearest for each one, in turn, is often bad for the group. A tiny wait can save minutes of driving."
+  - q: "The driver's phone has no connection for 20 seconds during the trip. What happens to the distance?"
+    options:
+      - "The phone records the points and sends them later"
+      - "The missing part is free"
+      - "The trip is cancelled"
+    why: "The phone is the only one that knows where it was. It keeps the points with their times, and the server puts the line together."
+---
+
+A dispatcher in an old taxi office: a map on the wall, a needle for each car, a phone at the ear. "Car 12, you're at the station? Corner of Mill Road, please." He knew every driver and every short cut. He could manage forty cars.
+
+We need him for five million.
+
+## 1. Ask first
+
+**It must:** show cars nearby, request a trip with a price, find a driver, follow the trip live, pay, rate.
+
+**How well?** A driver within 10 seconds. Positions no older than 5 seconds. **Never two passengers with one driver.** The money is right.
+
+**Not now:** shared trips, booking in advance.
+
+## 2. Do the sums
+
+```text
+drivers     5 million, at peak 1.5 million on the road
+positions   every 4 seconds                 ≈ 400,000 a second
+trips       25 million a day                ≈ 300 a second, peak 1,500
+```
+
+The positions are a thousand times more frequent than the trips. They are also a thousand times less valuable: after 4 seconds, each is worthless. So they get **separate paths**.
+
+## 3. The picture
+
+<Scene d={`
+d: crowd 0,0 "Drivers"
+g: gate 4.8,0 "Position service"
+m: cache 9.8,0 "Map cells, in memory"
+x: server 9.8,5.8 "Matching" hot
+t: db 14.6,5.8 "Trips"
+p: phone 4.4,5.8 "Passenger"
+d ~ g "every 4 s"
+g ~ m "cell 88a: 7 free"
+p > x "from A to B"
+x > m "who is near?"
+x > t "driver 5 reserved"
+x > p "Sam, 3 minutes"
+`} caption="The upper path is quick and forgetful. The lower path is careful and remembers everything." />
+
+**Positions** go into [map cells in memory](/learn/building-blocks/geo-index), usually hexagons. They overwrite each other and expire by themselves. A copy flows into a stream, for history and for estimating traffic.
+
+**Trips** are in a relational database, divided by city. A city is nearly independent of all the others. This makes a natural [cell](/learn/reliability/cells).
+
+## 4. The price in advance
+
+1. Route and travel time come from a map service that knows the current traffic.
+2. Price = base + distance + time, × a factor for demand.
+3. The price gets an ID and is valid for some minutes. The passenger confirms **this price** and not a newly calculated one.
+
+**Demand factor:** in each cell, compare requests with free drivers, every minute. If there are too few drivers, the price rises. This attracts drivers and makes some passengers wait. In emergencies and disasters, there must be an upper limit. This is a decision for people, not for an algorithm.
+
+## 5. Matching
+
+**Simple:** the nearest free driver. Take the 20 nearest by straight line, calculate the real travel time for them, and choose the shortest.
+
+**Better:** collect requests for about 2 seconds and solve them **together**.
+
+```text
+             driver A    driver B
+Ana           2 min       3 min
+Ben           3 min       9 min
+
+each in turn:   Ana→A (2), Ben→B (9)   total 11
+together:       Ana→B (3), Ben→A (3)   total  6
+```
+
+Ana waits one minute longer, and Ben six minutes less.
+
+**No double booking.** Before asking, reserve:
+
+```sql
+UPDATE drivers SET state = 'offered', offer_id = 91, until = now() + interval '15 s'
+WHERE id = 5 AND state = 'free';
+```
+
+If this changes one row, the driver is yours. If zero, someone else was quicker. If the driver does not answer within 15 seconds, the reservation runs out, and the next is asked.
+
+## 6. A trip is a chain of states
+
+```text
+requested → accepted → driver arrived → under way → finished → paid
+     └→ cancelled ←────────┘
+```
+
+Only permitted steps are possible. Each is stored with its time as an event. From this, you can later answer everything: Who cancelled? How long was the wait? Is the fee fair?
+
+"Finished" is an event that the invoice, statistics and ratings [react to](/learn/architecture/event-driven). The payment runs in the background, with an [idempotency key](/learn/apis/idempotency) for the trip. The passenger can get out, even if the payment company is slow.
+
+## 7. Following live
+
+The driver's phone sends positions, and the passenger's phone is connected by [WebSocket](/learn/apis/realtime). GPS jumps by 20 metres, so the server places the points on the roads, and the phone glides between them. Without this, the car would drive through houses.
+
+**Arrival time** is recalculated every few seconds. People forgive 5 minutes, but not "2 minutes" for ten minutes on end.
+
+## 8. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| A machine with map cells | It is full again after 4 seconds, because everybody reports anyway |
+| Matching of one city | Only this city waits. Others are separate |
+| Trips database | A copy takes over. Trips under way continue on the phones |
+| Driver's phone without network | It records and sends later |
+| Payment | The trip ends normally, and the charge comes later |
+
+<Note title="What this design teaches">
+**Sort data by its value.** A position is cheap, a trip is dear. If you treat them the same, the system is either too slow or too careless. And look for the natural border, which here is the city.
+</Note>
+
+<Fold title="Practice: a concert ends, and 20,000 people press 'Request' at once">
+All in **one** cell, within five minutes, with 300 drivers nearby.
+
+- **The hot cell.** 20,000 people look at the map and see each car. Do not answer each one separately: calculate the picture for the cell once a second and give it to all.
+- **Do not promise what does not exist.** Give everyone a place in line, "about 25 minutes", instead of letting them press again and again. This also protects your servers.
+- **Meeting points.** Lead passengers to four marked places. 300 cars cannot search for 20,000 people in a crowd.
+- **Drivers from elsewhere.** The concert is in the calendar. Tell drivers an hour before. The best answer to a peak comes beforehand.
+- **Larger groups in matching.** Collect for 10 seconds instead of 2. With so many waiting, nobody notices, and the distribution gets much better.
+- **Price.** It will rise. Show clearly **why**, and offer a message for when it falls again.
+
+Notice how few of these answers are technical. If demand is seventy times the supply, no database helps. Good design then means being honest and keeping order.
+</Fold>

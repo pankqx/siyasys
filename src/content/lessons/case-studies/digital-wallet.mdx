@@ -1,0 +1,152 @@
+---
+minutes: 13
+idea: "Move money between two people within a second. On one database it is easy, and across several it is a promise in stages."
+recap:
+  - "A balance may never go below zero, and the database must guarantee this, not the program."
+  - "Between shards, first hold the money, then credit it, and then finish. Nothing vanishes in between."
+  - "Sending inside your system is a booking. Sending to a bank is a journey with an uncertain end."
+  - "Fraud is stopped with limits, delays and one more question at the right moment."
+quiz:
+  - q: "Two transfers of 80 start at the same moment from an account with 100. What prevents both?"
+    options:
+      - "The second waits for the lock and then finds only 20"
+      - "The app shows only 100"
+      - "The network sorts them out"
+    why: "Checking and withdrawing happen in one step on the locked row. A check in the program beforehand would let both through."
+  - q: "Money has left Ana's shard, and Ben's shard is down. Where is the money?"
+    options:
+      - "In an \"in transit\" account, visible in the books, until it arrives or goes back"
+      - "It is lost"
+      - "Ana has it and Ben has it"
+    why: "At every moment, the sum of all accounts is the same. \"In transit\" is an ordinary account with its own balance."
+  - q: "Someone sends money to a new contact for the first time, late at night, the whole balance. What is sensible?"
+    options:
+      - "Ask again, and hold it for a while if the risk is high"
+      - "Send it as quickly as possible"
+      - "Close the account at once"
+    why: "This pattern fits a fraud, but also an emergency. A question and a delay give the victim time, without shutting out the honest."
+---
+
+Ana owes Ben 20 for a pizza. She takes out her phone, taps twice, and Ben's phone rings. In the old world, she would have opened her purse, taken out a note and put it into his hand.
+
+With the note, one thing was guaranteed: it was never in both purses at once, and never in neither. Our system has to do the same.
+
+It builds on the [payment lesson](/learn/case-studies/payments). There, we moved money between companies. Here, we **hold** balances for people.
+
+## 1. Ask first
+
+**It must:** load money, send to people, pay in shops, withdraw to a bank, show the history.
+
+**How well?** Under one second. No balance below zero, no money out of nothing. 99.99% available.
+
+**Not now:** interest, loans, shares.
+
+## 2. Do the sums
+
+```text
+people      50 million
+transfers   30 million a day     ≈ 350 a second, peak 5,000
+entries     2 for each           ≈ 12 GB a day
+balances    checked 10 times more often than changed
+```
+
+5,000 transfers a second are 10,000 changed balances. It is just possible on one large database. But we want to grow, so we will look at both.
+
+## 3. On one database
+
+```sql
+BEGIN;
+UPDATE accounts SET balance = balance - 2000
+ WHERE id = 'ana' AND balance >= 2000;            -- one row? otherwise stop
+UPDATE accounts SET balance = balance + 2000 WHERE id = 'ben';
+INSERT INTO entries (transfer_id, account, amount) VALUES
+  ('t-91', 'ana', -2000), ('t-91', 'ben', 2000);
+COMMIT;
+```
+
+Everything or nothing. `transfer_id` with a unique rule stops repeats. In addition, `CHECK (balance >= 0)` in the table, as a last guard, in case the program has a mistake.
+
+**Deadlock:** Ana sends to Ben, and Ben to Ana, at the same moment. Each holds one row and waits for the other. Always lock in the **same order**, for example by account number.
+
+As long as this is enough, stop here. It is the best design in the whole lesson.
+
+## 4. Across several databases
+
+Divided by person, Ana lives on shard 1 and Ben on shard 2. One transaction no longer covers both.
+
+<Scene d={`
+a: phone 0,0 "Ana sends 20"
+t: server 5,0 "Transfer service" hot
+s: db 10.2,-4.4 "Shard 1: Ana"
+r: db 11,0 "Shard 2: Ben"
+l: db 0,5.6 "State of transfers"
+a > t "20 to Ben"
+t > l "begun"
+t > s "−20, in transit +20"
+t > r "Ben +20"
+`} caption="First the money moves to an in-transit account on Ana's side. Only then is it credited to Ben. It is always somewhere." />
+
+A [saga](/learn/distributed/sagas), and each step is a small, local transaction:
+
+1. **On Ana's shard**: Ana −20, `in transit` +20. If she has too little, stop.
+2. **On Ben's shard**: `in transit` −20, Ben +20.
+3. **Mark it finished.**
+
+If the service crashes after step 1, another continues. The key `t-91` makes sure that step 2 happens only once. If Ben's account is closed, the money goes back to Ana.
+
+**The sum over all accounts is zero at every moment.** A job checks this constantly. If it is not, stop everything and call someone.
+
+Do not begin with Ben: he might spend the 20 before you find out that Ana does not have them.
+
+## 5. Ledger or balance?
+
+The [entries](/learn/case-studies/payments) are the truth, and the balance is their sum. Adding up for each payment would be slow, so the balance is stored too, and changed in the **same** transaction. At night, compare both.
+
+If you want to go all the way, use [event sourcing](/learn/architecture/event-sourcing): the program for one account processes commands one at a time and keeps the state in memory. This is how some exchanges and banks achieve hundreds of thousands of transfers a second.
+
+## 6. Out to the bank
+
+Inside your system, a transfer is a line in a book. Outside, it is a journey through another network: UPI in India, SEPA Instant in Europe, Pix in Brazil, FedNow in the United States.
+
+- Ana's money goes to an account "**on its way to the bank**".
+- The order goes out with a key.
+- The answer comes in seconds, or not at all. Then the state is **unknown**, and you ask.
+- Only when the bank confirms is the entry finished. If it refuses, the money returns.
+
+In addition, there is real money in a real bank account. Its balance must be **equal** to the sum of all the wallets, every day. In most countries, the law requires that customers' money is kept separate, and you need a licence. Ask about this before you write a line of code.
+
+## 7. Limits and fraud
+
+Instant payments cannot be fetched back. That makes them attractive to criminals.
+
+- **Limits** by amount, day and number of new recipients. Count them [atomically](/learn/building-blocks/distributed-rate-limiter), in the same transaction as the booking if possible.
+- **A score** for each transfer, within 50 milliseconds: new device? new recipient? unusual amount? the recipient has received money from 40 strangers today?
+- **Depending on the result:** let it through, ask for the fingerprint again, hold for an hour, or stop.
+- **Show the recipient's name** before sending. This simple step prevents many mistakes and many frauds.
+
+## 8. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| Transfer service | Another continues with the stored state |
+| One shard | Only its people wait. Money to them stays in transit |
+| Fraud check does not answer | Let small amounts through, and hold large ones |
+| The bank's network | Withdrawals wait, and transfers inside continue |
+
+If you are in doubt, a transfer should be **late** and not wrong.
+
+<Note title="What this design teaches">
+**Make the in-between visible.** What is on its way needs a place in the books. Then a crash is not a hole but a line with a balance, and somebody can look after it.
+</Note>
+
+<Fold title="Think first: the shop that everybody pays at once">
+A large supermarket receives 3,000 payments a second. Each changes **the same balance**. On one row, about 1,000 a second is possible, one after another.
+
+**Divide the account.** The supermarket gets 20 sub-accounts, and each payment goes to one at random. The balance is the sum. This is a [sharded counter](/learn/building-blocks/counters) for money.
+
+It is harmless for **receiving**, because adding always works. It is awkward for **sending**: which sub-account has enough? So collect them into one main account every hour, and pay out only from there.
+
+**Or do not change the balance at all.** Write only the entry, and calculate the balance from the last stored state plus the new entries. For an account that mainly receives, that is enough, as nobody needs to check before each payment whether there is enough in it.
+
+Notice that the same data has two very different kinds of accounts. Millions with little movement, where "never below zero" is what matters, and a few with enormous traffic, where only the sum counts. You are allowed to treat them differently, as long as both speak the same language: two entries that add up to zero.
+</Fold>

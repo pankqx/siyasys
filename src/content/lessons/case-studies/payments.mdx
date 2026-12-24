@@ -1,0 +1,168 @@
+---
+minutes: 15
+idea: "Move money exactly once, prove every cent, and expect that others do not answer. The technique is five hundred years old and is called double-entry bookkeeping."
+recap:
+  - "Every movement has two sides that add up to zero, and entries are never changed."
+  - "A timeout does not mean \"failed\" but \"unknown\". Ask before you try again."
+  - "Reconciliation compares your books with those of the bank every day, and finds what everything else misses."
+  - "Never store card numbers yourself if you can avoid it."
+quiz:
+  - q: "The payment company does not answer within 10 seconds. What do you do?"
+    options:
+      - "Ask for the state with the same idempotency key before anything else"
+      - "Charge again with a new key"
+      - "Tell the customer that it failed"
+    why: "The money may already have been taken. With the same key, you either learn the result or start it safely exactly once."
+  - q: "A booking was wrong. How do you correct it?"
+    options:
+      - "With a new entry that reverses it"
+      - "By changing the row"
+      - "By deleting the row"
+    why: "The books show what happened, and that includes the mistake. This way, every balance can be explained at any time."
+  - q: "Why amounts as whole cents and not as floating-point numbers?"
+    options:
+      - "0.1 + 0.2 is not exactly 0.3 there, and small errors add up"
+      - "Whole numbers are more beautiful"
+      - "Floating-point numbers cannot be negative"
+    why: "Computers cannot represent most decimal fractions exactly. In bookkeeping, one missing cent is already an error to be explained."
+---
+
+In 1494, a monk named Luca Pacioli described how the merchants of Venice kept their books: every sum is written down **twice**, once where it comes from and once where it goes. If the two columns are not equal, there is a mistake.
+
+Every bank in the world still works like this. We shall too.
+
+## 1. Ask first
+
+**It must:** charge customers, pay out to sellers, give money back, and show a history.
+
+**How well?** **Never twice, never lost.** Every cent can be explained. Better slow than wrong. 99.99% available for new payments.
+
+**Not now:** our own card network, loans, currency trading.
+
+## 2. Do the sums
+
+```text
+payments   10 million a day     ≈ 115 a second, peak 1,000
+entries    about 4 for each     ≈ 40 million rows a day × 200 bytes = 8 GB
+kept       10 years             ≈ 30 TB
+```
+
+That is not a large load. One good database handles it. Everything difficult here is about **being right**, not about size.
+
+## 3. The picture
+
+<Scene d={`
+s: store 0,0 "Shop"
+p: server 5,0 "Payment service" hot
+d: db 5,-5.6 "State of each payment"
+l: db 10.2,0 "Ledger, only adding"
+g: gate 5,5.8 "Provider A"
+b: service 10.2,5.8 "Card networks, banks"
+r: clock 15,0 "Daily comparison"
+s > p "42.00, k-81"
+p > d "begun"
+p > g "charge, key k-81"
+g > b "42.00"
+g > p "succeeded"
+p > l "2 entries"
+r ~ l "all equal?"
+`} caption="First write down what you intend, then do it, and then write down what happened. A crash at any point can be repaired." />
+
+## 4. The ledger
+
+```text
+payment 81: customer pays 42.00, our fee is 2.00
+
+account                    amount (cents)
+card company owes us           +4200
+we owe the seller              −4000
+our fee                         −200
+                              ───────
+                                   0
+```
+
+Rules:
+
+- Each booking adds up to **zero**. The database refuses anything else.
+- Rows are only **added**, never changed.
+- A balance is the **sum** of the entries. For speed, store it as well, in the same transaction, but it is only a copy.
+- Amounts are whole numbers in the smallest unit, always with a currency. Be careful: yen has no cents, and the Kuwaiti dinar has three decimal places.
+
+## 5. A payment is a chain of states
+
+```text
+created → processing → succeeded → partly or fully refunded
+                    ├→ failed
+                    └→ unknown → (ask) → succeeded or failed
+```
+
+**Unknown** is the state that beginners forget. You sent the request, and nothing came back. Did it work? You do not know. If you say "failed" and the customer tries again, they pay twice.
+
+So: keep the state, ask the provider **with the same key**, again and again with growing pauses. Tell the customer, "We are still checking. Please do not pay again."
+
+## 6. Never twice
+
+At every border, an [idempotency key](/learn/apis/idempotency):
+
+- Shop → us: the shop's order number. A unique rule in the database stops the second one.
+- We → provider: our payment number. All good providers support this.
+- Provider → us, by [webhook](/learn/apis/webhooks): the event's ID. Webhooks come twice, late, and in the wrong order. Check the signature, and allow only permitted changes of state.
+
+Between state and ledger, there is an [outbox](/learn/async/outbox), or simply the same database and one transaction. The second is better as long as it works.
+
+## 7. Reconciliation
+
+Every morning, the bank and providers send files: this is what we moved yesterday. A job compares them line by line with your ledger.
+
+| Case | Meaning |
+|---|---|
+| In both, equal | Good |
+| Only with you | They do not know about it. Money that never came? |
+| Only with them | You missed a message |
+| Amounts differ | Fees, currency, or an error |
+
+Most differences explain themselves. The rest goes to people. **This is the most important safety net of all**, because it finds the errors that nobody thought of. A payment system without it is flying blind.
+
+## 8. Card numbers
+
+Whoever stores card numbers must follow the strict rules of **PCI DSS**. Avoid it: the input field on your page comes directly from the provider. The number never touches your servers. You get back a **token**, which is worthless for anyone else.
+
+## 9. Several providers
+
+One provider is down for an hour every few months. With a second, you can switch with a [circuit breaker](/learn/reliability/circuit-breakers).
+
+**But never in the middle of a payment.** If A is "unknown", you must not try B, or the customer pays with both. Switch only for **new** payments, or once A has clearly refused.
+
+With two, you can also choose the cheaper or the more successful one for each card and country.
+
+## 10. Payouts
+
+Money going out cannot be fetched back. So: collect, let some days pass because of refunds, check, and have large sums confirmed by **two people**. A sudden change of a seller's bank account is a warning sign, so wait and ask.
+
+## 11. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| Our server in the middle of a payment | Another finds "processing for 1 minute" and asks the provider |
+| Provider | New payments go to the second |
+| Main database | A **synchronous** copy takes over, so that no confirmed payment is lost |
+| Webhooks do not arrive | We ask ourselves, and reconciliation finds the rest |
+
+<Note title="What this design teaches">
+**Accept that you do not know something, and give it a name.** "Unknown" as an honest state, with a way out, is better than any guess. And check your own books against a second, independent source.
+</Note>
+
+<Fold title="Practice: a customer says, 'I was charged twice'">
+You open payment 81. There is only one. Is the customer lying?
+
+Look at the possible causes in turn:
+
+1. **A reservation and a charge.** Many banks show both for a few days, and one vanishes by itself. This is the most common case. Explain it.
+2. **Two orders.** The customer pressed "Buy", saw an error, and ordered again from the beginning, with a new key. Technically, you did everything right, but the customer still paid twice for one wish. Look for the same customer, the same amount and the same basket within ten minutes, and ask before the second: "You ordered this 3 minutes ago. Again?"
+3. **Unknown, treated as failed.** Look in the ledger: is there a line in the reconciliation "only with them"?
+4. **It was a different shop**, with a similar name on the statement.
+
+Whatever the cause, being able to answer within a minute comes from the design: every state with a time, every request with its key, every cent with two entries.
+
+An old rule from support says: if the customer is right, give the money back **today**, and look for the mistake tomorrow. Trust is the only thing that you cannot book back.
+</Fold>

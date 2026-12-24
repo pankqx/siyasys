@@ -1,0 +1,136 @@
+---
+minutes: 14
+idea: "Cut each video into small pieces in many qualities, put them near people, and let the player choose which to take next."
+recap:
+  - "Each video is cut into pieces of a few seconds, in several qualities."
+  - "The player measures its own connection and chooses the quality for each piece afresh."
+  - "Nearly all bytes come from the CDN, and at a large scale, from boxes inside the internet providers."
+  - "Transcoding is a large, divisible job for cheap machines."
+quiz:
+  - q: "Who decides which quality the next piece has?"
+    options:
+      - "The player, from its own connection and how much it has in store"
+      - "The server, by the time of day"
+      - "The uploader"
+    why: "Only the device knows how quickly the last piece arrived and how many seconds are left in its buffer."
+  - q: "Why is a video cut into pieces before it is converted?"
+    options:
+      - "Hundreds of machines can work at the same time, and if one fails, only one piece is repeated"
+      - "So that nobody can copy it"
+      - "Because files over 1 GB are forbidden"
+    why: "An hour-long film becomes 900 independent small jobs. Instead of hours, it takes minutes."
+  - q: "90% of views go to 5% of the videos. What does that mean for storage?"
+    options:
+      - "Popular ones in every quality near the people, and rare ones central and in fewer versions"
+      - "All videos everywhere in every quality"
+      - "Delete the other 95%"
+    why: "Both a video that nobody watches and a missing piece of a hit cost you money. Popularity decides how much effort a video gets."
+---
+
+You order a very long pizza. The restaurant does not wait until all ten metres are baked. It brings a slice, then the next. If the street is icy, it brings smaller slices, but never lets you sit hungry.
+
+That is streaming.
+
+## 1. Ask first
+
+**It must:** upload videos, convert them, play them on any device, count views.
+
+**How well?** Playing starts in under 2 seconds and **does not stop**. An upload can be watched within minutes. Worldwide.
+
+**Not now:** live, comments, recommendations. They have their [own lesson](/learn/case-studies/music-streaming).
+
+## 2. Do the sums
+
+```text
+watching   100 million hours a day × 2 GB for each hour  = 200 PB a day
+           on average 19 Tbit/s, in the evening about 50
+uploads    500,000 hours a day
+           × 10 GB for all qualities together            = 5 PB a day
+```
+
+50 Tbit/s cannot come from one data centre. **Distribution is the product**, and everything else is preparation.
+
+## 3. From upload to stream
+
+<Scene d={`
+u: person 0,0 "Uploads a film"
+o: store 4.8,0 "Original"
+s: worker 9.6,0 "Cuts: 4 s each"
+w: worker 14.2,0 "Many converters"
+v: store 14.2,5.6 "Pieces in 6 qualities"
+c: cdn 8.8,5.6 "CDN near you"
+p: phone 3.6,5.6 "Player"
+u > o "in parts"
+o > s "new film"
+s > w "900 small jobs"
+w > v "done"
+v > c "on demand"
+c > p "pieces"
+`} caption="The upper row works once for each film. The lower row works a million times a day." />
+
+1. The upload goes [directly into storage](/learn/case-studies/photo-sharing), in parts.
+2. A worker cuts the film into pieces of about 4 seconds.
+3. **Hundreds of machines** convert the pieces at the same time, into several resolutions and formats. This work can be interrupted, so use cheap [spot machines](/learn/operations/cost).
+4. Meanwhile, others make preview pictures, subtitles, and check for copyright and forbidden content.
+5. A list, the **manifest**, says which pieces exist.
+
+Begin with a low quality. Then the film can be watched after two minutes, and the best quality follows.
+
+## 4. The player chooses
+
+```text
+film/manifest.m3u8
+   240p  0.4 Mbit/s      720p  2.5 Mbit/s
+   480p  1.0 Mbit/s     1080p  5.0 Mbit/s     2160p 16 Mbit/s
+```
+
+The player takes the first piece in a low quality, so that it starts quickly. It measures how long this took. If it was quick and there are 20 seconds in store, it takes the next in a better quality. If the store empties, it goes down. This is called **adaptive bitrate**, and the usual formats are HLS and DASH.
+
+The server is quite stupid here: it gives out files. The intelligence is **in the player**, because only that knows the connection. And ordinary files are exactly what CDNs do best.
+
+## 5. Near the people
+
+A piece never changes, so it can be cached for ever. A [CDN](/learn/caching/cdn) answers over 95%.
+
+At a really large size, you go further. Netflix places its own boxes **in the buildings of internet providers**, free of charge. Both sides save money. Every night, the boxes are filled with what will probably be watched tomorrow in this town.
+
+**Popular and rare.** A few films make up most of the views. Popular ones are in every box, in every quality and with the best, slowest compression. Rare ones lie centrally, in few qualities. If somebody wants another, it is made on demand.
+
+## 6. Better compression is worth money
+
+A newer format such as AV1 needs about 30% fewer bytes than its predecessor for the same picture, but far more computing time. For a film that is watched a million times, the effort pays off a thousand times over. For one that is watched three times, never.
+
+In addition: a cartoon needs fewer bits than a football match. Choose the bit rate **for each film**, or even for each scene.
+
+## 7. Counting and continuing
+
+- **Views**: the player reports every few seconds into a queue. [Counting](/learn/building-blocks/counters) roughly at once, and exactly later.
+- **Continue where you stopped**: position for each person and film, overwritten every 10 seconds. Loss does not matter much, so a fast key-value store is right.
+- **How well does it play?** Starting time and seconds of standstill, measured **on the device**. These are the real [SLOs](/learn/operations/slos-and-alerting).
+
+## 8. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| A CDN location | The player tries the next address in the manifest |
+| A converter | Another repeats the 4 seconds |
+| The view counter | People watch on, and numbers come later |
+| Your whole main system | Running films continue, because the manifest and the pieces come from the CDN |
+
+<Note title="What this design teaches">
+**Many small, unchangeable files** are the most pleasant thing you can have: they can be made side by side, cached everywhere, and requested again one at a time. If you can cut a large problem into such pieces, do it.
+</Note>
+
+<Fold title="Practice: live instead of stored">
+A football final, 20 million viewers. What changes?
+
+**No preparation.** Each piece is converted while it happens, in all qualities, by two independent chains in two places. If one fails, the other continues.
+
+**Everybody wants the same piece at the same second.** This is a perfect [stampede](/learn/caching/stampedes). The edge must bundle requests: one asks, and 100,000 wait for the same answer. And several layers of caches, so that only a handful ever reach you.
+
+**Delay.** With 4-second pieces and three in store, you are 15 to 30 seconds behind. The neighbour cheers before you see the goal. **Low-latency HLS** divides the pieces into parts of a third of a second and brings it to 2 to 5 seconds. Under half a second works only with [WebRTC](/learn/case-studies/video-calls), which is much more expensive for each viewer.
+
+**No second try.** A film can be converted again tomorrow. A final cannot. So rehearse, keep spare capacity, and have a simple static page ready that says something kind.
+
+The question "How many seconds behind may we be?" determines nearly the whole architecture. Ask it first.
+</Fold>

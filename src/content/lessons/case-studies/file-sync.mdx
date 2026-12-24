@@ -1,0 +1,156 @@
+---
+minutes: 13
+idea: "The same folder on five devices, even if two of them were offline and both changed something. Cut files into blocks and send only what is new."
+recap:
+  - "Files are cut into blocks, and each block is named by its hash. Equal blocks are stored once."
+  - "Facts about files live in a database, with a version number for each change."
+  - "Each device keeps a cursor and asks for what has happened since."
+  - "In a conflict, keep both versions. Never silently throw away somebody's work."
+quiz:
+  - q: "You change one sentence in a file of 500 MB. What is transferred?"
+    options:
+      - "Only the block or two that have changed"
+      - "The whole file"
+      - "Only the sentence"
+    why: "The device compares the hashes of the blocks. The server already knows nearly all of them, and only new ones are sent."
+  - q: "Why cut by content instead of every 4 MB?"
+    options:
+      - "If you insert something at the beginning, all fixed blocks would shift and appear new"
+      - "Because 4 MB is too much"
+      - "So that blocks have the same size"
+    why: "Borders that depend on the content move along with it. After the changed place, the blocks are the same as before."
+  - q: "Ana and Ben both changed the same file offline. What should happen?"
+    options:
+      - "Both versions remain, the second as \"conflicted copy\""
+      - "The later one wins, and the other disappears"
+      - "The file is deleted"
+    why: "The program cannot know which is right. Losing work is the worst that a storage service can do."
+---
+
+You write on your laptop on the train, without a connection. At home, the desktop computer already shows the new sentence. And on the phone, there is a photo that nobody copied there.
+
+It is as if you had a secretary who, at every opportunity, runs between your desks and compares: "What is new here? What is missing there?"
+
+## 1. Ask first
+
+**It must:** synchronise files between devices, work offline, share folders, restore old versions.
+
+**How well?** **Never lose a file.** Changes arrive within seconds. Save bandwidth. Files up to 50 GB.
+
+**Not now:** editing together at the same time, which is the [next lesson](/learn/case-studies/collaborative-editor).
+
+## 2. Do the sums
+
+```text
+people      100 million active, 3 devices each, 200 GB each
+contents    20 EB before saving
+files       100 million × 5,000 = 500 billion rows of facts
+changes     10 for each person and day ≈ 12,000 a second
+waiting     300 million devices want to know: "Is there anything new?"
+```
+
+Three problems: enormous **contents**, a lot of **facts**, and **telling** 300 million devices.
+
+## 3. Cutting into blocks
+
+A file becomes blocks of about 4 MB. Each block's name is the [SHA-256 hash](/learn/security/cryptography) of its content.
+
+```text
+holiday.mp4  =  [ 9f2c…, 41aa…, 77e0…, c3d9… ]
+```
+
+- **Changed something?** Only blocks with new hashes are sent.
+- **Broken off?** Continue with the missing blocks.
+- **The same file twice?** The server already has all the blocks. Nothing is sent at all.
+- **Damaged on the way?** The hash no longer fits.
+
+**Where do you cut?** With fixed 4 MB, a single character inserted at the beginning shifts everything. Therefore, let a small rolling checksum run over the content, and cut where it has a certain pattern. This is **content-defined chunking**. The borders then move with the content.
+
+## 4. The picture
+
+<Scene d={`
+a: phone 0,0 "Laptop"
+m: server 5,0 "Facts service"
+d: db 10,0 "Files, versions"
+b: store 0,6 "Blocks"
+n: gate 5,6 "Wake-up call"
+c: phone 10,6 "Phone"
+a > m "blocks 9f, 41, 77"
+m > a "41 is missing"
+a > b "block 41"
+m > d "version 8"
+m > n "Ana: news"
+n > c "something is new"
+`} caption="First the names of the blocks, then only the missing ones. The other device gets a short call, and fetches the rest itself." />
+
+**Uploading:**
+
+1. The device sends the list of hashes: "holiday.mp4 now consists of these."
+2. The server answers with those it does not know.
+3. The device puts them directly into [object storage](/learn/building-blocks/object-store).
+4. "Finished." Only now is the new version valid. Until then, everybody sees the old one.
+
+## 5. The facts
+
+```sql
+files(id, folder_id, name, version, blocks[], size, deleted)
+journal(account_id, seq, file_id, version, action)   -- each change, numbered
+```
+
+The **journal** is the heart. Every change to an account gets the next number.
+
+A device remembers: "I am at 4,117." It asks, "What came after 4,117?" and gets everything that is missing, in order. It does not matter whether it was offline for a second or for three months. It is the same idea as in [chat](/learn/case-studies/chat).
+
+Divide by account. For shared folders, give each its own journal, and a device follows several.
+
+## 6. "There is something new"
+
+300 million devices must not ask every 5 seconds. Each keeps a [quiet connection](/learn/apis/realtime) open to a small service, which can say only one thing: **"Something is new for you."** The device then fetches it from the facts service.
+
+If the call is lost, nothing bad happens. The device asks by itself every few minutes. The wake-up call is an acceleration, and not a promise.
+
+## 7. Conflicts
+
+Each change says, "I changed version 7." If the server is already at 8, somebody else was quicker.
+
+- **Different files**: no conflict.
+- **The same file**: keep both. `report.docx` and `report (Ben's conflicted copy).docx`. It is not elegant, but nothing is lost.
+- **Deleted here, changed there**: the change wins. An unwanted file can be deleted again.
+- **Renamed here, moved there**: folders and files have fixed IDs, and the name is only a property. Then most of it resolves by itself. Look out for circles: A into B, and B into A.
+
+## 8. Never lose anything
+
+- Versions are kept for 30 days or longer. A deletion is only a version with `deleted`.
+- This also helps against ransomware: "Put everything back to Monday, 09:00."
+- Blocks that no version uses any more are cleared away, **slowly and carefully**. First mark them, wait for days, check again, and then delete. A mistake here destroys other people's data, since blocks are shared.
+
+## 9. Equal blocks for everyone?
+
+If you store equal blocks from **different people** only once, you save a lot. But then someone can find out whether a certain file **already exists** in your system: they send the hash and see whether you ask for the block. For confidential documents, that is a leak. So many services do this only within one account or company, or the device must always send the block, and the server then quietly throws it away.
+
+## 10. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| Facts service | Devices work on locally and collect changes |
+| Object storage | Known blocks can be read. New versions wait |
+| Wake-up service | Changes arrive after minutes instead of seconds |
+| A device crashes while writing | It writes to a temporary file and renames it at the end. Never half a file |
+
+<Note title="What this design teaches">
+**Name things by their content.** Then "Do we have this already?", "Has it changed?" and "Did it arrive intact?" are all the same simple comparison. Git, Docker images and backup programs live by the same idea.
+</Note>
+
+<Fold title="Practice: a new laptop, 200 GB, and a slow connection">
+Fetching everything would take two days. The person wants to work **now**.
+
+1. **First the names.** The journal and the list of 5,000 files are a few megabytes. After ten seconds, the whole folder is visible, with symbols for "not here yet".
+2. **Fetch on opening.** Double-click on a file, and its blocks come first. To the person, it looks as if everything were there.
+3. **Guess sensibly.** Meanwhile, in the background, fetch what was used last, then small files, then the rest.
+4. **Ask the neighbours.** The old computer stands on the same desk, with everything on it. In a local network, blocks can come from there, a hundred times faster. Since each block is named by its hash, it does not matter **who** delivers it. A wrong block is noticed at once.
+5. **Step aside.** If a video call begins, slow down.
+
+And the reverse: when the disk is full, files that have not been opened for months can go back to "only in the cloud". The folder is then larger than the disk it lies on.
+
+Step 4 is particularly nice. It comes for free, only because we decided in section 3 to name blocks by their content.
+</Fold>

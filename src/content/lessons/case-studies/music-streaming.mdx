@@ -1,0 +1,143 @@
+---
+minutes: 12
+idea: "Songs are small, always the same, and listened to again and again. So the difficulty is not playing them but knowing what comes next."
+recap:
+  - "A song is small enough to load completely, and the next one can be fetched in advance."
+  - "The catalogue is almost only read, so it can be cached everywhere, but rights differ by country."
+  - "Recommendations are calculated in advance, and refreshed with what is happening right now."
+  - "Every play is counted exactly, since artists are paid by it."
+quiz:
+  - q: "How do you achieve that there is no gap between two songs?"
+    options:
+      - "The app fetches the next song while the present one is still playing"
+      - "With faster servers"
+      - "By playing advertising"
+    why: "The app knows the order in the queue. The best waiting time is the one that has passed before anyone notices it."
+  - q: "Why are weekly recommendations calculated overnight and not on opening?"
+    options:
+      - "It is expensive, and the result stays good for days"
+      - "At night, the servers are faster"
+      - "Because people sleep"
+    why: "What changes slowly can be prepared. Only the order and the first few titles are adapted to the present moment."
+  - q: "Someone listens offline on a plane. How is this counted?"
+    options:
+      - "The app writes it down and reports it later, and the server recognises repeats"
+      - "Not at all"
+      - "It is estimated"
+    why: "Each play has its own ID and its time. If the report is sent twice, it still counts only once."
+---
+
+A good radio DJ knows a thousand records. They hear how the evening is going, and put on the right one next. The turntable is not the difficult part.
+
+It is the same with us. Playing music is, after the [video lesson](/learn/case-studies/video-streaming), nearly easy. So we have time for the DJ.
+
+## 1. Ask first
+
+**It must:** search and play songs, playlists, listen offline, recommendations, several devices, pay artists.
+
+**How well?** The music starts in under **300 ms**. No gap between songs. The bill is right.
+
+**Not now:** podcasts, concerts, chat.
+
+## 2. Do the sums
+
+```text
+songs       100 million × 3 qualities × 5 MB   ≈ 1.5 PB
+people      200 million a day, 25 songs each   = 5 billion plays a day
+            ≈ 58,000 a second, on average 6 Tbit/s
+catalogue   100 million × 2 KB                 = 200 GB. It fits into memory
+```
+
+One song is 5 MB. A film is 5 GB. That is the difference: **you can simply load a song completely.**
+
+## 3. Playing
+
+<Scene d={`
+p: phone 0,0 "App"
+a: server 5.2,0 "May I? Where?"
+c: cache 10.2,0 "Catalogue, rights"
+d: cdn 0,5.8 "CDN: songs"
+r: store 5.2,5.8 "Ready lists"
+q: queue 5.2,-5.4 "What was heard"
+b: worker 10.2,5.8 "Learns, at night"
+p > a "song 88"
+a > c "allowed in India?"
+a > p "address, 1 hour"
+p > d "song 88, then 89"
+p ~ q "heard to the end"
+b ~ r "tomorrow's lists"
+`} caption="The app fetches song 89 while 88 is still playing. What was heard flows back, and becomes tomorrow's suggestions." />
+
+1. The app asks, "May I play song 88?" The server checks subscription, country and rights.
+2. It gives a [signed address](/learn/databases/blob-storage), valid for an hour.
+3. The song comes from the CDN, and the first seconds arrive first.
+4. After 30 seconds, the app fetches the **next** one.
+
+**Even quicker:** the app keeps what it has played on the device. People listen to their favourite songs over and over, so a large share never comes over the network at all. And while someone looks at a playlist, the app quietly loads the **first three seconds** of the top songs. Tapping then feels like magic.
+
+**Rights.** A song may be allowed in France and not in Canada, and only from Friday. This belongs in the catalogue, close to each server, and it is checked when **playing**, not only in the search.
+
+## 4. Offline
+
+Downloaded songs are encrypted. The key lies in the secure part of the device and is only valid for 30 days. If the app has not been online by then, it stops. So nobody keeps a million songs after a trial month.
+
+Playlists can be changed offline. When the connection returns, bring both together. For lists, a [CRDT](/learn/distributed/crdts) is a good fit, or more simply: "insert after song X" instead of "at position 5".
+
+## 5. Several devices
+
+Start on the phone, continue on the loudspeaker. One device plays, and the others are remote controls. The state, "song 88, second 41, phone is playing", lives on a small server and is pushed to all by [WebSocket](/learn/apis/realtime). Only **one** may play, so this state has exactly one owner.
+
+## 6. The DJ
+
+Three sources, together:
+
+**Who listens similarly?** People who love A and B often also love C. From billions of plays, every song and every person becomes a point in a space with some hundred dimensions, a [vector](/learn/databases/search-engines). What is near fits together. This is **collaborative filtering**.
+
+**What does it sound like?** Tempo, mood, voice, from the recording itself. This also works for a song that nobody has heard yet. Otherwise, new artists would never have a chance.
+
+**What is happening now?** Monday, 7 o'clock, headphones, the last three songs were skipped.
+
+In stages, as in the [news feed](/learn/case-studies/news-feed):
+
+1. **At night**: 500 candidates for each person. Large calculation, 200 million people, stored as a finished list.
+2. **On opening**: sort by the moment. A few milliseconds.
+3. **While listening**: a skip after 5 seconds is a loud "no". The next choice takes it into account at once.
+
+And mix in something unknown on purpose. If you only suggest what is certain, tastes grow narrower every week, and you learn nothing new.
+
+## 7. Counting and paying
+
+From 30 seconds on, a play counts. Artists are paid by it. So everything from the [click counter](/learn/case-studies/ad-click-aggregator) applies: an ID for each play, raw data kept for ever, a quick path for the display and an exact one for the money.
+
+And here too, there is cheating: farms with a thousand phones play the same song day and night. Look for people who never sleep and never skip.
+
+## 8. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| Recommendations | Yesterday's list. Nobody notices |
+| Search | Own library and playlists still work |
+| Our servers altogether | The present song and downloaded ones play on |
+| Counting | The app keeps the plays for days and reports later |
+
+The rule: **the music does not stop.** Everything else may.
+
+<Note title="What this design teaches">
+**Use the time before the question.** The next song, tonight's list, the first three seconds: nearly everything that feels fast was simply begun earlier. And if you know what people will probably do, waiting becomes optional.
+</Note>
+
+<Fold title="Practice: a superstar releases an album at midnight">
+Fans all over the world are waiting. At 00:00, 30 million people press the same twelve songs.
+
+**The files.** Put them into the CDN **days before**, encrypted. At midnight, only the key is released. Then 30 million small requests come for a key, instead of 30 million times 5 MB from your central storage.
+
+**The rights.** "Allowed from Friday 00:00." In which time zone? If the album is released at midnight **local time**, it starts in New Zealand and wanders round the world for 24 hours. For you, this is a gift: 24 small waves instead of one large one. If everything starts at the same moment worldwide, prepare as for a [ticket sale](/learn/case-studies/ticket-booking).
+
+**The catalogue.** The entry has long been in every cache, with a time at which it becomes visible. Nobody needs to invalidate anything at midnight.
+
+**The lists.** "New for you" was already calculated for fans in the evening.
+
+**Counting.** 30 million plays of **one** song in an hour: a hot key. Count in parts, and add up later.
+
+And if someone finds the album in the CDN beforehand? They have noise, because the key is missing. A leak before the release would be the only truly expensive mistake here, and it is prevented not by secrecy but by a design in which the file alone is worthless.
+</Fold>

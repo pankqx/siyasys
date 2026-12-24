@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAFES, quadtree, snowflake, suggest, touches, ALPHABETS, crack, lookupUser, burn, release, CART, project, rent, blast, breakerCall, RETRIES, storm, type Breaker, bloomBits, raftFlip, raftStart, raftTick, raftWrite, assign, backlog, play, quorum, SHARD_KEYS, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
+import { BOOK, fanout, placeOrder, CAFES, quadtree, snowflake, suggest, touches, ALPHABETS, crack, lookupUser, burn, release, CART, project, rent, blast, breakerCall, RETRIES, storm, type Breaker, bloomBits, raftFlip, raftStart, raftTick, raftWrite, assign, backlog, play, quorum, SHARD_KEYS, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
 import { PARTS, ALL } from '../src/lib/syllabus.ts';
 import { TERMS } from '../src/lib/glossary.ts';
 import { parse, draw, route } from '../src/lib/scene.ts';
@@ -133,6 +133,17 @@ test('a quadtree holds every point once and finds everything near', () => {
   const cells = quadtree(CAFES, 6), me = { x: 0.44, y: 0.42 }, hit = cells.filter((c) => touches(c, me, 0.11));
   assert.equal(cells.reduce((a, c) => a + c.n, 0), CAFES.length); assert.ok(cells.every((c) => c.n <= 6 || c.s <= 1 / 64));
   for (const p of CAFES) if (Math.hypot(p.x - me.x, p.y - me.y) <= 0.11) assert.ok(hit.some((c) => p.x >= c.x && p.x < c.x + c.s && p.y >= c.y && p.y < c.y + c.s));
+});
+test('a mixed feed spares stars and ordinary readers', () => {
+  assert.equal(fanout('Deliver at once', 5e7).writes, 5e7); assert.equal(fanout('Mixed', 5e7).writes, 1); assert.equal(fanout('Mixed', 300).writes, 300);
+  assert.equal(fanout('Collect when reading', 300).lists, 300); assert.equal(fanout('Mixed', 300).lists, 6);
+});
+test('the matching engine takes the best price first and leaves the rest waiting', () => {
+  const r = placeOrder(BOOK, { side: 'Buy', price: 101, qty: 200 });
+  assert.ok(r.trades.every((t, i, a) => !i || t.price >= a[i - 1].price)); assert.ok(r.trades.every((t) => t.price <= 101));
+  const traded = r.trades.reduce((a, t) => a + t.qty, 0), before = BOOK.reduce((a, o) => a + o.qty, 0), after = r.book.reduce((a, o) => a + o.qty, 0);
+  assert.equal(after, before - traded + (200 - traded)); assert.equal(placeOrder(BOOK, { side: 'Buy', price: 95, qty: 10 }).trades.length, 0);
+  const bid = Math.max(...r.book.filter((o) => o.side === 'Buy').map((o) => o.price)), ask = Math.min(...r.book.filter((o) => o.side === 'Sell').map((o) => o.price)); assert.ok(bid < ask);
 });
 test('scene roads are the same in both directions', () => { const a = { x: 0, y: 3 }, b = { x: 3, y: 0 }; assert.deepEqual(route(a, b), route(b, a).reverse()); });
 test('roads avoid other buildings', () => { const r = route({ x: 0, y: 0 }, { x: 3, y: 3 }, [{ x: 3, y: 0 }]); assert.deepEqual(r[1], [0, 3]); assert.throws(() => route({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]), /run through/); });

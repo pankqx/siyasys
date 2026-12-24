@@ -1,0 +1,148 @@
+---
+minutes: 12
+idea: "Visit billions of pages, politely, without going round in circles, and know which are worth a second visit."
+recap:
+  - "The frontier decides what comes next, by importance and with a pause for each site."
+  - "Politeness is not decoration. Respect robots.txt, and never overload a site."
+  - "Recognise known addresses with a Bloom filter, and known contents with fingerprints."
+  - "The web contains endless traps, so set limits for everything."
+quiz:
+  - q: "Why does each website have its own queue?"
+    options:
+      - "So that it is visited by only one worker, with a pause between visits"
+      - "So that its pages stay together in the database"
+      - "Because sites are different sizes"
+    why: "1,000 workers that all visit the same small site at once would be an attack. One queue for each site makes the pause simple."
+  - q: "A calendar page has a link \"next month\", for ever. What stops the crawler?"
+    options:
+      - "A limit on the number of pages and the depth for each site"
+      - "It stops when the year 10,000 is reached"
+      - "Nothing"
+    why: "Every page is new and has a different address, so filters do not help. Only a budget protects against endless spaces."
+  - q: "The Bloom filter says \"already seen\" for a new address. How bad is that?"
+    options:
+      - "Not very. One page in a thousand is missed, and that is accepted"
+      - "The crawler stops"
+      - "All pages are fetched twice"
+    why: "In return, the filter needs a hundredth of the memory. If you use it, you must be able to live with a small error, and here you can."
+---
+
+A curious visitor walks through an endless library. In every book, there are references to others. They note them down, fetch the next, read, note down more. They must not run, must not ask the same librarian for a hundred books at once, and must notice when they have been in this room before.
+
+## 1. Ask first
+
+**It must:** begin with some addresses, fetch pages, follow links, store the contents, and revisit pages from time to time.
+
+**How well?** 1 billion pages a month. **Polite.** Unharmed by broken pages. Important ones first.
+
+**Not now:** [searching](/learn/case-studies/search-engine) itself, pictures, pages behind a sign-in.
+
+## 2. Do the sums
+
+```text
+pages      1 billion ÷ 2.6 million seconds  ≈ 400 a second
+size       100 KB, compressed 25 KB         = 25 TB a month
+links      50 on each page                  = 50 billion found, most of them known
+fetching   takes 1 second on average        → 400 open at once, peak several thousand
+```
+
+400 a second is not much. A few machines manage it, as they mostly **wait**. The difficulty is not the amount but the **wildness** of the web.
+
+## 3. The circle
+
+<Scene d={`
+f: queue 0,0 "Frontier: what next?" hot
+w: worker 5,0 "Fetchers"
+i: big 10,0 "The web"
+p: worker 5,5.8 "Read, find links"
+s: store 10,5.8 "Pages"
+u: cache 0,5.8 "Seen already?"
+f > w "address, now allowed"
+w > i "GET, politely"
+w > p "HTML"
+p > s "content, if new"
+p > u "50 links"
+u > f "3 new ones"
+`} caption="Everything goes round in a circle. The frontier is the heart: it decides what is visited, and when." />
+
+1. The **frontier** gives out an address.
+2. A **fetcher** gets the page.
+3. A **reader** takes out text and links.
+4. If the **content** is new, it is stored.
+5. If a **link** is new, it goes to the frontier.
+
+## 4. The frontier
+
+It must do two things at once: **important first** and **never too often to the same site**.
+
+**In front: by importance.** Several queues, from "news site, home page" to "somewhere deep down". Better ones are served more often.
+
+**Behind: by site.** Each site has its own queue, and exactly one worker looks after it. After each visit, it waits, for example ten times as long as the answer took. A slow site is then automatically visited less often.
+
+500 million addresses waiting do not fit in memory. Keep the beginning and the end of each queue in memory and the rest on disk.
+
+## 5. Politeness
+
+- Read `robots.txt` **first** and follow it. Keep it for a day.
+- Say who you are: a name and a page with contact details in the `User-Agent`.
+- At 429 or 503, slow down, and respect `Retry-After`.
+- Do not fetch what has not changed: `If-Modified-Since` and `ETag` often give you an empty 304.
+- If someone does not want you, leave.
+
+A small shop on a cheap server suffers from ten requests a second. The fact that you **can** go faster is no reason.
+
+## 6. Seen already?
+
+**Addresses.** First tidy them up: lower-case domain, remove `#section` and tracking parameters, sort the rest. Then ask a [Bloom filter](/learn/distributed/probabilistic-structures). 10 billion addresses at 1% error need 12 GB instead of about 1 TB.
+
+**Contents.** The same article often stands at five addresses. A hash of the text finds exact copies. For **nearly** the same, with a different date or a different advert, there is **SimHash**: similar texts get similar fingerprints. If they differ in no more than 3 of 64 bits, treat them as the same.
+
+## 7. Traps
+
+The web is full of holes, some of them dug on purpose:
+
+- **Endless calendars** and filters: a new address each time. → At most N pages and a certain depth for each site.
+- **Sessions in the address**: the same page with a thousand names. → Tidy up, SimHash.
+- **Giant files**: → stop after 10 MB.
+- **Servers that send one byte a minute**: → a time limit for the **whole** fetch, not only for the connection.
+- **Redirects in a circle**: → no more than 5.
+- **Links to internal addresses**: `http://10.0.0.1/admin`. This is [SSRF](/learn/security/web-attacks), and your crawler is the messenger. → Block private addresses.
+
+## 8. When to come again?
+
+A news site changes every hour, and a poem never. Remember how often it had really changed at each visit, and adjust: if it changed, come back in half the time, and if not, wait twice as long. Multiply by importance.
+
+## 9. Pages that only appear with JavaScript
+
+Many pages are nearly empty until a script has run. For those, you need a real browser, which costs 20 to 50 times as much. So fetch **simply** first. Only if there is hardly any text in it, put it into a second, small queue for the browser.
+
+## 10. What if something breaks?
+
+| Failure | What happens |
+|---|---|
+| A fetcher | Its sites are taken over by others. Some pages are fetched twice, which does not matter |
+| DNS is slow | Keep answers yourself. A crawler asks DNS more than almost anyone else |
+| The frontier | It writes a snapshot every few minutes. Some work is repeated |
+| The reader crashes on a page | After two attempts, put the page aside |
+
+Nothing here has to happen **exactly once**. That makes everything wonderfully simple.
+
+<Note title="What this design teaches">
+**If your system meets a world that you do not control, set a limit for everything**: time, size, depth, number. And behave as you would like others to behave on your own site.
+</Note>
+
+<Fold title="Practice: 100 crawlers on five continents">
+How do you divide the work so that no page is visited twice, and no site by two at once?
+
+**By site.** `hash(domain)` on a [ring](/learn/scaling-data/consistent-hashing) tells you which machine is responsible. It alone holds the queue, the pauses and the `robots.txt` for this domain. No agreement with the others is necessary.
+
+**Links to elsewhere.** The machine finds links to domains of others. Send them there, collected in bundles of a thousand. Most links stay within the same site anyway, so there is less to send than you might think.
+
+**Near the website.** An Australian site is fetched faster from Sydney. First choose the region, then the machine within it.
+
+**Large sites.** Wikipedia has millions of pages, and a private blog has 20. With the ring, one machine may get a giant. That does not matter here! Politeness limits the speed for each site anyway, so a giant is only a long queue and not a high load.
+
+**One fails.** The ring gives its domains to the neighbours. They load the last snapshot. If a domain is briefly visited by two, the site notices a double visit for some minutes. That is acceptable.
+
+The right key for dividing was not in the data, but in the **rule**: one visitor for each site. Look for the strictest rule and divide by it. Then it costs nothing to keep it.
+</Fold>
