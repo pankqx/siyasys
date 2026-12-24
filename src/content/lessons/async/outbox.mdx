@@ -1,0 +1,117 @@
+---
+minutes: 10
+idea: "You cannot save to a database and send a message in one step. So save the message in the database too, and send it afterwards."
+recap:
+  - "Writing to two systems one after the other will, sooner or later, do only half."
+  - "The outbox saves the change and the message in a single transaction."
+  - "A relay reads the outbox and publishes, at least once, so receivers must handle repeats."
+  - "Change data capture reads the database's own log and can do the relay's job."
+quiz:
+  - q: "You save the order, then the server crashes before sending the event. What is the state of the world?"
+    options:
+      - "The order exists, but no other service will ever hear of it"
+      - "The order is undone automatically"
+      - "The event is sent when the server restarts"
+    why: "Nothing remembers that a message was owed. This is the dual-write problem."
+  - q: "Would sending the event first and saving afterwards be better?"
+    options:
+      - "No. The save could fail, and you would have announced an order that does not exist"
+      - "Yes, because events are more important"
+      - "Yes, because sending cannot fail"
+    why: "Either order can stop halfway. Only a single transaction for both removes the gap."
+  - q: "The relay publishes an event and crashes before marking it as sent. What follows?"
+    options:
+      - "The event is published again later, so receivers must ignore repeats"
+      - "The event is lost"
+      - "The outbox is deleted"
+    why: "The outbox gives at least once. It turns a possible loss into a possible repeat, and repeats can be handled."
+---
+
+You finish a phone call and promise two things: to write the appointment in your diary, and to post a confirmation. You write in the diary, and then the doorbell rings. The letter is never sent. The next day, you are sure you did both.
+
+If instead you had written "**post the letter**" in the diary, on the same line as the appointment, you could not have forgotten.
+
+## The dual-write problem
+
+```js
+await db.query('INSERT INTO orders ...');     // 1
+await broker.publish('OrderPlaced', order);   // 2
+```
+
+It looks harmless. But the program can stop between line 1 and line 2: a crash, a deploy, a network error. Then the order exists, and the warehouse never hears of it. Swap the lines, and you may announce an order that was never saved.
+
+It happens rarely, perhaps once in 100,000. With a million orders a day, that is ten angry customers each day, and **no error message** anywhere.
+
+A `try/catch` does not help, since a crashed program catches nothing. A transaction does not help either, because the broker is not part of your database.
+
+## The outbox
+
+Make the message part of the transaction, by storing it in a table.
+
+```sql
+BEGIN;
+INSERT INTO orders (id, customer_id, total_cents) VALUES (81, 7, 4200);
+INSERT INTO outbox (id, topic, body)
+  VALUES ('e_9f2', 'orders', '{"type":"OrderPlaced","orderId":81}');
+COMMIT;
+```
+
+Now both exist, or neither does. A small separate program, the **relay**, does the sending.
+
+<Scene d={`
+a: server 0,0 "Shop"
+d: db 4.8,0 "Orders and outbox"
+r: worker 9.6,0 "Relay"
+b: queue 9.6,5.4 "Broker"
+a > d "both, in one transaction"
+d > r "what is not sent yet?"
+r > b "OrderPlaced"
+r > d "mark as sent"
+`} caption="The shop never talks to the broker. If the broker is down for an hour, the outbox simply grows and is emptied later." />
+
+If the relay crashes after sending and before marking, it sends the event again. So this is **at least once**, and the event's ID lets receivers [ignore repeats](/learn/async/delivery-guarantees).
+
+## Two ways to run the relay
+
+**Ask regularly.** Every 100 ms or so, look for rows that have not been sent. It is simple, and good enough for most.
+
+```sql
+SELECT id, topic, body FROM outbox
+WHERE sent_at IS NULL ORDER BY created_at LIMIT 100
+FOR UPDATE SKIP LOCKED;
+```
+
+**Follow the log.** The database already writes each change to its [write-ahead log](/learn/databases/how-databases-store-data). A tool such as **Debezium** reads that log and publishes the changes. This is **change data capture**, or CDC. It is quick, adds little load, and misses nothing.
+
+Delete old rows from the outbox regularly. Otherwise it becomes your largest table.
+
+## CDC is useful on its own
+
+Without any outbox, CDC can turn every change to a table into a stream. It is excellent for keeping other copies up to date:
+
+- a search index
+- a cache that must forget old values
+- a data warehouse
+- the new side of a [migration](/learn/scaling-data/resharding)
+
+Be careful about offering raw table changes to **other teams**, though. Your private table design becomes a public contract, and you can no longer rename a column. For them, use an outbox with events that you have designed on purpose.
+
+## The mirror image: the inbox
+
+The receiver has the same problem in reverse. It must handle the message **and** remember that it did so. Store the message ID in an `inbox` table, in the same transaction as the work.
+
+Outbox on one side and inbox on the other give you an effect that happens exactly once, across two services, without any special technology.
+
+<Note kind="trap" title="Order in the outbox">
+Two transactions may take numbers 7 and 8, but 8 commits first. A relay that remembers "I have sent everything up to 8" then skips 7 for ever. Select by "not sent yet", as above, rather than by "greater than the last number".
+</Note>
+
+<Fold title="Think first: do you always need this?">
+No. Ask what a lost message would cost.
+
+- **A page-view statistic:** publish directly, and accept a rare loss.
+- **An email with a "send again" button:** probably fine without.
+- **An order that a warehouse must pack:** use an outbox.
+
+There is also a cheap safety net, worth having in any case: a **reconciliation** job. Each night, compare the orders in the shop with the orders in the warehouse and report the differences. It catches lost messages, bugs, and problems you have not imagined yet. Banks have worked this way for centuries.
+</Fold>

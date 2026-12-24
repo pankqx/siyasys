@@ -1,0 +1,105 @@
+---
+minutes: 9
+idea: "Keeping everything in one order means doing one thing at a time. Usually you need order only for each customer or item."
+recap:
+  - "Global order limits you to one lane. Order per key lets you use many."
+  - "Even an ordered queue loses its order through retries and parallel workers."
+  - "Version numbers let a receiver ignore anything old."
+  - "Often the best answer is to design so that order does not matter."
+quiz:
+  - q: "Which order does a bank account really need?"
+    options:
+      - "The operations of one account, in sequence"
+      - "All operations of all accounts, in sequence"
+      - "No order at all"
+    why: "Ana's withdrawal has nothing to do with Bo's deposit. Order per account keeps balances right and lets accounts run side by side."
+  - q: "Messages 1 and 2 are in order. Message 1 fails and is retried a minute later. What happens?"
+    options:
+      - "Message 2 is handled first, unless you stop everything behind message 1"
+      - "The order is kept automatically"
+      - "Message 2 is deleted"
+    why: "You must choose between waiting and overtaking. There is no third way."
+  - q: "A profile update with version 7 arrives after version 9 was saved. What should the receiver do?"
+    options:
+      - "Ignore it, because it already has something newer"
+      - "Save it, because it arrived last"
+      - "Ask the user"
+    why: "Arriving last is not the same as happening last. The version tells the truth."
+---
+
+You send your flatmate two notes: "Please buy milk" and "Forget the milk". If they arrive in the wrong order, you get milk that you did not want. If two different flatmates each get one, it is worse.
+
+How much order do you need? Less than you think, and it costs more than you think.
+
+## What global order costs
+
+Putting **everything** in one sequence means one line, with one worker at the end. If each message takes 10 ms, you can handle 100 a second. Adding workers does not help, because two workers finish at unpredictable times.
+
+So ask: which things must not overtake **each other**?
+
+## Order per key
+
+Usually the answer is "things about the same item".
+
+<Scene d={`
+p: server 0,0 "Events"
+r: gate 4.4,0 "By customer"
+a: queue 9,-3.6 "Lane 1: Ana, Cy"
+b: queue 9,0 "Lane 2: Bo"
+c: queue 7.4,5.2 "Lane 3: Dee, Eli"
+p ~ r
+r ~ a
+r ~ b
+r ~ c
+`} caption="Each customer always uses the same lane, so their events stay in sequence. The lanes run side by side." />
+
+Kafka does this with [partitions](/learn/async/kafka). Amazon SQS has FIFO queues with a **message group ID**, and Google Pub/Sub has **ordering keys**. The idea is the same everywhere: one lane for each key.
+
+The weak point is a very busy key. One giant customer still has only one lane.
+
+## How order quietly breaks
+
+Even with an ordered queue, you can lose it:
+
+- **Several workers take from the same lane.** Message 2 is shorter, so it finishes first.
+- **Retries.** Message 1 fails and goes to the back.
+- **Several senders.** Two servers send at almost the same moment. Which came first?
+- **Network.** Two requests from one app can take different routes.
+
+And there is the great dilemma: when message 1 fails, do you **block** the lane until it succeeds, or let the others **overtake**? Blocking keeps order, but one bad message can stop a customer for hours. You must choose, and the choice depends on the business.
+
+## Living without order
+
+Often you can make order unimportant. That is stronger than trying to keep it.
+
+**Send the state, not the change.** Instead of "plus 1, plus 1, minus 1", send "the quantity is now 4, version 9". The newest version wins, whatever order they arrive in.
+
+```sql
+UPDATE profiles SET name = $1, version = $2
+WHERE id = $3 AND version < $2;
+```
+
+**Allow only sensible steps.** An order goes from `paid` to `shipped`, never back. If "paid" arrives after "shipped", it is simply ignored.
+
+**Wait for the missing one.** If you receive number 5 but have seen only 3, hold it briefly until 4 arrives. Give up after a limit.
+
+**Use operations that can be swapped.** Adding 5 and then 3 is the same as adding 3 and then 5.
+
+<Note kind="trap" title="Sorting by clock time">
+"I will just sort by timestamp." Two servers' clocks can differ by many milliseconds, or by seconds when something is wrong. An event may then seem to happen before its own cause. Use a version from **one** source, such as the database row, instead of comparing clocks.
+</Note>
+
+| Need | Tool | Cost |
+|---|---|---|
+| No order | Ordinary queue | None |
+| Order per item | Keys and lanes | Busy keys are limited |
+| Newest wins | Version numbers | You must keep a version |
+| One order for everything | A single lane, or consensus | Low speed |
+
+<Fold title="Practice: a chat app. What order do messages need?">
+People must see messages in one conversation in the **same** order as each other. Different conversations do not matter to each other.
+
+So use the conversation as the key, and let one place, such as the shard that owns the conversation, give each message the next number: 1, 2, 3. Every phone sorts by that number.
+
+Do not use the time on the phone. People's clocks are wrong, and some are set wrong on purpose. Do show the phone's own message at once, in a paler colour, and move it to its final place when the number arrives. If a phone sees 41 and then 43, it knows that 42 is missing, and asks for it.
+</Fold>

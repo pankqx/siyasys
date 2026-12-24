@@ -1,0 +1,105 @@
+---
+minutes: 10
+idea: "Announce that something happened, and let everyone who cares receive a copy, without knowing who they are."
+recap:
+  - "A queue gives each message to one worker. A topic gives a copy to every subscriber."
+  - "The sender does not know the receivers, so new ones can join without changing it."
+  - "An event says what happened. A command says what to do."
+  - "Filtering, push or pull, and slow subscribers need a decision each."
+quiz:
+  - q: "Orders must reach the warehouse, the email service and the fraud check. Each needs all of them. What fits?"
+    options:
+      - "One topic with three subscriptions"
+      - "One queue with three workers"
+      - "Three servers that share a file"
+    why: "With a single queue, each order would reach only one of the three. A topic gives each a full copy."
+  - q: "Which of these is an event?"
+    options:
+      - "OrderPlaced"
+      - "SendEmail"
+      - "ReduceStock"
+    why: "It states a fact in the past and does not tell anyone what to do. The other two are commands."
+  - q: "The analytics subscriber is offline for a day. What should happen to the others?"
+    options:
+      - "Nothing. Each subscription keeps its own place"
+      - "They wait until it returns"
+      - "They receive its messages as well"
+    why: "Separate subscriptions are what keep one team's problem from becoming everybody's problem."
+---
+
+When a village has news, someone rings the bell in the square. They do not visit each house. They do not even know who is listening. The baker, the doctor and the mayor all hear it, and each reacts in a different way.
+
+**Publish and subscribe**, or pub/sub, is that bell.
+
+## Queue or topic?
+
+With a **queue**, each message goes to **one** worker. It is a list of work to share.
+
+With a **topic**, each message goes to **every** subscriber. It is an announcement.
+
+<Scene d={`
+s: server 0,0 "Shop"
+t: cdn 4.6,0 "Topic: orders"
+w: queue 9.4,-3.8 "Warehouse queue"
+e: queue 9.4,0 "Email queue"
+f: queue 8,5.4 "Fraud queue"
+s > t "order placed"
+t ~ w "a copy"
+t ~ e "a copy"
+t ~ f "a copy"
+`} caption="One announcement, three copies. Each team has its own queue, and works through it at its own speed." />
+
+The usual design is both together: a topic that copies into one queue for each team. Each team can then have many workers sharing its queue.
+
+## Why it is so useful
+
+Without it, the shop's code grows like this:
+
+```js
+await warehouse.notify(order);
+await email.send(order);
+await fraud.check(order);
+await loyalty.addPoints(order);   // added in March
+await analytics.track(order);     // added in May, broke checkout in June
+```
+
+With a topic, the shop says one thing: "an order was placed". The loyalty team subscribes without asking anyone. The shop never changes, and cannot be broken by them.
+
+This is called **decoupling**.
+
+## Events and commands
+
+- **Event**: "OrderPlaced". A fact, in the past tense. Anyone may listen, and the sender expects nothing.
+- **Command**: "SendInvoice". A request to one receiver, who should do it.
+
+Name events after what happened in the business, not after what you hope someone will do with them. "OrderPlaced" is still correct in five years. "TriggerWarehouseEmail" is a hidden command.
+
+How much should an event contain? Only an ID, and each subscriber must call you back for details. A thousand details, and every change of yours may break someone. A good middle way includes what most subscribers need, plus the ID.
+
+## Three decisions
+
+**Filtering.** The refund team wants only refunds. Let the broker filter by attributes, so nobody pays to receive and throw away messages.
+
+**Push or pull.** With **push**, the broker calls you. It is quick and simple, but it may overwhelm you. With **pull**, you ask when you are ready, so you control the pace. Pull is the calmer choice for heavy work.
+
+**Kept or fleeting.** Some systems store messages for a subscriber that is away. Others simply forget. Plain Redis pub/sub keeps **nothing**: if you are not listening at that moment, you have missed it. That is fine for "Ana is typing", and disastrous for orders.
+
+## Fan-out
+
+One message turning into many is called **fan-out**. It can be larger than you expect. A post by someone with 10 million followers, delivered to each of them, is 10 million pieces of work from a single click. At 50,000 a second, that takes more than three minutes.
+
+Systems for feeds treat such accounts differently, which you will see in the news feed case study.
+
+<Note kind="trap" title="Nobody knows who is listening">
+Decoupling has a shadow. You remove a field from an event, and a team you have never met breaks. Keep a catalogue of events with their owners and subscribers, only **add** fields, and publish a new version when you must change something.
+</Note>
+
+<Note title="Where you find it">
+Amazon SNS and EventBridge, Google Cloud Pub/Sub, NATS, RabbitMQ exchanges, and Kafka, where each consumer group behaves like a subscription.
+</Note>
+
+<Fold title="Think first: is it wise to let everything react to events?">
+Imagine that an order is placed, then stock is reserved, then payment is taken, then a parcel is made, and each step only listens for the event before it. No code anywhere describes the whole journey. When an order gets stuck, where do you look?
+
+This style is called **choreography**, because everyone dances without a conductor. It is lovely for side effects such as emails, points and statistics. For an important process with several steps, a conductor is often clearer: one service that knows the steps and gives commands. That is **orchestration**. Many good systems use both, a conductor for the main process and events for everyone who is merely interested.
+</Fold>

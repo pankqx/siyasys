@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { play, quorum, SHARD_KEYS, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
+import { assign, backlog, play, quorum, SHARD_KEYS, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
 import { PARTS, ALL } from '../src/lib/syllabus.ts';
 import { TERMS } from '../src/lib/glossary.ts';
 import { parse, draw, route } from '../src/lib/scene.ts';
@@ -52,6 +52,17 @@ test('a read sees the newest write exactly when the groups must overlap', () => 
 });
 test('every shard key shares out the whole load', () => {
   for (const k of Object.values(SHARD_KEYS)) assert.equal(k.load.reduce((a, b) => a + b), 100);
+});
+test('a backlog grows in the spike, drains afterwards, and respects its limit', () => {
+  const calm = backlog({ rate: 50, spike: 1, workers: 6, policy: 'No limit' }); assert.equal(calm.peak, 0);
+  const b = backlog({ rate: 50, spike: 3, workers: 6, policy: 'No limit' });
+  assert.equal(b.peak, 90 * 60 * 10); assert.equal(b.clear, 110);
+  const never = backlog({ rate: 70, spike: 1, workers: 6, policy: 'No limit' }); assert.equal(never.clear, null);
+  const d = backlog({ rate: 50, spike: 3, workers: 6, policy: 'Drop the extra' }); assert.equal(d.peak, d.limit); assert.equal(d.dropped, 54_000 - d.limit);
+  const s = backlog({ rate: 50, spike: 3, workers: 6, policy: 'Slow the sender' }); assert.equal(s.peak, s.limit); assert.equal(s.dropped, 0); assert.equal(s.clear, b.clear);
+});
+test('each partition has one reader, and spare readers get nothing', () => {
+  assert.deepEqual(assign(3, 2), [[0, 2], [1]]); assert.deepEqual(assign(3, 4), [[0], [1], [2], []]);
 });
 test('scene roads are the same in both directions', () => { const a = { x: 0, y: 3 }, b = { x: 3, y: 0 }; assert.deepEqual(route(a, b), route(b, a).reverse()); });
 test('roads avoid other buildings', () => { const r = route({ x: 0, y: 0 }, { x: 3, y: 3 }, [{ x: 3, y: 0 }]); assert.deepEqual(r[1], [0, 3]); assert.throws(() => route({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]), /run through/); });

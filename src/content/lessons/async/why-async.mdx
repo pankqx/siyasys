@@ -1,0 +1,108 @@
+---
+minutes: 9
+idea: "Not everything must happen before you answer. Write the job down, say thank you, and do it a moment later."
+recap:
+  - "Do now only what the person needs now. Hand over the rest."
+  - "A queue lets you answer faster, survive a slow helper, and smooth out a rush."
+  - "The price is that results come later, and you must be able to show progress."
+  - "A queue hides a shortage for a while. It does not remove one."
+quiz:
+  - q: "Which part of placing an order should stay in the request?"
+    options:
+      - "Saving the order"
+      - "Sending the confirmation email"
+      - "Updating the sales report"
+    why: "The person needs to know that the order exists. The email and the report can follow seconds later without anyone noticing."
+  - q: "The email provider is down for 20 minutes. With a queue in between, what do customers notice?"
+    options:
+      - "Their orders work, and the emails arrive late"
+      - "No orders can be placed"
+      - "Their orders are lost"
+    why: "The jobs wait in line until the provider is back. The failure is contained."
+  - q: "Jobs arrive faster than the workers finish them, all day, every day. What does the queue do for you?"
+    options:
+      - "It grows without end, and it only delays the trouble"
+      - "It makes the workers faster"
+      - "It balances everything out by evening"
+    why: "A queue smooths a temporary rush. If the average is too high, you need more workers or less work."
+---
+
+At a good café, the person at the till takes your order, writes it on a cup and turns to the next customer. They do not stand beside the coffee machine while you wait. The cups form a line, and the baristas work through it.
+
+Imagine if the till stopped for each coffee. The line would reach the street.
+
+## What must happen now?
+
+Someone places an order in your shop. Your code might do all this:
+
+| Step | Time | Needed before you answer? |
+|---|---|---|
+| Save the order | 10 ms | **Yes** |
+| Charge the card | 600 ms | Often, yes |
+| Send an email | 400 ms | No |
+| Tell the warehouse | 300 ms | No |
+| Update the reports | 200 ms | No |
+| Make a PDF invoice | 900 ms | No |
+
+Doing it all in turn takes 2.4 seconds. And if the PDF step fails, does the whole order fail? That would be absurd.
+
+Do the first two, write down the others as **jobs**, and answer in 0.6 seconds.
+
+<Scene d={`
+u: phone 0,0 "Customer"
+s: server 4.4,0 "Shop server"
+q: queue 8.8,0 "Jobs"
+e: worker 13.2,-3.4 "Emails"
+w: worker 13.2,0 "Warehouse"
+p: worker 12,5 "Invoices"
+u > s "place my order"
+s > q "three jobs"
+s > u "thank you!"
+q ~ e
+q ~ w
+q ~ p
+`} caption="The customer is already happy while the workers are still busy. Each kind of work goes at its own speed." />
+
+This style is called **asynchronous**: you ask, and you do not wait for the result.
+
+## Three gifts
+
+**You answer faster.** People wait only for what they need.
+
+**Failures stay small.** If the email service is down, emails wait in line. Orders continue. Before, everything that your shop touched could break it.
+
+**Rushes become smooth.** A thousand orders arrive in one minute. Without a queue, you need servers for the worst minute of the year. With one, workers go at a steady pace and finish the pile a little later. This is called **load levelling**.
+
+## The price
+
+- **"Done" gets complicated.** The order exists, but the email has not been sent yet. What do you show?
+- **Errors have nobody to tell.** The customer has left. Something must retry, and someone must notice when that fails.
+- **Jobs can run twice.** After a crash, a job may be repeated, so it must be safe to repeat.
+- **One more system** to run and watch.
+
+The rest of this part is about handling each of these well.
+
+## Telling people what is happening
+
+For work that takes a while, such as a video or a large export:
+
+1. Answer at once with `202 Accepted` and a job ID.
+2. Show "We are working on it", honestly.
+3. Let the page ask for the state every few seconds, or push it over a [live connection](/learn/apis/realtime).
+4. Send a message when it is ready, so that people can leave.
+
+<Note kind="trap" title="Making everything asynchronous">
+Do not put a queue in front of a login or a search. The person needs the answer now, so a queue only adds waiting and confusion. Use one when the result is **not needed immediately** or the work is **slow or unreliable**.
+</Note>
+
+<Note title="Do you need a big system for this?">
+Not at first. A table called `jobs` in your database, and a worker that takes rows with `FOR UPDATE SKIP LOCKED`, can handle hundreds of jobs a second. It also has a lovely property: the order and its jobs are saved in **one transaction**.
+</Note>
+
+<Fold title="Practice: a person uploads a 2-minute video. What is done now, and what later?">
+**Now:** check that they may upload, give them an address to upload to, save a row with the status `uploading`.
+
+**Later:** check the file, make versions in several sizes, create a preview picture, make captions, look for forbidden content, and tell the followers.
+
+Notice that some of the later jobs depend on each other, and some can run side by side. Notice too that the author can already write a title while the machine works. Good asynchronous design is partly **giving people something useful to do** while they wait.
+</Fold>

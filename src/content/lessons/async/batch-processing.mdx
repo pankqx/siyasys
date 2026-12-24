@@ -1,0 +1,123 @@
+---
+minutes: 11
+idea: "For enormous piles of data, bring the work to the data, do it in parallel, and make it safe to run again."
+recap:
+  - "Split the data, work on each piece separately, then combine the results."
+  - "The shuffle, which moves data between machines, is usually the slowest part."
+  - "Skewed data makes one machine work while the others wait."
+  - "A good batch job can be run again and gives the same result."
+quiz:
+  - q: "You count words in a million books on 100 machines. What does the shuffle do?"
+    options:
+      - "It brings all the counts for the same word to the same machine"
+      - "It mixes the books randomly"
+      - "It deletes repeated words"
+    why: "Each machine has only partial counts. To add up \"whale\", all its counts must meet somewhere."
+  - q: "199 of 200 tasks finish in a minute, and the last one runs for an hour. What is the likely reason?"
+    options:
+      - "One key has far more data than the others"
+      - "The network is down"
+      - "There are too many machines"
+    why: "This is skew. Find the giant key, and split it or treat it separately."
+  - q: "The nightly job failed halfway and is started again. How do you avoid counting anything twice?"
+    options:
+      - "Write each day's result to its own place and replace it completely"
+      - "Always add to the existing table"
+      - "Run it only once a week"
+    why: "Replacing is idempotent. Run it ten times, and the result is the same."
+---
+
+You must count every coin in a stadium full of piggy banks. Alone, it would take a year. With 1,000 friends, each takes a pile, counts it, and reports one number. You add up 1,000 numbers. It takes an afternoon.
+
+That is batch processing. The clever part is not the counting. It is the **splitting** and the **combining**.
+
+## Map, shuffle, reduce
+
+In 2004, Google described a simple pattern called **MapReduce**. Take counting the words in a million books:
+
+1. **Map.** Each machine reads some books and writes out pairs: `whale 1`, `sea 1`, `whale 1`.
+2. **Shuffle.** All pairs with the same word travel to the same machine.
+3. **Reduce.** That machine adds them up: `whale 9,412`.
+
+<Scene d={`
+a: worker 0,-4.6 "Map, first half"
+b: worker 0,4.6 "Map, second half"
+c: big 6,-4.6 "Reduce, A to M"
+d: big 6,4.6 "Reduce, N to Z"
+r: store 11,0 "Result"
+a > c "sea 210"
+b > d "whale 77"
+c ~ r
+d ~ r
+`} caption="Mapping happens where the data lies. In the shuffle, equal words travel to meet each other, and then they are added up." />
+
+Two ideas made it work on thousands of cheap machines:
+
+- **Move the code to the data.** A program is a few megabytes. The data is petabytes.
+- **Expect failures.** If a machine dies, only its piece is repeated.
+
+## From MapReduce to Spark
+
+Classic MapReduce wrote to disk after every step. **Apache Spark** keeps data in memory where it can and plans the whole chain of steps at once. For many jobs, it is ten times quicker or more, and far pleasanter to write:
+
+```python
+(orders
+  .where("day = '2026-05-04'")
+  .groupBy("country")
+  .sum("total_cents")
+  .write.mode("overwrite").parquet("s3://reports/sales/day=2026-05-04"))
+```
+
+Today, much of this work is plain SQL in a data warehouse such as BigQuery, Snowflake or DuckDB. Underneath, the same split, shuffle and combine is happening.
+
+## Where the time goes
+
+**The shuffle.** Every machine sends data to every other. To make it smaller:
+
+- Filter early, and drop columns you do not need.
+- Add up locally before sending. Send `whale 77` once, not `whale 1` 77 times.
+- When joining a huge table with a small one, copy the small one to every machine. Nothing large needs to move.
+
+**Skew.** One country has 60% of the orders, so one machine has 60% of the work. Split that key into pieces, as with [hotspots](/learn/scaling-data/hotspots).
+
+**Tiny files.** A million files of 10 KB are far slower to read than ten files of 1 GB. Combine them.
+
+## Safe to run again
+
+Batch jobs fail at night. The best comfort is to be able to press the button again.
+
+- **Replace, do not add.** Write the result for 4 May to its own folder, and overwrite the whole folder.
+- **Give the date from outside.** A job that asks "what is today?" cannot repair last Tuesday.
+- **Keep the raw data.** If you find a mistake in the sums, you can calculate everything again.
+- **Check before publishing.** Zero rows? Half of yesterday's? Stop and ask.
+
+A tool such as **Apache Airflow** or **Dagster** runs the steps in order, repeats failures and shows what is late.
+
+## Batch, stream, or both?
+
+The **Lambda architecture** runs both: a stream for quick, rough numbers, and a nightly batch for exact ones. It works, but every rule is written twice, and the two slowly drift apart.
+
+The **Kappa architecture** has only the stream. To correct the past, you replay the log through improved code.
+
+| | Batch | Stream |
+|---|---|---|
+| Result after | Minutes to hours | Seconds |
+| Late data | Simply included in the next run | Needs special care |
+| Repairing mistakes | Run it again | Replay |
+| Effort | Lower | Higher |
+
+Start with batch, and add streaming only where someone truly needs the speed.
+
+<Note kind="trap" title="Sixteen machines for a small job">
+"Big data" is often not big. A single modern laptop with DuckDB can add up a hundred million rows in seconds. Moving data between machines has a cost, so for a few hundred gigabytes, one good machine frequently beats a cluster. Measure first.
+</Note>
+
+<Fold title="Practice: how long must it take?">
+You have 40 TB of logs each day and want a report before 08:00. The logs are complete at 01:00.
+
+One machine reads about 2 GB each second from its disks. 40,000 GB ÷ 2 = 20,000 seconds, or 5.6 hours, just for reading. That is too close to the limit.
+
+Twenty machines read it in about 17 minutes. Add the shuffle and the writing, and assume perhaps an hour. If it fails at the end, you still have time for a second and a third run. That **room for a retry** is the real requirement, not the average duration.
+
+But first ask whether you need all of it. Stored in columns, and reading 4 of 50 columns, the 40 TB may shrink to 3. Then two or three machines are enough.
+</Fold>

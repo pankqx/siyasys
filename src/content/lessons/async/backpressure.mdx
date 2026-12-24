@@ -1,0 +1,101 @@
+---
+minutes: 9
+idea: "When work arrives faster than you can finish it, something must give. Decide what, before it decides for you."
+recap:
+  - "An endless queue turns a small overload into a very long wait, and then a crash."
+  - "You can add workers, slow the sender, drop work, or do less for each item."
+  - "Give every queue a limit and a rule for when it is full."
+  - "Old work may be worthless, so consider throwing it away first."
+quiz:
+  - q: "A queue takes 100 jobs a second, and the workers finish 90. After an hour, how long is the line?"
+    options:
+      - "36,000 jobs, and still growing"
+      - "10 jobs"
+      - "It has stabilised at 3,600"
+    why: "Ten too many each second, times 3,600 seconds. A small shortage grows into a large one."
+  - q: "What does backpressure mean?"
+    options:
+      - "The receiver signals the sender to slow down"
+      - "The sender pushes harder"
+      - "Messages return to the start of the queue"
+    why: "The pressure travels backwards, from the slow part to the source, so that nothing in the middle overflows."
+  - q: "A map shows live taxi positions, and the server is overloaded. What is best to drop?"
+    options:
+      - "Older positions of each taxi, keeping only the newest"
+      - "The newest positions"
+      - "Nothing, whatever happens"
+    why: "Nobody wants to know where the taxi was 40 seconds ago. One fresh value replaces a hundred old ones."
+---
+
+A kitchen tap runs faster than the sink can drain. For a while it is fine, because the sink holds a lot. Then, quite suddenly, there is water on the floor.
+
+A bigger sink does not solve this. It only gives you longer before it happens. You must turn down the tap, widen the drain, or decide where the water may go.
+
+## The mathematics is unforgiving
+
+If 100 jobs arrive each second and 90 are finished, the line grows by 10 a second. That sounds like nothing. After an hour it is 36,000 jobs, and a new one waits nearly seven minutes.
+
+Try it. Then change what happens when the queue is full.
+
+<Sim name="backlog" />
+
+Notice how long the line lasts **after** the rush. With 6 workers and 5 needed on a normal day, only one is spare to clear the pile. A rush of 10 minutes takes 90 more to digest.
+
+## Four honest answers
+
+**1. Drain faster.** Add workers. This works if they are really the limit. If they all wait for one database, more workers make it worse.
+
+**2. Slow the sender.** This is **backpressure**. The receiver says "not now", and the sender waits.
+
+<Scene d={`
+a: server 0,0 "Reader"
+b: queue 4.6,0 "Buffer, full" hot
+c: worker 9.2,0 "Slow writer"
+a > b "one more?"
+b > a "wait"
+b > c "next one"
+`} caption="The signal travels backwards. The fast part slows to the speed of the slow part, and nothing overflows." />
+
+You already use this. When you download a large file, [TCP](/learn/foundations/tcp-udp-tls) tells the sender how much room the receiver has left. A `429 Too Many Requests` answer does the same for an API.
+
+It works only if the sender **can** wait. A program can. Ten thousand impatient people cannot.
+
+**3. Drop something.** This is **load shedding**. Refuse the least important work, early and cheaply. An honest "please try again" within 5 ms is far kinder than a timeout after 30 seconds.
+
+**4. Do less for each.** Send a smaller picture, skip the recommendations, or combine 100 updates into one.
+
+## Which items should be dropped?
+
+- **The newest**, when each waiting job matters and is still useful. Orders, for example
+- **The oldest**, when only fresh data has value. Positions, prices, live video
+- **The least important**, if you know which those are. Reports before payments
+
+There is a subtle trap here. In a long line, many requests are already **dead**: the person gave up long ago. If you serve in strict order, you spend all your strength on answers that nobody will read. Check the age of each job, and skip those past their deadline.
+
+## Always set a limit
+
+In many languages, a queue inside a program has **no limit** by default. It quietly eats memory until the program is killed, taking everything with it.
+
+```js
+if (queue.length >= 1000) {
+  return res.status(503).set('Retry-After', '5').send('Busy, please try again soon');
+}
+queue.push(job);
+```
+
+Choose the limit from time, not from memory. If you finish 200 a second and nobody should wait more than 2 seconds, the limit is 400.
+
+<Note kind="trap" title="Moving the line, not removing it">
+You add a limit, the sender gets "not now", and it stores the jobs in **its** memory. Now the sender crashes. Follow the pressure all the way back to the source, and make sure that someone at the start has a sensible answer.
+</Note>
+
+<Fold title="Practice: a service receives 5,000 log lines a second, and its database can take 4,000">
+Before choosing, ask what the lines are worth.
+
+- **Batch first.** Writing 500 lines in one go may lift the limit from 4,000 to 40,000. Always try this before anything clever.
+- **Buffer** in a log such as Kafka, to survive rushes. That helps only if the **average** is below what the database can do.
+- **Sample.** Keep all errors, and one in ten of the "everything is fine" lines. Record the rate, so that you can still calculate totals.
+- **Never block the app.** If logging slows down, the shop must not. Here, dropping logs is right, and backpressure would be wrong.
+
+The last point shows that backpressure is not always good. You do not want the least important part of the system to slow down the most important one.
+</Fold>

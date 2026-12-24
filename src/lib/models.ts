@@ -116,3 +116,20 @@ export const SHARD_KEYS = {
   'Customer, one is huge': { load: [17, 49, 17, 17], one: 1, day: 4, say: 'The key was a good one until a giant arrived. Their orders all share one key, so they all share one shard.' },
 } as const;
 export type ShardKeyName = keyof typeof SHARD_KEYS;
+
+export const POLICIES = ['No limit', 'Drop the extra', 'Slow the sender'] as const;
+/** Two hours of a queue, minute by minute. The spike lasts from minute 10 to minute 20, and a worker does 10 jobs a second. */
+export function backlog(p: { rate: number; spike: number; workers: number; policy: (typeof POLICIES)[number] }) {
+  const limit = 20_000, cap = p.workers * 600, line: number[] = [0];
+  let q = 0, held = 0, dropped = 0, peak = 0, mostHeld = 0, clear: number | null = 0;
+  for (let t = 0; t < 120; t++) {
+    const come = held + p.rate * 60 * (t >= 10 && t < 20 ? p.spike : 1);
+    q = Math.max(0, q + come - cap); held = 0;
+    if (p.policy !== 'No limit' && q > limit) { if (p.policy === 'Drop the extra') dropped += q - limit; else held = q - limit; q = limit; }
+    peak = Math.max(peak, q); mostHeld = Math.max(mostHeld, held); line.push(q);
+    if (q + held > 0) clear = null; else if (clear === null) clear = t + 1;
+  }
+  return { line, peak, limit, dropped, mostHeld, clear, wait: peak / (p.workers * 10) };
+}
+/** Hands partitions out to the readers of one group, one at a time. */
+export const assign = (partitions: number, readers: number) => Array.from({ length: readers }, (_, r) => Array.from({ length: partitions }, (_, p) => p).filter((p) => p % readers === r));

@@ -1,0 +1,109 @@
+---
+minutes: 10
+idea: "A message can be lost or repeated, and no network can promise neither. So accept repeats, and make them harmless."
+recap:
+  - "At most once may lose messages. At least once may repeat them."
+  - "After silence, the sender cannot know whether the message or the answer was lost."
+  - "'\"Exactly once\" really means at least once, plus ignoring repeats.'"
+  - "Remember the ID of each handled message in the same transaction as its effect."
+quiz:
+  - q: "You send a message and hear nothing back. What do you know?"
+    options:
+      - "Nothing for certain. It may have arrived, and the reply may have been lost"
+      - "It did not arrive"
+      - "It arrived"
+    why: "This doubt can never be removed completely. It is the reason that repeats exist."
+  - q: "Your worker adds 10 points to an account for each message. How do you make repeats harmless?"
+    options:
+      - "Save the message ID together with the points, and skip IDs seen before"
+      - "Hope that the broker never repeats"
+      - "Wait ten seconds before each message"
+    why: "One transaction holds both the effect and the proof that it was done, so they can never disagree."
+  - q: "A temperature sensor sends a value every second to a live screen. Which guarantee is enough?"
+    options:
+      - "At most once"
+      - "At least once with deduplication"
+      - "Two-phase commit"
+    why: "If one value is lost, the next arrives a second later. Repeating old values would only do harm."
+---
+
+You text a friend: "Dinner at 8?" No answer. Did they not get it? Did they answer, and the reply got lost? You can send it again and risk being annoying, or not send it and risk eating alone.
+
+Every message in every system faces that choice.
+
+## The three promises
+
+**At most once.** Send and forget. A message may be lost, and is never repeated.
+
+**At least once.** Repeat until you hear an ack. Nothing is lost, and some things arrive twice.
+
+**Exactly once.** Everyone wants this one.
+
+## Why exactly once is so hard
+
+<Scene d={`
+a: server 0,0 "Sender"
+b: worker 5.6,0 "Receiver"
+c: db 5.6,5.4 "Points"
+a > b "add 10 points"
+b > c "adds them"
+b > a "ack, but it gets lost"
+a > b "no answer... add 10 points"
+b > c "adds them again!"
+`} caption="From the sender's side, a lost message and a lost ack look exactly the same: silence." />
+
+The sender can only repeat or give up. Repeating risks a double, and giving up risks a loss. Adding an ack for the ack only moves the problem along. No clever protocol escapes this. It is a fact about networks, not a missing feature.
+
+So practical systems aim for **exactly-once effects**: messages may arrive twice, but the result is as if they had arrived once.
+
+## Making repeats harmless
+
+**1. Naturally safe work.** "Set the status to paid" can run ten times. "Add 10 points" cannot. Rephrase where you can: say what the result **is**, not how much to change it.
+
+**2. Remember what you have done.** Give each message an ID, and save it in the **same transaction** as the effect:
+
+```sql
+BEGIN;
+INSERT INTO handled (message_id) VALUES ('m_81')
+  ON CONFLICT DO NOTHING;
+-- if zero rows were inserted, stop here: it was done before
+UPDATE accounts SET points = points + 10 WHERE id = 7;
+COMMIT;
+```
+
+If the ID were saved separately, a crash between the two would bring the problem right back.
+
+**3. Pass the ID along.** When your work calls another company, send the ID as an [idempotency key](/learn/apis/idempotency), so that they can skip repeats too.
+
+You need not keep IDs for ever. Keep them for longer than a message could possibly be repeated, such as a week or two.
+
+## "But Kafka supports exactly once"
+
+It does, inside its own world. A program that reads from Kafka and writes back **to Kafka** can do both in one transaction, bookmarks included. That is real and useful.
+
+The promise ends at the edge. The moment you send an email or call a payment service, you are back to at least once.
+
+## Choosing
+
+| Guarantee | Good for | Not for |
+|---|---|---|
+| At most once | Live positions, metrics, "is typing" | Orders |
+| At least once, with safe repeats | **Nearly everything** | |
+| Exactly once inside one system | Stream sums and counters | Anything that leaves the system |
+
+<Note kind="trap" title="Deduplicating with a time window">
+Some queues remove duplicates that arrive within five minutes. It is helpful, but a repeat after six minutes gets through. Treat it as a way to reduce repeats, never as your only protection.
+</Note>
+
+<Fold title="Think first: a worker sends an email, then crashes before the ack. Can you prevent the second email?">
+Not completely. Sending an email and saving a row cannot be one transaction.
+
+You can choose which mistake you prefer:
+
+- Save "sent" **first**, then send. A crash between them means **no** email.
+- Send first, then save. A crash between them means **two** emails.
+
+For a password reset, two are better than none. For "your payment of 500 failed", perhaps too. For a marketing message, maybe none is better than two.
+
+If the email provider accepts an idempotency key, the choice disappears, because the provider ignores the repeat. When you choose suppliers, look for exactly this.
+</Fold>
