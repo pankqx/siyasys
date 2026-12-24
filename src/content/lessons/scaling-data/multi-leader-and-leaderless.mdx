@@ -1,0 +1,110 @@
+---
+minutes: 13
+idea: "Letting several machines accept writes keeps you going when the network breaks, but then you must settle disagreements."
+recap:
+  - "Multi-leader suits several regions or offline devices, and conflicts are its price."
+  - "In leaderless stores, W + R > N means that a read meets the newest write."
+  - "\"Last write wins\" is simple, and it silently throws data away."
+  - "Read repair, hinted handoff and background comparison bring lagging copies up to date."
+quiz:
+  - q: "With N = 3 copies, which choice lets reads see the latest write while one machine is down?"
+    options:
+      - "W = 2 and R = 2"
+      - "W = 3 and R = 1"
+      - "W = 1 and R = 1"
+    why: "2 + 2 is more than 3, and both still work with two machines. W = 3 refuses writes as soon as one is down."
+  - q: "Two people edit the same note offline, and the system keeps the one with the later clock. What is lost?"
+    options:
+      - "The other person's edit, without anyone being told"
+      - "Nothing"
+      - "Both edits"
+    why: "Clocks also disagree, so the \"later\" edit may not even be the later one. Use this only where losing a value is acceptable."
+  - q: "What is a hinted handoff?"
+    options:
+      - "Another machine holds a write for one that is down and delivers it when it returns"
+      - "A hint to the user to try again"
+      - "A way of choosing a new leader"
+    why: "It lets writes succeed during short failures. The note is delivered once the missing machine is back."
+---
+
+Two chefs in two cities own the same recipe book. If only one may write in it, the other must telephone for each change. If both may write, work is quick, until both change the soup on the same evening.
+
+With a single leader, there is never a disagreement. But when nobody can reach the leader, nobody can write. The two designs in this lesson make the opposite trade.
+
+## Several leaders
+
+Each region has its own leader. People write to the nearest, and the leaders send each other their changes in the background.
+
+It suits:
+
+- **Several regions**, where each must keep working if the link between them breaks
+- **Offline devices.** Your phone's calendar is really a small leader. It accepts changes in a tunnel and shares them later
+- **Editing together**, where each open window is a leader too
+
+The price is **conflicts**.
+
+<Scene d={`
+a: person 0,0 "Ana in Lisbon"
+l: db 4.4,0 "Leader, Europe"
+m: db 9.4,0 "Leader, Asia"
+b: person 13.8,0 "Bo in Osaka"
+a > l "title: Lemon soup"
+b > m "title: Spicy soup"
+l ~ m "which one is right?"
+`} caption="Both writes were accepted, and both people were told 'saved'. The disagreement is found only later." />
+
+## Settling a disagreement
+
+- **Avoid it.** Send all changes for one recipe to the same region. This is the best answer when it is possible.
+- **Last write wins.** Keep the one with the latest time. It is simple, and it **loses data silently**. Clocks on different machines also disagree.
+- **Keep both** and let the app or the person choose, like a file named "conflicted copy".
+- **Merge by rule.** Add up counters, join sets together. Data types built for this are called **CRDTs**, and they get their own lesson later.
+
+## No leader at all
+
+In a **leaderless** store, such as Cassandra, ScyllaDB or Riak, any copy may accept a write. The client, or a helper machine, sends it to **all** the copies and waits for only some to answer.
+
+Three numbers describe it:
+
+- **N**: how many copies exist
+- **W**: how many must confirm a write
+- **R**: how many must answer a read
+
+If **W + R > N**, the two groups must share at least one machine, so a read meets the newest value. That is a **quorum**. Try it.
+
+<Sim name="quorum" />
+
+| N = 3 | Behaviour |
+|---|---|
+| W = 2, R = 2 | Balanced. Survives one dead machine. The usual choice |
+| W = 3, R = 1 | Quick reads, but one dead machine stops writes |
+| W = 1, R = 1 | Fastest, and reads may be old |
+
+## How lagging copies catch up
+
+A machine that was asleep has missed some writes. Three helpers fix it:
+
+- **Read repair.** A read notices that one copy is old, and sends it the new value.
+- **Hinted handoff.** While a machine is down, a neighbour keeps its writes on a note and delivers them later.
+- **Background comparison.** Copies compare summaries of their data regularly and exchange what differs. This catches items that nobody ever reads.
+
+<Note kind="trap" title="A quorum is not a perfect promise">
+Even with W + R > N, strange cases remain. Two writes at the same moment can arrive in different orders. A write that failed halfway may still sit on one copy. And reading then writing back is not one step. If you need "sell the last seat once", use a database with transactions or its special compare-and-set operation.
+</Note>
+
+## Which one should you choose?
+
+| | One leader | Several leaders | No leader |
+|---|---|---|---|
+| Conflicts | None | Yes | Yes |
+| Writing during a failure | Waits for failover | Continues in each region | Continues |
+| Ease of understanding | High | Low | Medium |
+| Good first choice? | **Yes** | Only with a clear reason | For huge, always-on workloads |
+
+<Fold title="Go deeper: how do you know that two writes were in conflict?">
+Clocks cannot tell you. What matters is whether the second writer had **seen** the first write.
+
+So each copy keeps a counter, and each value travels with a small list such as `[A:2, B:1]`, called a **version vector**. If one list is at least as large in every position, it came later and simply replaces the other. If each is larger somewhere, neither writer knew about the other, and that is a true conflict.
+
+A shopping basket is the classic example. If your phone and laptop both add an item offline, the vectors show that they happened side by side, and the basket can keep both. With last write wins, one item would quietly disappear.
+</Fold>

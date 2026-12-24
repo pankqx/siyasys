@@ -1,0 +1,100 @@
+---
+minutes: 11
+idea: "Moving live data is like changing the engine of a flying aeroplane. Copy, keep both in step, compare, and only then switch."
+recap:
+  - "The safe order is dual writes, backfill, compare, switch reads, and stop the old writes."
+  - "Each step can be undone. Never combine two of them."
+  - "Change data capture is often safer than writing twice from your app."
+  - "Many small logical shards turn most resharding into simple moving."
+quiz:
+  - q: "You have copied all the old data. Why not switch immediately?"
+    options:
+      - "You have not yet proved that both sides are the same"
+      - "The old system must rest first"
+      - "Copying always fails the first time"
+    why: "Small bugs in copying are very common. Compare counts and contents, and compare live answers, before you trust the new side."
+  - q: "The backfill copies a row that was changed one second ago by a live write. What can go wrong?"
+    options:
+      - "The older copy overwrites the newer value"
+      - "Nothing"
+      - "The row is stored twice"
+    why: "The copier read the row before the change and wrote it after. Write only if the version is newer."
+  - q: "When may you delete the old data?"
+    options:
+      - "After the new side has run alone for a good while, and you have a backup"
+      - "The moment reads are switched"
+      - "Before the backfill, to save space"
+    why: "While the old side exists and is up to date, you can go back. Deleting it closes that door."
+---
+
+You are moving to a new flat, but there is a rule: at every moment, each of your belongings must be easy to find, and visitors keep arriving. So you cannot simply load a lorry.
+
+Moving a live database has the same rule. Luckily there is a recipe, and it works for nearly **every** large data change, not only for sharding.
+
+## The recipe
+
+<Scene d={`
+a: server 0,0 "Your app"
+o: db 5.4,0 "Old database"
+n: db 0,6.2 "New shards" hot
+b: worker 6.4,6.2 "Copier"
+a > o "every write"
+a > n "and here too"
+o > b "read old rows"
+b > n "copy them"
+`} caption="Live writes go to both sides while a copier works through the past. When the two match, you can switch." />
+
+**1. Write to both.** From now on, each change goes to the old and the new side. The old one is still the truth. If the new one fails, note it down and carry on.
+
+**2. Backfill.** A copier walks through all the old rows in small groups and writes them to the new side. It runs slowly, so that live users feel nothing, and it remembers its place so that it can continue after a crash.
+
+**3. Compare.** Count the rows. Compare checksums. Best of all, use **shadow reads**: for a small share of real requests, ask both sides, answer from the old one, and record each difference. Keep fixing until there are none.
+
+**4. Switch reads.** Move 1% of people to the new side, then 10%, 50% and 100%. Watch the errors. If something looks wrong, one setting takes you back.
+
+**5. Make the new side the truth.** Keep writing to the old side for a while, so that going back is still possible.
+
+**6. Clean up.** Weeks later, stop the old writes, take a last backup, and delete.
+
+It feels slow. It is slow, and it is what lets you sleep.
+
+## The race you must handle
+
+The copier reads row 7. A person changes row 7, and the change is written to both sides. The copier now writes its **older** version over the new one.
+
+The cure is to give each row a version or a time of last change, and to write only if yours is newer:
+
+```sql
+INSERT INTO orders_new (id, body, version) VALUES ($1, $2, $3)
+ON CONFLICT (id) DO UPDATE
+  SET body = excluded.body, version = excluded.version
+  WHERE excluded.version > orders_new.version;
+```
+
+This also makes the copier **idempotent**. Running it twice does no harm. Remember deletes too: a row deleted during the copy must not come back to life, so keep a marker for it.
+
+## Do not write twice by hand
+
+Writing to two databases from your app has a weakness: one may succeed and the other fail. A sturdier way is **change data capture**, or CDC. Let a tool follow the old database's log and apply every change to the new side, in order. Your app does not change at all until the switch.
+
+## Often, you can avoid it
+
+- **Many logical shards.** With 1,024 small slices, growing means moving whole slices. The app's rule never changes.
+- **Split in half.** Make a follower of the crowded shard. When it is level, let each of the two keep half, and delete the other half later.
+- **Use a system that does it.** CockroachDB, YugabyteDB, MongoDB, Vitess for MySQL and Citus for PostgreSQL can all move slices while running.
+
+<Note kind="real" title="Shopify moves shops while they sell">
+Shopify keeps each shop's data together in one of many "pods". When a pod becomes too full, a tool moves whole shops to another while they stay open. It copies rows, follows the database's log to keep up, verifies the result, and then switches. The interruption is measured in seconds.
+</Note>
+
+<Note kind="trap" title="Starting too late">
+Copying puts extra load on the old database. If it is already at 95%, the move itself may push it over. Begin when it is around half to two-thirds full.
+</Note>
+
+<Fold title="Practice: how long will the backfill take?">
+You have 2 TB of rows, 1 KB each. That is 2 billion rows.
+
+Copying 5,000 rows a second takes 400,000 seconds, or about **4.6 days**. At 20,000 a second, it takes a bit more than a day, but will the old database still serve its users? Let the copier watch the lag and response times, and slow down by itself when they rise.
+
+Always do this sum before you promise a date. And add time for the second attempt, because there is usually a second attempt.
+</Fold>

@@ -1,0 +1,106 @@
+---
+minutes: 10
+idea: "Data can be spread evenly while the attention is not. One famous key can melt a single machine."
+recap:
+  - "Even storage does not mean even load. People love a few things far more than the rest."
+  - "For hot reads, copy the item to more places and cache it very close to the reader."
+  - "For hot writes, split the key into several pieces and add them up when reading."
+  - "Watch the busiest shard, never only the average."
+quiz:
+  - q: "The average shard is at 30%, but people complain that the app is slow. What should you check?"
+    options:
+      - "The busiest shard, which may be at 100%"
+      - "The average again, next week"
+      - "The total disk space"
+    why: "An average hides a hotspot perfectly. Always look at the maximum and at the spread."
+  - q: "A celebrity's post gets 200,000 likes a second, all added to one counter. What helps most?"
+    options:
+      - "Split the counter into many parts and add them up when it is read"
+      - "Add read copies"
+      - "Move the counter to a shard of its own"
+    why: "One row can take only so many writes a second, even on an empty machine. Splitting it shares the work."
+  - q: "Why not salt every key from the start?"
+    options:
+      - "Every read would have to gather all the pieces, even for the 99.9% of keys that are calm"
+      - "Salting makes keys too long to store"
+      - "It is not possible to remove it later"
+    why: "Splitting makes writes cheap and reads expensive. Pay that price only for keys that are truly hot."
+---
+
+A supermarket has twelve tills, and each serves one letter group of surnames. It seems fair. Then the whole Smith family arrives for a reunion.
+
+Splitting data shares out the **keys**. It does not share out the **attention**.
+
+## Popularity is never even
+
+In almost everything people do, a few items receive most of the interest. A handful of videos, songs or products attract more visits than millions of others put together. This pattern is so common that it has a name: a **Zipf** or power-law distribution.
+
+So with 100 shards, one of them has the star. That shard sets the limit of your whole system.
+
+<Scene d={`
+r: gate 0,0 "Router"
+a: db 5,-3.6 "Shard 1, 12% busy"
+b: db 5,0 "Shard 2, 100% busy" dead
+c: db 3.4,5.4 "Shard 3, 15% busy"
+r ~ a
+r ~ b "everyone wants this one"
+r ~ c
+`} caption="The average is about 42%, which looks healthy. The people whose data is on shard 2 would disagree." />
+
+## Where hotspots come from
+
+- **A famous key.** A celebrity, a viral video, a huge customer
+- **Time.** All new data goes to "today"
+- **A default value.** Everyone without a country is stored under `unknown`
+- **An event.** Tickets go on sale at 10:00
+
+## When reading is hot
+
+Reading is the easier kind, since copies are allowed.
+
+1. **Cache it close to the reader.** Even one second in each server's own memory changes 200,000 reads a second into a few dozen.
+2. **Ask only once.** When 1,000 requests want the same missing item, let one fetch it and the others wait. You saw this in [cache stampedes](/learn/caching/stampedes).
+3. **Make extra copies** of only the hot item, and let each reader pick one at random.
+
+## When writing is hot
+
+You cannot simply copy, since all the writes must count. So **split the key**. This is called **salting**.
+
+```text
+one key:       likes:post42
+sixteen keys:  likes:post42:0  …  likes:post42:15
+
+write: add 1 to a random one of the sixteen
+read:  fetch all sixteen and add them up
+```
+
+Each piece lands on a different shard and takes a sixteenth of the load. Reading costs sixteen times more, so cache the total for a second or two.
+
+Another way is to **gather first**. Each server counts likes in its memory and sends "+340" once a second instead of 340 single writes. A crash loses up to a second of likes, which is fine for likes and not for money.
+
+## Moving the trouble away
+
+- **Split the shard** where it is hot. Range-based systems such as Bigtable and CockroachDB do this automatically.
+- **Give giants their own machine.** A directory makes this easy.
+- **Let the database adapt.** DynamoDB moves capacity towards busy slices. But a single partition key still has a limit, at 1,000 writes a second for small items.
+
+None of these helps when the load is on **one single key**. Then you must split the key itself.
+
+<Note kind="trap" title="Do not salt everything">
+Salting turns one read into many. For a million calm keys, that is pure waste. Keep a short list of hot keys, found by measuring, and treat only those differently.
+</Note>
+
+## Finding them before your users do
+
+Measure for **each shard**: requests, processor use, and slowest responses. Alert on the largest value compared with the middle one. Also record which keys are most requested. You cannot count every key exactly at high speed, but a small sample, or a structure called a count-min sketch, finds the top ones very well.
+
+<Fold title="Practice: tickets for one concert go on sale, and 500,000 people arrive in a minute">
+Everything is about one key: this concert. More shards will not help.
+
+- **Reading the page:** serve it from a CDN. It is the same for everyone.
+- **The crowd:** put people into a waiting room, and let in as many each second as the sale can handle.
+- **Seats:** do not keep one counter called "seats left". Each seat is its own row, so 20,000 people buy 20,000 different things.
+- **"Best available":** divide the hall into sections, give each buyer a section, and search inside it only.
+
+The trick is the same each time: find the one thing that everyone is touching, and turn it into many things.
+</Fold>

@@ -1,0 +1,103 @@
+---
+minutes: 10
+idea: "Followers are a little behind. Decide which people must not notice, and send only those reads to a fresh copy."
+recap:
+  - "Lag is usually milliseconds, but it can grow to minutes under load."
+  - "Read your own writes means that a person always sees their own change."
+  - "Monotonic reads means that time never appears to run backwards."
+  - "Measure lag, alert on it, and stop using a follower that is too far behind."
+quiz:
+  - q: "Mia changes her name, the page reloads, and the old name is back. What happened?"
+    options:
+      - "The page was read from a follower that had not received the change yet"
+      - "Her change was lost"
+      - "The leader refused it"
+    why: "The change is safe on the leader. She was sent to a copy that was a moment behind."
+  - q: "What is the simplest way to stop that for most apps?"
+    options:
+      - "After a person writes, send their reads to the leader for a few seconds"
+      - "Remove all the followers"
+      - "Ask people to wait"
+    why: "Only people who have just changed something need the freshest copy. Everyone else can keep using followers."
+  - q: "A person refreshes and a new comment appears. They refresh again and it is gone. Which promise was broken?"
+    options:
+      - "Monotonic reads"
+      - "Atomicity"
+      - "Durability"
+    why: "The second read went to a follower further behind. Keeping each person on the same follower prevents it."
+---
+
+You post a letter to a friend and telephone them a minute later. "Did you like what I wrote?" They have no idea what you mean. Nothing is wrong. The letter is simply still on its way.
+
+Followers live in that gap. It is called **replication lag**.
+
+## How large is the gap?
+
+Normally a few milliseconds. But it grows when:
+
+- one huge change must be repeated, such as an update to ten million rows
+- the follower is busy with heavy reports
+- the network between them is slow
+- the leader writes faster than the follower can repeat
+
+So the gap is small **until the worst possible moment**, which is when you are busiest.
+
+## Three surprises, and their cures
+
+**1. "My change disappeared!"**
+
+<Scene d={`
+u: person 0,0 "Mia"
+l: db 5.4,0 "Leader"
+f: replica 0,5.6 "Follower"
+u > l "new name: Mia Rao"
+u > f "show my profile"
+f > u "Mia Silva"
+l ~ f "still on its way"
+`} caption="She wrote to one machine and read from another. The change had not arrived yet." />
+
+The promise she needs is called **read your own writes**. Some ways to keep it:
+
+- For a few seconds after a write, send that person's reads to the leader.
+- Always read a person's **own** profile from the leader, and other profiles from followers.
+- Give the browser the log position of its write. A follower may answer only when it has reached that position.
+- Do not read at all. The page already knows the new name, so show it.
+
+**2. "The comment was there a second ago!"**
+
+One read goes to a fresh follower, and the next goes to a slower one. Time seems to run backwards. The promise is **monotonic reads**, and the cure is to keep each person on the same follower, for example by hashing their user ID.
+
+**3. "The answer came before the question!"**
+
+Someone sees a reply but not the message it replies to. The promise is **consistent prefix**: if things happened in an order, show them in that order. This appears mostly when data is split over several machines. Keep related items, such as one conversation, on the same one.
+
+## Who really needs the leader?
+
+Sort your reads into two groups.
+
+| Must be fresh | May be slightly old |
+|---|---|
+| Checking stock before a sale | Browsing products |
+| My own settings, just saved | Someone else's profile |
+| Password and permission checks | Like counts |
+| A balance before a payment | Last month's statement |
+
+Most reads belong on the right. That is what makes followers so useful.
+
+<Note kind="trap" title="Reading, deciding, then writing">
+Never read from a follower to **make a decision** that you then write to the leader. "There is 1 left" may already be false. Read and write in one transaction, on the leader.
+</Note>
+
+## Keep an eye on it
+
+- Measure lag in **seconds**, for each follower, and draw a graph.
+- Alert when it stays above a limit you have chosen.
+- Take a follower out of use automatically when it is too far behind, and make sure the remaining ones can carry the load. Otherwise you move the problem to the leader, at the worst moment.
+
+A handy trick is a **heartbeat** row. The leader writes the current time into it each second. Read it from a follower, compare it with the clock, and you have the true lag, however the database reports it.
+
+<Fold title="Go deeper: using the log position properly">
+In PostgreSQL, after a write you can ask for the current log position, and keep it in the person's session. Before reading from a follower, compare it with the position that the follower has replayed.
+
+If the follower is there, read from it. If not, wait a few milliseconds, try another, or fall back to the leader. This is exact where "wait five seconds" is a guess: people use the leader only when they truly need to. Several databases have this built in. MongoDB calls it causal consistency, and it is worth looking for in yours before you build it.
+</Fold>

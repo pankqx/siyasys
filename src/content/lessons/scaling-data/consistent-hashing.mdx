@@ -1,0 +1,104 @@
+---
+minutes: 10
+idea: "Place machines and keys on the same circle, so that adding a machine moves only its fair share of the keys."
+recap:
+  - "With \"hash modulo N\", changing N moves nearly every key."
+  - "On a ring, a key belongs to the next machine clockwise."
+  - "Virtual nodes give each machine many small places, so the load is even."
+  - "Fixed slots are a simpler relative, used by Redis Cluster and many others."
+quiz:
+  - q: "You go from 9 to 10 machines on a ring. About how many keys move?"
+    options:
+      - "About one tenth"
+      - "About nine tenths"
+      - "Half"
+    why: "The new machine takes its fair share, one in ten, and everything else stays where it was."
+  - q: "Why give each machine 100 or more places on the ring?"
+    options:
+      - "So that shares are even, and a dead machine's load spreads over all the others"
+      - "To store 100 copies of each key"
+      - "To make hashing slower and safer"
+    why: "With one place each, luck decides the size of the shares, and one neighbour would inherit everything from a dead machine."
+  - q: "Does consistent hashing solve the problem of one extremely popular key?"
+    options:
+      - "No, one key still belongs to one machine"
+      - "Yes, it is split over the ring"
+      - "Only with a better hash function"
+    why: "It spreads many keys evenly. It cannot divide a single one. That is the subject of the next lesson."
+---
+
+Ten friends share the washing-up by counting: plate 1 to the first friend, plate 2 to the second, and so on. One friend leaves. Now almost every plate belongs to someone else.
+
+With plates, that is funny. With 500 million cached items, it is an outage.
+
+## The trouble with modulo
+
+The obvious way to share keys among N machines is:
+
+```text
+machine = hash(key) % N
+```
+
+It is perfectly even, until N changes. Look at what happens when 4 becomes 5:
+
+| Key's hash | % 4 | % 5 | Moved? |
+|---|---|---|---|
+| 20 | 0 | 0 | no |
+| 21 | 1 | 1 | no |
+| 22 | 2 | 2 | no |
+| 23 | 3 | 3 | no |
+| 24 | 0 | 4 | **yes** |
+| 25 | 1 | 0 | **yes** |
+| 26 | 2 | 1 | **yes** |
+
+The pattern goes on, and about **80%** of the keys move. For a cache, this means that 80% of requests suddenly miss and hit the database together.
+
+## The ring
+
+Imagine the hash values bent into a circle. Put each **machine** on the circle by hashing its name. Put each **key** on it in the same way. A key belongs to the first machine you meet going clockwise.
+
+<Sim name="ring" />
+
+Add a machine, and it takes over only the stretch just before it. Remove one, and only its keys move on to the next. Everyone else is undisturbed. On average, 1/N of the keys move, and that is the least possible if the load is to stay even.
+
+## Virtual nodes
+
+With four machines at four random points, the gaps are very uneven. One machine may own half the circle. And if a machine dies, its neighbour receives **all** of its load, perhaps enough to kill it too.
+
+So place each machine on the ring many times, under names such as `A-1`, `A-2` and so on up to `A-200`. These are **virtual nodes**. Small random differences average out, and the work of a dead machine is shared by all the others.
+
+They also allow for unequal machines. Give one that is twice as powerful twice as many places.
+
+## A simpler relative: fixed slots
+
+Many systems use a fixed number of slots and a small table of who owns them.
+
+```text
+slot    = hash(key) % 16384      never changes
+machine = table[slot]            changes when you move a slot
+```
+
+Redis Cluster works this way, with 16,384 slots. To add a machine, you hand it some slots. It is easy to understand, easy to see, and you decide exactly what moves. The price is that everyone needs a current copy of the table.
+
+## Where you will meet it
+
+- Distributed caches and Memcached clients
+- Cassandra, ScyllaDB and DynamoDB
+- Load balancers that keep each user on the same server
+- CDNs, when choosing which machine holds a file
+
+<Note title="Keeping copies">
+To store three copies, keep walking clockwise and take the next three **different** machines, preferably in different buildings. Skip virtual nodes that belong to a machine you already have. Otherwise all three "copies" might share one power cable.
+</Note>
+
+<Note kind="trap" title="Moving is not free">
+Consistent hashing says **which** keys move. Someone must still move them. A cache can simply let them miss and fill again. A database must copy the data first, while people are using it, which is a [lesson of its own](/learn/scaling-data/resharding).
+</Note>
+
+<Fold title="Go deeper: rendezvous hashing, with no ring at all">
+There is a lovely alternative. For each key, compute `hash(key + machine)` for **every** machine, and choose the highest score.
+
+If a machine disappears, only the keys for which it had the highest score are affected, and each moves to its second-highest. That spreads them over everyone, without any virtual nodes. And the best three scores give you three copies.
+
+The price is one hash for each machine on every lookup. With 20 machines, that is nothing. With 5,000, use a ring.
+</Fold>
