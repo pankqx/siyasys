@@ -1,0 +1,61 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Scene from '../../components/Scene.astro';
+import { cssVars, PALETTES } from '../../lib/palette.ts';
+import { stepsOf } from '../../lib/projects.ts';
+const all = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
+---
+<Base title="Projects" description="System design projects in Python: build a URL shortener, a chat, a news feed and a ticket shop, break them on purpose, and learn to talk about them in an interview.">
+  <header class="wrap head">
+    <h1>Build it, then break it</h1>
+    <p>Lessons tell you what works. These projects let you see it fail first. You run a small, real system on your own computer, attack it with a crowd of visitors or a crash, measure the damage, and repair it.</p>
+    <p>Interviewers often ask, “Tell me about something that went wrong.” After this, you will have an answer with numbers in it.</p>
+  </header>
+  {all.map((p) => (
+    <section style={`${cssVars(p.data.look)};color:${PALETTES[p.data.look].ink}`}>
+      <div class="wrap row">
+        <Scene d={p.data.landmark} label="" bare />
+        <div>
+          <h2><a href={`/projects/${p.id}`}>{p.data.order}. {p.data.title}</a></h2>
+          <p class="idea">{p.data.idea}</p>
+          <ul>{p.data.skills.map((s) => <li>{s}</li>)}</ul>
+          <p class="go"><a class="btn" href={`/projects/${p.id}`} aria-label={`Open the project: ${p.data.title}`}>Open the project</a><span data-project={p.id} data-steps={stepsOf(p.body).length}>{stepsOf(p.body).length} steps, about {p.data.hours}</span></p>
+        </div>
+      </div>
+    </section>
+  ))}
+  <div class="wrap after prose">
+    <h2>What you need</h2>
+    <p>Python 3.12 or newer, <a href="https://docs.docker.com/get-started/get-docker/">Docker</a> for the database and Redis, and some patience. You should be able to read simple Python. You do not need to know the web framework, because each page explains the lines that matter.</p>
+    <h2>In which order?</h2>
+    <p>From top to bottom. The first is the smallest, and each one adds a new kind of trouble: a busy row, a lost connection, too much copying, and finally people who fight over the same thing.</p>
+    <h2>How to learn the most</h2>
+    <ol>
+      <li><b>Guess first.</b> Before each experiment, write down what you think will happen.</li>
+      <li><b>Run it yourself.</b> Your numbers will be different from ours, and those are the ones you can talk about.</li>
+      <li><b>Close the page and rebuild one part from memory.</b> This is where the knowledge becomes yours.</li>
+      <li><b>Explain it aloud in two minutes,</b> as if someone had asked you in an interview.</li>
+    </ol>
+  </div>
+</Base>
+<script>
+  import { read } from '../../lib/progress.ts';
+  const done = Object.keys(read().steps);
+  document.querySelectorAll<HTMLElement>('[data-project]').forEach((e) => {
+    const n = done.filter((id) => id.startsWith(`${e.dataset.project}/`)).length;
+    if (n) e.textContent = n >= +e.dataset.steps! ? 'All steps done' : `${n} of ${e.dataset.steps} steps done`;
+  });
+</script>
+<style>
+  .head { padding-block: clamp(40px, 6vw, 84px); } h1 { font-size: clamp(2.5rem, 1.6rem + 3vw, 4.2rem); } .head > p { max-width: 62ch; margin-top: 1em; font-size: 1.15rem; }
+  section { background: linear-gradient(var(--sky0), var(--sky1)); padding-block: clamp(44px, 6vw, 84px); }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: clamp(24px, 6vw, 90px); align-items: center; } section:nth-of-type(even) .row > :first-child { order: 2; }
+  .row :global(.scene) { margin: 0; } .row :global(.sky) { background: none; padding: 0; overflow: visible; } .row :global(.stage) { max-width: 420px !important; margin: auto; }
+  section h2 { font-size: clamp(1.9rem, 1.4rem + 1.7vw, 2.9rem); } section h2 a { text-decoration: none; } section h2 a:hover { text-decoration: underline; }
+  .idea { font-size: 1.18rem; line-height: 1.5; margin-top: 0.7em; max-width: 52ch; }
+  section ul { margin: 1em 0 0; padding-left: 1.2em; } section li + li { margin-top: 0.3em; }
+  .go { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 1.6em; }
+  .after { max-width: 1240px; padding-block: clamp(48px, 7vw, 96px); } .after > * { max-width: 720px; } .after > h2:first-child { margin-top: 0; }
+  @media (max-width: 760px) { .row { grid-template-columns: minmax(0, 1fr); } section:nth-of-type(even) .row > :first-child { order: 0; } .row :global(.stage) { max-width: 260px !important; } }
+</style>

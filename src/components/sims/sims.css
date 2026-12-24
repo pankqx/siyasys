@@ -68,3 +68,5 @@
 .rise { transform-box: fill-box; transform-origin: 50% 100%; animation: rise 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) backwards; } @keyframes rise { from { transform: scaleY(0); opacity: 0; } }
 .phases { container-type: inline-size; } @container (max-width: 560px) { .phases b { font-size: 0; } }
 @media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+.seatmap { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; margin-block: 1em; } .seatmap i { font-style: normal; aspect-ratio: 1; display: grid; place-content: center; border-radius: 9px 9px 5px 5px; border: 2px dashed var(--line); font-weight: 700; transition: background 0.25s; } .seatmap .one { border: 0; background: var(--yes); color: var(--bg); } .seatmap .fight { border: 0; background: var(--go); color: var(--go-ink); }
+@media (max-width: 620px) { .seatmap { grid-template-columns: repeat(8, minmax(0, 1fr)); } }

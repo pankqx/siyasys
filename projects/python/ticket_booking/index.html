@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Tickets</title>
+<style>
+  body { font: 18px/1.5 system-ui; max-width: 620px; margin: 24px auto; padding: 0 16px; }
+  #map { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; }
+  #map button { font: 600 14px system-ui; padding: 12px 0; border: 2px solid #888; border-radius: 8px; background: #fff; color: #222; }
+  #map .held, #map .paying { background: #ffd66b; } #map .sold { background: #bbb; } #map .mine { background: #14796a; color: #fff; }
+  .main { font: inherit; padding: 10px 18px; margin: 16px 8px 0 0; }
+</style>
+<h1>Choose up to 4 seats</h1><div id="map"></div>
+<button class="main" id="hold">Hold my seats</button><button class="main" id="pay" disabled>Pay</button><p id="say" role="status"></p>
+<script>
+  // Open this page in two windows and fight over the same seat.
+  const $ = (id) => document.getElementById(id), chosen = new Set();
+  let order = null;
+  const buyer = 'guest' + Math.floor(Math.random() * 1000);
+  async function draw() {
+    const seats = await (await fetch('/events/1/seats')).json();
+    $('map').replaceChildren(...Object.entries(seats).map(([seat, state]) => {
+      const b = document.createElement('button');
+      b.textContent = seat; b.className = chosen.has(seat) ? 'mine' : state; b.disabled = !!order || (state !== 'free' && !chosen.has(seat));
+      b.onclick = () => { chosen.has(seat) ? chosen.delete(seat) : chosen.size < 4 && chosen.add(seat); draw(); };
+      return b;
+    }));
+  }
+  $('hold').onclick = async () => {
+    const r = await fetch('/events/1/holds', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ buyer, seats: [...chosen] }) });
+    const a = await r.json();
+    if (r.status === 201) { order = a.order; $('pay').disabled = false; $('say').textContent = `Yours for ${a.seconds} seconds.`; }
+    else { chosen.clear(); $('say').textContent = typeof a.detail === 'string' ? a.detail : 'Choose at least one seat.'; }
+    draw();
+  };
+  $('pay').onclick = async () => {
+    $('say').textContent = 'Asking the bank...';
+    const r = await fetch(`/orders/${order}/pay`, { method: 'POST' }), a = await r.json();
+    $('say').textContent = a.state === 'paid' ? 'Paid. Enjoy the show!' : a.state === 'paying' ? 'The bank is slow. Your seats are safe, press Pay again.' : a.detail;
+    if (r.status >= 400) { order = null; chosen.clear(); $('pay').disabled = true; }
+    draw();
+  };
+  draw(); setInterval(draw, 1000);
+</script>

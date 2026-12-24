@@ -1,0 +1,263 @@
+---
+order: 4
+title: "Ticket booking"
+look: 5
+landmark: |
+  c: crowd 0,0
+  g: gate 2.8,0
+  s: server 5.6,0
+  d: db 5.6,2.9
+  p: service 8.2,0
+  c ~ g
+  g > s
+  s > d
+  s > p
+hours: "8 hours"
+idea: "Fifty seats, a thousand buyers, and a bank that loses its answers. No seat may be sold twice, and nobody may pay twice."
+asked: "Design Ticketmaster or BookMyShow. How do you make sure that two people never get the same seat, and what happens when payment times out?"
+skills:
+  - "Race conditions and how to close them for good"
+  - "Payments that are safe to repeat"
+  - "A waiting room that needs one counter and one clock"
+before:
+  - case-studies/ticket-booking
+  - databases/isolation
+  - apis/idempotency
+recap:
+  - "Look and take in one step. Any gap between them will be found by a crowd."
+  - "Lock several things always in the same order, and no two buyers can wait for each other."
+  - "Never keep a transaction open while you wait for somebody else's server."
+  - "A timeout means “I do not know”. Ask again with the same key."
+  - "You cannot serve a whole crowd at once, but you can let it in evenly."
+quiz:
+  - q: "The bank does not answer within one second. What do you know?"
+    options:
+      - "Nothing. The money may or may not have been taken"
+      - "The payment failed"
+      - "The payment worked"
+    why: "The request may have been lost on the way in, or the answer on the way out. Only asking again with the same key can tell you."
+  - q: "Buyer 1 wants A1 and then A2. Buyer 2 wants A2 and then A1. How do you prevent a deadlock?"
+    options:
+      - "Lock the seats in sorted order, whatever the buyer clicked"
+      - "Use more database connections"
+      - "Lock faster"
+    why: "If everybody starts with A1, the second buyer waits at the first seat, and holds nothing that the first one needs."
+  - q: "A hold has expired, but the clean-up job has been broken for an hour. What happens to the seat?"
+    options:
+      - "It can be sold, because the query treats an expired hold as free"
+      - "It stays blocked until the job runs again"
+      - "It is sold twice"
+    why: "The condition compares the time at the moment of taking. No job is needed for the correct answer."
+  - q: "Why may the seats of an order in state “paying” not go back on sale after five minutes?"
+    options:
+      - "The money may already have been taken, so we have to find out first"
+      - "It would slow down the database"
+      - "They may. Five minutes are enough"
+    why: "Selling the seat again could leave somebody who has paid without a seat. A background job asks the bank until the answer is known."
+---
+
+In the other projects, a small mistake shows an old number or a late message. Here, a small mistake means **two people standing in front of seat A12, both with a ticket.**
+
+You will build the shop, let a crowd run at it, and watch it promise more than twice as many seats as it has. Then you make this impossible, and not just unlikely.
+
+<Scene d={`
+u: crowd 0,0 "Buyers"
+g: gate 5,0 "Waiting room"
+s: server 10,0 "app.py"
+d: db 10,5.4 "50 seats"
+b: service 15,0 "bank.py"
+u > g "may I?"
+g > s "your turn"
+s > d "hold A12"
+s > b "45, key 7f3"
+b > s "paid"
+s > d "sold"
+`} caption="The database is asked twice, before and after the bank, and never waits during step 4." />
+
+<Step id="run" title="Start the shop and fight over a seat">
+
+If you come from another project, everything is installed. Otherwise:
+
+```bash
+git clone https://github.com/pankqx/siyasys
+cd siyasys/projects
+docker compose up -d              # Postgres and Redis
+
+cd python
+python -m venv .venv
+source .venv/bin/activate         # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Start a pretend bank, and in a second terminal the shop:
+
+```bash
+python -m uvicorn ticket_booking.bank:app --port 8009
+```
+
+```bash
+python prepare.py ticket_booking
+python -m uvicorn ticket_booking.app:app --port 8001
+```
+
+Open `http://localhost:8001` in two windows, choose the same seat in both, and press “Hold my seats” in both. One wins, and the other gets a friendly answer. Then pay a few times with different orders. The bank loses 30% of its answers on purpose, so sometimes you wait.
+
+</Step>
+
+<Step id="race" title="Break it: twenty people for each seat">
+
+Almost everybody writes this first. Look whether the seats are free, and then take them:
+
+<CodeFrom file="ticket_booking/app.py" region="check" />
+
+It reads well, and it even runs inside a transaction. **Guess first:** does the transaction protect you?
+
+```bash
+python -m ticket_booking.break_it race
+```
+
+<Measured project="ticket_booking" name="race" />
+
+It does not. In the normal setting of Postgres, [read committed](/learn/databases/isolation), a transaction does not stop others from reading the same “free” at the same time. Each of them then writes its own name over the last one. Every buyer got a friendly “yes”.
+
+Move the gap in this small model. A shorter gap makes the bug rarer, and that is worse, since you will not see it before the big day:
+
+<Sim name="seats" />
+</Step>
+
+<Step id="one-step" title="Look and take in one step">
+
+<CodeFrom file="ticket_booking/app.py" region="ordered" />
+
+What happens now if two people want A12 in the same millisecond?
+
+1. The first one locks the row. The second one **waits** at this row.
+2. The first one is done. The seat is now `held`.
+3. The second one wakes up. Postgres **checks the condition again** with the new values. The seat is no longer free, so there is no row to take.
+
+The buyer who asked for two seats and got one gets nothing, because `raise Taken` undoes the whole transaction. Nobody wants half a pair.
+
+Look at the condition once more: a hold whose time is over **counts as free**. No clean-up job has to run for this. If you do need a job for the correct answer, then the answer is wrong whenever the job is broken.
+
+</Step>
+
+<Step id="pairs" title="Break it: couples who click in a different order">
+
+Ana clicks A1 and then A2. Ben clicks A2 and then A1. If the code takes one seat after another, in the order of the clicks, both get their first seat, and then each waits for the other. For ever. This is a **deadlock**.
+
+```bash
+python -m ticket_booking.break_it pairs
+```
+
+<Measured project="ticket_booking" name="pairs" />
+
+Postgres notices after about a second and stops one of the two. So nothing hangs for ever, but look at the waiting time: everybody else in the line waits along with them.
+
+The cure is almost embarrassingly simple. `ORDER BY seat FOR UPDATE`: **everybody locks in the same order.** Then Ben waits at A1 and holds nothing. The same rule helps for transfers between two accounts, for stock in several warehouses, and wherever something needs two locks.
+
+</Step>
+
+<Step id="pay" title="Pay without holding your breath">
+
+The bank needs half a second, or ten. If a transaction stays open for that long, it keeps one of our ten database connections. Ten slow payments, and the whole shop stands still. So there are **two short transactions with the bank in between**:
+
+<CodeFrom file="ticket_booking/app.py" region="pay" />
+
+The seats move to the state `paying`. From now on, no clock can take them away. That is important: the money may already be on its way.
+
+Also notice who decides whether the time is over. It is not the order but the **seats**, in the same step in which they change. If you look at the order first and then change the seats, the race from the beginning is back.
+
+</Step>
+
+<Step id="bank" title="Break it: the bank takes the money and says nothing">
+
+Now 50 buyers pay for 50 seats. The bank takes the money each time, but loses 30% of its answers. In the middle of it, our own server is killed too.
+
+A timeout does **not** mean “it failed”. It means “I do not know”. There is only one useful thing to do: ask again. The question is how.
+
+```bash
+python -m ticket_booking.break_it bank
+```
+
+<Measured project="ticket_booking" name="bank" />
+
+In the first row, each try is a new payment for the bank. In the second, each try carries the **number of the order** as an [idempotency key](/learn/apis/idempotency). The bank recognises it and answers, “I have done that already.”
+
+<CodeFrom file="ticket_booking/app.py" region="settle" />
+
+And the crash? Some orders were left in the state `paying`, with nobody waiting for them. `settle_forgotten` finds them and asks the bank again, with the same key. So each order reaches its end, whoever dies on the way.
+
+<Note title="Say it like this">
+
+“Each order moves through states: held, paying, and then paid or failed. The state is saved before I call the bank, so after a crash I know which orders are open. And because the key is the order number, asking again is always safe.”
+
+</Note>
+</Step>
+
+<Step id="rush" title="Break it: everybody at ten o'clock">
+
+3,000 people arrive in the same second. The shop can serve a few hundred a second. What do the others notice?
+
+```bash
+python -m ticket_booking.break_it rush
+```
+
+<Measured project="ticket_booking" name="rush">The time for the booking itself. Inside the waiting room, people see their place and wait calmly.</Measured>
+
+With an open door, everybody is slow, also the person who came first. With a waiting room, the shop is always as quick as on a quiet day.
+
+You might expect that this needs a large list of waiting people. It needs **one counter and one clock**. Whoever comes gets the next number. If the door opened at 10:00:00 and lets 300 people in each second, then number 6,000 has its turn at 10:00:20. That is all:
+
+<CodeFrom file="ticket_booking/gate.py" region="turn" />
+
+Nobody has to be “called in”, and nothing has to be cleaned up. The ticket is signed, so nobody can write a better number on it:
+
+<CodeFrom file="ticket_booking/gate.py" region="ticket" />
+</Step>
+
+<Step id="interview" title="Answer the follow-up questions">
+
+Try each one aloud before you open it.
+
+<Fold title="Why not keep the holds in Redis?">
+
+You can, and many do: `SET seat:1:A12 order NX EX 300` is one step, quick, and expires by itself. But then the truth lives in two places. If Redis forgets a hold after a crash, two people may be paying for the same seat, so the final sale must still be decided by the database. For 50,000 seats, Postgres is quick enough, because the waiting room keeps the crowd away. Start with one source of truth.
+
+</Fold>
+<Fold title="Would the isolation level “serializable” solve the race?">
+
+Yes. Postgres would notice the conflict and stop all but one, and your code has to try again after such an error. It is a good choice when a rule covers many rows and cannot be written as a simple condition, for example “at most four tickets for each person over all orders”. Here, the condition in the `UPDATE` is simpler and quicker.
+
+</Fold>
+<Fold title="Is a queue by arrival time fair?">
+
+Not quite. Whoever has the fastest line, or a program, gets in front. Large sellers let everybody gather before the start and then draw the order at random. In our code, this means: collect until 10:00, shuffle once, and then hand out numbers.
+
+</Fold>
+<Fold title="How do you show a seat map to 100,000 people?">
+
+Not with 100,000 queries. Once a second, one job builds a small picture of all the seats and puts it into the cache or a CDN. Everybody gets the same one. It may be a second old. This is no problem, since the hold is what decides, and not the map.
+
+</Fold>
+<Fold title="How do you sell a million tickets without seat numbers?">
+
+One row with `left = 1000000` would be a hot row, as in the first project. Divide it into 100 pots of 10,000. Each buyer takes from a random pot, with `UPDATE … SET left = left - 1 WHERE left > 0`. If a pot is empty, try another. The total is still never exceeded.
+
+</Fold>
+<Fold title="The customer wants their money back. What changes?">
+
+Refunds are their own small state machine: `refunding`, then `refunded`, with their own key. The seat goes back on sale only once the refund is safely stored as a job, not when the bank has confirmed it. Do not delete the order. For money, you only ever add new entries.
+
+</Fold>
+</Step>
+
+<Step id="own" title="Make it your own">
+
+- **At most four tickets for each buyer**, over all orders. Then write an attack with ten requests at the same moment. Does your rule hold?
+- **The random draw** from the question above.
+- **“The best two together.”** Let the system choose neighbours, and measure how many fewer buyers get a “no”.
+- **A bank that refuses.** Let `bank.py` answer 402 for some cards. Are the seats free again at once?
+
+**For your CV,** with your own numbers: “Built a ticket shop in Python and Postgres. A test with 1,000 simultaneous buyers for 50 seats sold each exactly once, and 50 payments were charged once each, although 30% of the bank's answers were lost and the server was killed during the test.”
+
+</Step>

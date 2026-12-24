@@ -1,0 +1,68 @@
+{
+ "hot-link": {
+  "columns": [
+   "How clicks are counted",
+   "Redirects a second",
+   "p99",
+   "Database writes for 10,500 clicks"
+  ],
+  "rows": [
+   [
+    "Add 1 in the redirect",
+    "1,356",
+    "214 ms",
+    "10,500"
+   ],
+   [
+    "Leave a note, add up later",
+    "1,610",
+    "114 ms",
+    "11"
+   ]
+  ]
+ },
+ "slow-cache": {
+  "columns": [
+   "When Redis stops answering",
+   "Visitors who arrive",
+   "p50",
+   "Slowest"
+  ],
+  "rows": [
+   [
+    "Trust the cache",
+    "0%",
+    "2,001 ms",
+    "2,004 ms"
+   ],
+   [
+    "Wait 250 ms at most, then leave it alone",
+    "100%",
+    "25 ms",
+    "418 ms"
+   ]
+  ]
+ },
+ "crash": {
+  "columns": [
+   "After 15 crashes",
+   "Real clicks",
+   "Counted",
+   "Error"
+  ],
+  "rows": [
+   [
+    "Counts and place saved separately",
+    "100,000",
+    "106,000",
+    "+6,000"
+   ],
+   [
+    "Both in one transaction",
+    "100,000",
+    "100,000",
+    "0"
+   ]
+  ]
+ }
+}

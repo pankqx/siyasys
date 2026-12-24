@@ -1,0 +1,264 @@
+---
+order: 2
+title: "Real-time chat"
+look: 0
+landmark: |
+  a: phone 0,0
+  s: gate 2.8,0
+  t: gate 2.8,3
+  b: phone 0,3
+  r: cache 5.6,1.5
+  a ~ s
+  b ~ t
+  s ~ r
+  t ~ r
+hours: "8 hours"
+idea: "A chat that runs on several servers and survives crashes, tunnels and slow phones without losing one message."
+asked: "Design WhatsApp. How does a message get from Ana to Ben if they are connected to different servers, and what happens when one of those servers dies?"
+skills:
+  - "WebSockets across several servers"
+  - "Order without trusting any clock"
+  - "No message lost and none shown twice, even when servers are killed"
+before:
+  - case-studies/chat
+  - apis/realtime
+  - async/pub-sub
+recap:
+  - "Store first, then confirm, then deliver. A message that was confirmed can no longer be lost."
+  - "A number for each room gives you order and shows every gap."
+  - "The device repeats a message with the same ID until it hears “saved”. The server stores it once."
+  - "Announcements between servers may be lost, because the database can always answer “what came after 412?”"
+  - "Never wait for a slow reader while others stand behind it."
+quiz:
+  - q: "Ana's message was stored, but the server died before it could announce it. What happens to Ben?"
+    options:
+      - "He gets it a little later, because his server notices the gap in the numbers"
+      - "He never gets it"
+      - "Ana has to write it again"
+    why: "The next message has a number that is too high by one, or the regular comparison finds it. Then the server reads what is missing from the database."
+  - q: "Why does the device choose the ID of a message, and not the server?"
+    options:
+      - "So that a repeated message carries the same ID and can be recognised"
+      - "Because devices have better clocks"
+      - "To save work for the server"
+    why: "If the answer gets lost, the device sends again. Only an ID made before the first attempt can show that both are the same message."
+  - q: "One phone reads very slowly. What is the right thing to do?"
+    options:
+      - "Give it its own small outbox, and hang up when that is full"
+      - "Wait for it, because every message must arrive"
+      - "Remove it from the room for good"
+    why: "Nobody else has to wait, and nothing is lost: the phone connects again and asks for everything after its last number."
+  - q: "Why not sort messages by the time on the sender's phone?"
+    options:
+      - "Phone clocks are wrong, sometimes by minutes"
+      - "Time stamps need too much storage"
+      - "Phones do not know the time zone"
+    why: "An answer could appear above its question. One number for each room, given out in one place, is always right."
+---
+
+Sending text to a browser is easy. The difficult words in “Design WhatsApp” are the ones nobody says aloud: *through a tunnel, on another server, during a crash, in the right order, and only once.*
+
+You will build a chat that keeps this promise, and you will kill servers in the middle of a conversation to prove it.
+
+<Scene d={`
+a: phone 0,0 "Ana"
+s: server 5,0 "Server 8001"
+d: db 5,-5 "Postgres"
+r: cache 10,2.8 "Redis: radio"
+t: server 5,5.6 "Server 8002"
+b: phone 0,5.6 "Ben"
+a > s "are you coming?"
+s > d "no. 412"
+s > a "saved"
+s > r "tea: no. 412"
+r > t "tea: no. 412"
+t > b "are you coming?"
+`} caption="Store, confirm, announce, deliver. If anything breaks after step 2, the message can still be found." />
+
+<Step id="run" title="Start two servers and talk to yourself">
+
+If you have done the first project, everything is installed. Otherwise:
+
+```bash
+git clone https://github.com/pankqx/siyasys
+cd siyasys/projects
+docker compose up -d              # Postgres and Redis
+
+cd python
+python -m venv .venv
+source .venv/bin/activate         # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Empty the tables, and start the **same program twice**, in two terminals:
+
+```bash
+python prepare.py chat
+python -m uvicorn chat.app:app --port 8001
+```
+
+```bash
+python -m uvicorn chat.app:app --port 8002
+```
+
+Now open two browser windows side by side:
+
+- `http://localhost:8001/?room=tea&user=ana`
+- `http://localhost:8002/?room=tea&user=ben`
+
+Write something. It travels from one server to the other. Then stop one of the servers with Ctrl+C, write a few messages in the other window, and start it again. The missing messages appear. The rest of this page explains why.
+
+</Step>
+
+<Step id="save" title="Give every message a number">
+
+What is “the right order”? Phone clocks are wrong, and two servers never agree on the time to the millisecond. So we do not use time at all. Each room has a counter, and each message takes the next number:
+
+<CodeFrom file="chat/app.py" region="save" />
+
+Read it line by line, because three ideas are packed into it:
+
+1. `FOR UPDATE` locks the row of this **room**. Two messages for the same room go one after the other, so there is never a number 413 without a 412. Other rooms do not notice.
+2. The device has chosen `client_id` before its first attempt. If the message comes a second time, we find it and give back the **old** number.
+3. Number and message are saved in one transaction. There are no holes.
+
+<Note kind="trap" title="Why not simply use an automatic ID?">
+
+A Postgres sequence hands out numbers before the transaction ends. Message 11 can become visible before message 10. A reader who asks “what came after 9?” gets 11, remembers 11, and never asks for 10. This is one of the most common hidden bugs in chats and feeds. The lock on the room prevents it.
+
+</Note>
+</Step>
+
+<Step id="two-servers" title="Break it: Ana and Ben are on different servers">
+
+A WebSocket is an open line between one device and **one** server. If Ana's line ends at server 8001 and Ben's at 8002, then server 8001 has no way to reach Ben.
+
+```bash
+python -m chat.break_it two-servers
+```
+
+<Measured project="chat" name="two-servers" />
+
+Exactly half. Everyone hears only the people on their own server. This bug never shows up on your laptop, where you have one server, and appears on the day you add the second.
+
+The repair is a radio: whoever saves a message announces it in Redis, and every server listens.
+
+<CodeFrom file="chat/app.py" region="bus" />
+
+Redis pub/sub forgets each announcement at once. A server that restarts at that moment hears nothing. **This is allowed**, because the radio is only a shortcut. The truth is in Postgres, and the next step shows how a gap is found.
+
+</Step>
+
+<Step id="room" title="Notice what is missing">
+
+Each server remembers, for each room, the last number that it delivered. That makes three cases:
+
+<CodeFrom file="chat/app.py" region="room" />
+
+- Number is **the next one**: deliver it. This is nearly always the case, and it needs no database.
+- Number is **too low**: we have it already. Ignore it.
+- Number is **too high**: something is missing. Fetch everything after the last number from Postgres.
+
+One case is left. If the *last* announcement gets lost, no higher number follows that could reveal it. So `sweep` compares with the database every two seconds. A message is then late, but it is not lost.
+
+Here you can see the same idea from the side of a phone:
+
+<Sim name="tunnel" />
+</Step>
+
+<Step id="crash" title="Break it: kill the servers">
+
+Now for the promise itself. Twenty people write 1,000 messages, while servers are killed three times, without a warning.
+
+```bash
+python -m chat.break_it crash
+```
+
+<Measured project="chat" name="crash">“Never seen” compares what each of the 20 people received with all 1,000 messages.</Measured>
+
+Both rows use the **same server**. The only difference is the device. A server alone cannot keep the promise, because it cannot know what never reached it. The careful device does two things:
+
+<CodeFrom file="chat/client.py" region="device" />
+
+- It keeps each message in `waiting` until it hears “saved”, and sends it again after a new connection. This repairs the way **out**.
+- It says how far it has read (`seen`) when it connects. This repairs the way **in**.
+
+The way in has a trap of its own. Between “read the old messages” and “join the room”, a new one can slip through. So the last few are read under the room's lock:
+
+<CodeFrom file="chat/app.py" region="catch-up" />
+
+And why does the device wait a random moment before it connects again? If a server with 50,000 connections dies, all 50,000 devices would come back in the same second and knock down the next one. You know this from [timeouts and retries](/learn/reliability/timeouts-and-retries).
+
+</Step>
+
+<Step id="slow-phone" title="Break it: one phone stops reading">
+
+One person in the room is on a train with a terrible connection. The simplest code sends each message to everybody in turn, and waits until it is sent.
+
+**Guess first:** what does Ben, with a perfect connection, notice?
+
+```bash
+python -m chat.break_it slow-phone
+```
+
+<Measured project="chat" name="slow-phone" />
+
+In the first row, Ben gets about a third of the messages, and then **nothing more**. The buffers between server and slow phone fill up, the server waits for this one phone, and the whole room stands still behind it.
+
+<CodeFrom file="chat/app.py" region="person" />
+
+Everybody now has an outbox with room for 500 messages, and a small job of their own that empties it. If the outbox is full, we hang up. That sounds rude but costs nothing: the phone connects again, says its last number, and gets the rest from the database.
+
+<Note kind="real" title="Our first repair was wrong too">
+
+When the outbox was full, our code said goodbye to the slow phone and *waited for the goodbye to be sent*, through the same blocked line. The whole room stood still again. The experiment found it at once. That is why saying goodbye is now a separate job that nobody waits for.
+
+</Note>
+</Step>
+
+<Step id="interview" title="Answer the follow-up questions">
+
+Try each one aloud before you open it.
+
+<Fold title="Every server hears every message. Does this work with 500 servers?">
+
+No. With a million messages a second, each server would be listening to all of them and throwing nearly everything away. There are two ways out. **One channel for each room**: a server listens only to rooms it has people in. Or a **directory** that knows which server holds which person, so that messages are sent only there. The first fits groups, and the second fits chats between two people. Start with channels for rooms, because our code needs only a small change.
+
+</Fold>
+<Fold title="Is the lock on the room a bottleneck?">
+
+For one room, yes: messages go one at a time. At about 2 ms each, that is some hundreds a second in a single room, and no group of humans types that fast. Rooms do not disturb each other, so you divide them over many databases by room. For a live stream with a million viewers in one chat, you would do something different: drop strict order, and show each viewer only a sample.
+
+</Fold>
+<Fold title="How do you add delivered and read ticks?">
+
+Store one number for each person and room: “Ben has received up to 412 and read up to 409.” Do not store a tick for each message. The devices report the highest number now and then, and everything below it is ticked automatically.
+
+</Fold>
+<Fold title="How do you show who is online?">
+
+As a key in Redis that disappears after 60 seconds, renewed by a sign of life every 30. No database, no clean-up. If a server dies, its people simply fade out. Tell only those who are looking at that chat right now.
+
+</Fold>
+<Fold title="What if Ben's app is closed?">
+
+Then there is no line. After saving, check whether Ben is connected anywhere. If not, put a job into a queue for Apple's or Google's push service. The push only wakes the phone. The messages themselves come from the database, with the question “what came after 409?”
+
+</Fold>
+<Fold title="Would you still use Postgres for a billion messages a day?">
+
+A billion a day is about 12,000 a second on average, plus peaks. That is too much for one machine. We only ever add at the end and read by room and number. This fits a store such as Cassandra, with the room as the key and the number as the order. But then the counter needs a new home, since there is no simple lock: usually one owner process for each room, or a small conditional update. Say this price aloud.
+
+</Fold>
+</Step>
+
+<Step id="own" title="Make it your own">
+
+- **Rooms as channels.** Subscribe to `chat:tea` only while somebody is in `tea`. Measure how many announcements each server handles before and after.
+- **Read ticks**, with one number for each person and room.
+- **“Ana is typing”.** It must never touch the database. Why?
+- **Real logins.** At the moment, everybody can claim to be Ana. Add a signed token, and check it when the connection opens.
+
+**For your CV,** with your own numbers: “Built a chat in Python that runs on several WebSocket servers. In tests with 20 clients and 1,000 messages, no message was lost, repeated or out of order while servers were killed three times.”
+
+</Step>

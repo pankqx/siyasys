@@ -1,0 +1,84 @@
+{
+ "race": {
+  "columns": [
+   "1,000 buyers at once",
+   "Seats",
+   "Buyers told yes",
+   "Angry people at the door"
+  ],
+  "rows": [
+   [
+    "Look first, then take",
+    "50",
+    "147",
+    "97"
+   ],
+   [
+    "Look and take in one step",
+    "50",
+    "50",
+    "0"
+   ]
+  ]
+ },
+ "pairs": {
+  "columns": [
+   "400 buyers want two seats each",
+   "Deadlocks",
+   "p99"
+  ],
+  "rows": [
+   [
+    "Lock in the order of the clicks",
+    "34",
+    "8,128 ms"
+   ],
+   [
+    "Lock in the same order",
+    "0",
+    "214 ms"
+   ]
+  ]
+ },
+ "bank": {
+  "columns": [
+   "50 orders, a bad line to the bank",
+   "Seats sold",
+   "Payments taken",
+   "Taken too often"
+  ],
+  "rows": [
+   [
+    "A new key for each try",
+    "50",
+    "81",
+    "31"
+   ],
+   [
+    "One key for each order",
+    "50",
+    "50",
+    "0"
+   ]
+  ]
+ },
+ "rush": {
+  "columns": [
+   "3,000 people in one second",
+   "Booking, p50",
+   "Booking, p99"
+  ],
+  "rows": [
+   [
+    "Open door",
+    "1,421 ms",
+    "2,356 ms"
+   ],
+   [
+    "Waiting room, 300 a second",
+    "4 ms",
+    "7 ms"
+   ]
+  ]
+ }
+}
