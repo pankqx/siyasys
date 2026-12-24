@@ -25,3 +25,7 @@
   .lines > div { grid-template-columns: 82px minmax(0, 1fr) 62px; font-size: 0.95rem; } .ringbox { grid-template-columns: minmax(0, 1fr); } .ringbox svg { max-width: 250px; margin: auto; }
   .pit .tag { font-size: 12px; max-width: 80px; padding: 1px 5px; }
 }
+.tree { display: grid; gap: 14px; margin-block: 1em; } .tree > div { display: flex; justify-content: center; gap: 6px; } .tree span { display: grid; place-content: center; min-height: 42px; padding: 4px 12px; border-radius: 9px; background: var(--bg); font-size: 0.95rem; text-align: center; line-height: 1.2; }
+.tree .on { background: var(--ink); color: var(--bg); } .tree .leaves { gap: 4px; } .tree .leaves span { flex: 1 1 0; padding: 4px 0; } .tree .leaves .on { flex: 0 0 116px; display: flex; justify-content: center; align-items: center; gap: 7px; } .tree .leaves i { font-style: normal; opacity: 0.7; } .tree .leaves b { background: #f2b632; color: #14303a; border-radius: 6px; padding: 3px 6px; }
+.duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin-block: 1.2em; } .duo p { background: var(--bg); border-radius: 10px; padding: 10px 14px; line-height: 1.4; } .duo .A { grid-column: 1; } .duo .B { grid-column: 2; } .duo .bad { background: var(--no-bg); }
+@media (max-width: 620px) { .tree .leaves { gap: 2px; } .tree .leaves .on { flex-basis: 104px; } .tree > div:nth-child(2) span { padding-inline: 6px; } }

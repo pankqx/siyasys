@@ -1,0 +1,105 @@
+---
+minutes: 10
+idea: "A search engine turns text inside out. For each word, it keeps a list of the documents that contain it."
+recap:
+  - "An inverted index maps each word to the documents containing it."
+  - "The same cleaning steps must be applied to the text and to the search."
+  - "Ranking favours rare words and documents where they appear often."
+  - "The database stays the source of truth. The search index is a copy you can rebuild."
+quiz:
+  - q: "Why is searching with LIKE '%coffee%' slow on a large table?"
+    options:
+      - "The database must read the text of every row"
+      - "LIKE works only with numbers"
+      - "It sorts the table first"
+    why: "There is no starting point to look up. An inverted index already knows which documents contain \"coffee\"."
+  - q: "A person searches \"Running\" and the document says \"runs\". What makes them match?"
+    options:
+      - "Both are reduced to the same root when stored and when searched"
+      - "The engine guesses at random"
+      - "Capital letters are ignored"
+    why: "Stemming turns both into \"run\". It must happen on both sides, otherwise they never meet."
+  - q: "The word \"the\" appears in both of your search terms and in every document. How much should it affect the ranking?"
+    options:
+      - "Almost not at all, because it does not separate one document from another"
+      - "The most, because it appears most often"
+      - "As much as any other word"
+    why: "Rare words carry meaning. If everything contains a word, it tells you nothing."
+---
+
+Open a cookbook and look for recipes with lemon. You do not read all 400 pages. You turn to the back, find "lemon", and see: 12, 87, 203.
+
+That list at the back is the entire secret of search engines.
+
+## Turning text inside out
+
+Normally you go from a document to its words. An **inverted index** goes from a word to its documents.
+
+```text
+1: "Lemon rice with cashews"
+2: "Fried rice"
+3: "Lemon cake"
+
+lemon   → 1, 3
+rice    → 1, 2
+cashew  → 1
+fried   → 2
+cake    → 3
+```
+
+To search "lemon rice", take the two lists and see what they share: document 1. Even with a billion documents, this is quick, because each list is already sorted.
+
+## Cleaning the words
+
+Before a word enters the index, it passes through an **analyzer**:
+
+| Step | Before | After |
+|---|---|---|
+| Split into words | "Running Shoes!" | Running, Shoes |
+| Make lower case | Running, Shoes | running, shoes |
+| Reduce to the root | running, shoes | run, shoe |
+| Add synonyms, if you like | shoe | shoe, sneaker |
+
+The **same** steps are applied to what people type. If the two sides differ, nothing matches, and this is the most common reason why a search "does not work". Languages need different analyzers too, and some, such as Japanese, have no spaces to split on.
+
+## Who comes first?
+
+Finding 40,000 matches is easy. Choosing the best ten is the real work. The classic formula, **BM25**, rewards three things:
+
+- The word appears **often** in this document, but with less and less benefit each time.
+- The word is **rare** overall. "Saffron" says more than "food".
+- The document is **short**. One mention in a title means more than one in a book.
+
+Then you add what you know: a match in the title counts more, newer is better, popular is better, and in stock is better. Good search is mostly patient tuning, using real searches from real people.
+
+## Keeping it in step
+
+A search engine such as Elasticsearch or OpenSearch is usually a **second copy** of your data.
+
+<Scene d={`
+a: server 0,0 "Your app"
+d: db 4.4,0 "Database, the truth"
+q: queue 8.8,0 "Changes"
+s: store 8.8,4.8 "Search index"
+a > d "save the product"
+d > q "product 42 changed"
+q > s "update the index"
+`} caption="Save to the database, and let the change flow to the index. If the index is ever lost or wrong, rebuild it from the database." />
+
+Do not write to both from your app. If the second write fails, they disagree and nobody notices. Let the change log or a queue carry it.
+
+New documents take a moment to become searchable, often about a second. If a person adds something and must see it at once, show it from the database.
+
+<Note title="You may not need another system">
+PostgreSQL has solid full-text search built in. For up to perhaps a few million documents, and without fancy ranking, it is often all you need, and nothing has to be kept in step. Move to a dedicated engine when you need typo tolerance, filters with counts, or fine control of ranking.
+</Note>
+
+<Note kind="trap" title="The search engine as your main database">
+It is tempting, because it can store and return whole documents. But it is not built around transactions, and changing how text is analysed means rebuilding the index. Always be able to recreate it from somewhere else.
+</Note>
+
+<Fold title="Go deeper: searching by meaning">
+An inverted index matches **words**. If someone types "cheap place to sleep" and the page says "budget hotel", they share no words.
+
+**Vector search** solves this. A model turns each text into a list of numbers so that similar meanings lie close together, and the engine finds the nearest ones. It is excellent for meaning, and weak on exact things such as part numbers and names. So the best systems run both and combine the results, which is called **hybrid search**. Part fifteen covers it in detail.
+</Fold>

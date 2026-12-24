@@ -1,0 +1,102 @@
+---
+minutes: 11
+idea: "Some databases never change data in place. They collect writes in memory, save them as sorted files, and tidy up later."
+recap:
+  - "Writes go to a log and a sorted table in memory, then to disk as files that never change."
+  - "Reads may have to look in several files. Bloom filters let them skip most."
+  - "Compaction merges files in the background, and it costs disk work."
+  - "B-trees favour reading. LSM trees favour heavy writing."
+quiz:
+  - q: "How does an LSM store delete a key?"
+    options:
+      - "It writes a marker, called a tombstone, and removes the data later during compaction"
+      - "It opens the old file and erases the line"
+      - "It cannot delete"
+    why: "Files never change once written. The marker hides older values until a merge finally drops them."
+  - q: "What does a Bloom filter save here?"
+    options:
+      - "Opening files that certainly do not contain the key"
+      - "Writing to the log"
+      - "Memory, by deleting old keys"
+    why: "It can answer \"definitely not here\" from memory. Only a \"maybe\" costs a disk read."
+  - q: "Writes arrive faster than compaction can keep up, for hours. What do you expect?"
+    options:
+      - "Files pile up, reads slow down, and eventually writes are held back"
+      - "Nothing, because compaction is optional"
+      - "The data becomes corrupted"
+    why: "More files mean more places to look. Compaction is a debt, and it has to be paid at some point."
+---
+
+You receive letters all day. You could walk to the filing cabinet with each one and put it in exactly the right folder. Or you could drop them in a tray, sort the tray when it is full, and file the whole bundle at once.
+
+A B-tree walks to the cabinet. An **LSM tree**, short for log-structured merge tree, uses the tray.
+
+## Why bother?
+
+Changing a B-tree means finding the right page and rewriting it, and those pages are scattered. For an app that stores a million sensor readings a second, all that jumping is too much.
+
+Disks and SSDs are happiest writing long runs from start to finish. An LSM tree turns many small scattered writes into a few long ones.
+
+## How a write works
+
+<Scene d={`
+a: server 0,0 "Write"
+l: queue 0,4.6 "Log on disk"
+m: cache 4.4,0 "Sorted table in memory"
+f: store 10,0 "Sorted files"
+c: worker 10,5.8 "Compaction"
+a > l "note it, in case of a crash"
+a > m "add it"
+m > f "when full, save as a new file"
+f > c "merge several"
+c > f "into one"
+`} caption="A write touches the log and memory, and it is done. Everything slow happens later, in long tidy runs." />
+
+1. Add the change to a **log**, for safety.
+2. Put it in a sorted table in memory, the **memtable**. The write is finished.
+3. When the memtable is full, save it as a sorted file, an **SSTable**. That file is **never changed again**.
+4. In the background, **compaction** merges files, keeps the newest value of each key and drops the rest.
+
+An update is just a newer entry. A delete is a marker called a **tombstone**.
+
+## How a read works
+
+The newest value wins, so look from newest to oldest: the memtable first, then each file. That could mean checking many files for a single key.
+
+Two tricks save the day:
+
+- Each file has a small **index**, so finding a key inside it is quick.
+- Each file has a **Bloom filter** in memory. It can say "this key is definitely not here", so most files are never opened.
+
+## Three costs that cannot all be low
+
+| Cost | Meaning |
+|---|---|
+| Write amplification | How many times each piece of data is rewritten by merging |
+| Read amplification | How many places a read must look |
+| Space amplification | How much room old versions waste |
+
+Merging more often makes reading cheap and writing expensive. Merging less does the opposite. **Levelled** compaction favours reading, and **size-tiered** compaction favours writing. Choosing between them is the most important setting in such a database.
+
+## Side by side
+
+| | B-tree | LSM tree |
+|---|---|---|
+| Writing | Changes pages in place | Always adds, very quick |
+| Reading one key | Predictable and quick | Quick, with more variation |
+| Reading a range | Excellent | Good |
+| Disk space | Pages are partly empty | Compresses very well |
+| Surprises | Few | Compaction can compete with your traffic |
+| Found in | PostgreSQL, MySQL | Cassandra, RocksDB, ScyllaDB |
+
+<Note kind="trap" title="Using it as a queue">
+Teams sometimes add rows and delete them once processed. In an LSM store, each delete leaves a tombstone. Reading "the first item" may have to step over 100,000 markers. If you need a queue, use a queue.
+</Note>
+
+<Fold title="Go deeper: how a Bloom filter knows what is missing">
+Take a row of bits, all zero, and a few hash functions. To add a key, hash it several ways and set those bits to one.
+
+To check a key, look at its bits. If **any** is zero, the key was never added, with complete certainty. If all are one, it was probably added, but other keys may have set those same bits.
+
+With about 10 bits for each key, only about 1% of missing keys get a false "maybe". So a file with a million keys needs a filter of just over 1 MB, and that saves 99 out of 100 useless disk reads.
+</Fold>
