@@ -1,0 +1,94 @@
+---
+minutes: 11
+idea: "When the leader dies, a follower must take over quickly, and the old leader must never be allowed to come back and argue."
+recap:
+  - "Failover has three steps, which are noticing, choosing a new leader, and sending everyone to it."
+  - "A silent machine may be dead or only slow. You cannot tell the difference for certain."
+  - "Split brain means two leaders. Majorities and fencing prevent it."
+  - "A failover that has never been practised is a hope, not a plan."
+quiz:
+  - q: "Why not declare a leader dead after half a second of silence?"
+    options:
+      - "A short pause or a network hiccup would cause needless and risky failovers"
+      - "Machines never fail that quickly"
+      - "The followers would not notice"
+    why: "Each failover costs a short outage and some risk. The limit is a balance between reacting quickly and panicking."
+  - q: "The old leader was only frozen. It wakes up and keeps accepting writes. What is this called?"
+    options:
+      - "Split brain"
+      - "Replication lag"
+      - "A hot shard"
+    why: "Two leaders accept different changes, and there is no simple way to merge them afterwards. Fencing stops the old one."
+  - q: "Why do groups of 3 or 5 decide, rather than 2 or 4?"
+    options:
+      - "A majority can exist on only one side of a broken network"
+      - "Odd numbers are quicker"
+      - "Two machines cannot talk to each other"
+    why: "With two, neither side has a majority when they lose contact. With four, you can still lose only one, the same as with three."
+---
+
+A ship loses contact with its captain. Is the captain ill, or is the telephone broken? If the first officer takes command and the captain then walks in giving orders, the crew hears two voices. That is worse than having no captain for a minute.
+
+Changing leaders is easy. Making sure that there is **only one** is hard.
+
+## The three steps
+
+<Scene d={`
+w: service 5,0 "Watchers"
+o: db 10,0 "Old leader" dead
+n: replica 5,6 "New leader" hot
+a: server 0,0 "Your app"
+w x o "no answer"
+w > n "you lead now"
+w > a "write there from now on"
+a > n "writes"
+`} caption="Notice, promote, redirect. Each step takes time, and each can go wrong in its own way." />
+
+**1. Notice.** Watchers send a heartbeat every second or so. After, say, ten seconds of silence, they agree that the leader is gone. More than one watcher must agree, since a single one might have a network problem of its own.
+
+**2. Promote.** Choose the follower that is **most up to date**, let it finish replaying its log, and allow it to accept writes. The others start to follow it.
+
+**3. Redirect.** The app must find the new leader. This may be through a proxy, a floating address, or DNS with a short lifetime. Old connections must be closed, or they will keep talking to a ghost.
+
+All together, 20 to 60 seconds is typical. During that time, reads can continue, but writes fail. So your app should retry for a short while and then show a kind message.
+
+## What may be lost
+
+With asynchronous copying, the new leader might not have received the last few writes. If the old leader returns with them, they are usually **thrown away**.
+
+Two numbers describe what you accept:
+
+- **RPO**, recovery point objective: how much recent data you may lose
+- **RTO**, recovery time objective: how long you may be down
+
+"RPO zero" means synchronous copying. There is no other way to get it.
+
+## Split brain
+
+The most dangerous case is when the old leader was **not dead**. Perhaps it paused for 15 seconds, or a cable was loose. Now there are two leaders, both accepting orders. Two customers get the same order number. Nobody can repair that automatically.
+
+Three protections, used together:
+
+- **Majority.** A leader must be able to reach more than half of the group. One that is cut off steps down by itself.
+- **Leases.** Leadership expires after a few seconds unless it is renewed.
+- **Fencing.** Each new leader gets a higher number. Storage refuses anything carrying an older number. A rougher method cuts the power of the old machine, charmingly called **STONITH**: shoot the other node in the head.
+
+<Note kind="real" title="GitHub, October 2018">
+A routine repair cut the connection between two of GitHub's sites for 43 seconds. Automatic failover moved the leaders to the other coast. But both sides had accepted writes that the other had not seen. Getting everything consistent again took more than 24 hours. The outage lasted under a minute, and the disagreement lasted a day.
+</Note>
+
+## Automatic or by hand?
+
+**Automatic** reacts in seconds and works while you sleep, but it can act on a false alarm. **By hand** is careful and slow. Most teams choose automatic within a region, and a human decision for moving between regions.
+
+You rarely need to build this yourself. Managed databases include it. If you run your own, use a well-known tool, such as Patroni for PostgreSQL.
+
+<Note kind="trap" title="The untested spare">
+Followers are often smaller than the leader, or missing a setting, or already 80% busy with reads. Everyone finds out on the day of the failover. Practise on purpose, in working hours, a few times a year.
+</Note>
+
+<Fold title="Think first: your health check asks the leader for its version number. Is that enough?">
+No. A database whose disk is full, or whose storage has frozen, may still happily report its version from memory.
+
+Check what you care about: **write** a row and read it back. Also check from more than one place, because "I cannot reach it" and "nobody can reach it" are very different statements. A check that is too simple misses real failures. One that is too strict causes false ones. Aim for "can it do its job, within a reasonable time?"
+</Fold>

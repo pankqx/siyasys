@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { play, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
+import { play, quorum, SHARD_KEYS, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
 import { PARTS, ALL } from '../src/lib/syllabus.ts';
 import { TERMS } from '../src/lib/glossary.ts';
 import { parse, draw, route } from '../src/lib/scene.ts';
@@ -42,6 +42,16 @@ test('isolation levels stop the problems they promise to stop', () => {
   assert.deepEqual([bad('Lost update', 'Read committed'), bad('Lost update', 'Repeatable read'), bad('Lost update', 'Serializable')], [true, false, false]);
   assert.deepEqual([bad('Changing read', 'Read committed'), bad('Changing read', 'Repeatable read'), bad('Changing read', 'Serializable')], [true, false, false]);
   assert.deepEqual([bad('Write skew', 'Read committed'), bad('Write skew', 'Repeatable read'), bad('Write skew', 'Serializable')], [true, true, false]);
+});
+test('a read sees the newest write exactly when the groups must overlap', () => {
+  const up = [true, true, true, true, true];
+  for (let w = 1; w <= 5; w++) for (let r = 1; r <= 5; r++) assert.equal(quorum(up, w, r).fresh, w + r > 5);
+  assert.equal(quorum([true, true, false, false, false], 3, 1).wrote, null);
+  assert.equal(quorum([true, true, false, false, false], 1, 3).read, null);
+  assert.equal(quorum([true, true, true, false, false], 3, 3).fresh, true);
+});
+test('every shard key shares out the whole load', () => {
+  for (const k of Object.values(SHARD_KEYS)) assert.equal(k.load.reduce((a, b) => a + b), 100);
 });
 test('scene roads are the same in both directions', () => { const a = { x: 0, y: 3 }, b = { x: 3, y: 0 }; assert.deepEqual(route(a, b), route(b, a).reverse()); });
 test('roads avoid other buildings', () => { const r = route({ x: 0, y: 0 }, { x: 3, y: 3 }, [{ x: 3, y: 0 }]); assert.deepEqual(r[1], [0, 3]); assert.throws(() => route({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]), /run through/); });

@@ -1,0 +1,105 @@
+---
+minutes: 10
+idea: "Some questions do not follow your shard key. Answering them means asking everyone, or keeping a second arrangement of the data."
+recap:
+  - "Scatter-gather asks every shard and merges the answers, and it is as slow as the slowest one."
+  - "A global index is arranged by another key. It makes reading quick and writing harder."
+  - "Keep small shared tables on every shard so that joins stay local."
+  - "For reports, copy the data to a system built for them."
+quiz:
+  - q: "Each shard answers quickly 99% of the time. You ask 100 shards at once. How often is at least one of them slow?"
+    options:
+      - "About 63% of the time"
+      - "1% of the time"
+      - "Never"
+    why: "All 100 must be quick, which happens 0.99 to the power of 100, or about 37% of the time. Wide queries make rare slowness common."
+  - q: "Users are sharded by ID, but people sign in with an email. What is the usual answer?"
+    options:
+      - "A second table, sharded by email, that gives the user ID"
+      - "Ask every shard at each sign-in"
+      - "Shard users by country"
+    why: "Two small lookups to known places are far better than asking everyone. This is a global index."
+  - q: "You want page 1,000 of a list sorted by date over 50 shards. Why is this so expensive?"
+    options:
+      - "Every shard must send its first 1,000 pages, because nobody knows how they mix"
+      - "Dates cannot be sorted"
+      - "Shards refuse large pages"
+    why: "The merger cannot know which items belong on page 1,000 without seeing all that come before. Continue from the last item instead."
+---
+
+Your library has four buildings, arranged by author. Someone asks: "Which books are about whales?" No building knows. You must send a messenger to all four, wait for the last to return, and combine the lists.
+
+Every shard key makes some questions easy and others hard. This lesson is about the hard ones.
+
+## Ask everyone: scatter-gather
+
+<Scene d={`
+a: gate 0,0 "Router"
+s: db 5,-3.6 "Shard 1"
+t: db 5,0 "Shard 2"
+u: db 3.4,5.4 "Shard 3"
+a > s "top 10 newest?"
+a > t "top 10 newest?"
+a > u "top 10 newest?"
+`} caption="Each shard returns its own ten. The router merges thirty and keeps the best ten." />
+
+It works, but notice what it costs:
+
+- **You wait for the slowest.** With 100 shards, the chance that all of them are quick is small. If each is slow only 1% of the time, 63% of your queries meet a slow one.
+- **Every shard works on every query.** Adding shards no longer adds capacity.
+- **One dead shard** breaks the answer, unless you decide that an incomplete answer is acceptable.
+
+It is fine for rare questions, or with few shards. It is a trap for your busiest query.
+
+## Arrange it twice: global indexes
+
+Users are sharded by ID, but they sign in with an email. So keep a second table, sharded **by email**:
+
+```text
+email_index      sharded by email     mia@example.com → user 81
+users            sharded by user ID   81 → name, settings, …
+```
+
+Two quick, exact lookups. This is a **global index**.
+
+The opposite is a **local index**, where each shard indexes only its own rows. Writing to it is easy, but searching by it means asking everyone.
+
+| | Local index | Global index |
+|---|---|---|
+| Writing | One shard | Two shards |
+| Searching | Ask everyone | One shard |
+| Always up to date? | Yes | Often a moment late |
+
+A global index lives on a different machine from its row, so the two can disagree for a moment. Send the change through a log or queue, and be ready to rebuild the index.
+
+## Joins that stay local
+
+- **Same key, same shard.** If orders and customers are both sharded by customer, joining them never leaves the machine.
+- **Copies of small tables.** Countries, currencies and product categories are small and rarely change. Keep a full copy on every shard.
+- **Join in your code.** Fetch 20 orders, collect their product IDs, and fetch those products in one batch.
+- **Store it already joined.** Keep the product's name inside the order line.
+
+What to avoid is a join between two large tables with different keys. Huge amounts of data would travel between machines.
+
+## Transactions across shards
+
+Moving money from a customer on shard 1 to one on shard 3 touches two databases. **Two-phase commit** can do it, slowly, and it has an awkward failure case. **Sagas** do it as separate steps that can be undone. Both have lessons in part eight.
+
+The best answer is often to choose a key so that it seldom happens.
+
+## Reports go somewhere else
+
+"Total sales by region last year" does not belong on your live shards at all. Stream the changes into a [column store](/learn/databases/how-databases-store-data) and ask there. The answer will be a few minutes old, and nobody minds.
+
+<Note kind="trap" title="Page 1,000 of a sorted list">
+With 50 shards and 20 items to a page, page 1,000 needs the first 20,000 items from **each** shard. That is a million rows to show 20. Use a cursor instead: "the next 20 after this item". Each shard then sends at most 20.
+</Note>
+
+<Fold title="Go deeper: making wide questions less painful">
+When you must ask many shards, these help:
+
+- **A deadline.** Answer with whatever has arrived after 200 ms, and say that the results may be incomplete. Search engines do this.
+- **Hedged requests.** If a shard has not answered within its usual time, ask one of its copies as well, and use the first answer. Google described how this cuts the slow tail dramatically for only a few percent more work.
+- **Smaller groups.** Do not spread one large customer over all 500 shards. Give them 8. Then their queries ask 8.
+- **Prepared answers.** If the same wide question is asked again and again, compute it once a minute and store the result.
+</Fold>

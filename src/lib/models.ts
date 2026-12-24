@@ -100,3 +100,19 @@ export function play(story: (typeof STORIES)[number], level: (typeof LEVELS)[num
     end: ser ? 'B tries again, now counts 1 doctor, and stops. Somebody is still on call.' : 'Nobody is on call. Each change was fine alone, and they touched different rows, so nothing noticed.', broken: !ser,
   };
 }
+
+/** Worst case for a leaderless store: the write lands on the first live copies, the read asks the last ones. */
+export function quorum(up: boolean[], w: number, r: number) {
+  const live = up.flatMap((u, i) => (u ? [i] : []));
+  const wrote = live.length >= w ? live.slice(0, w) : null, read = live.length >= r ? live.slice(-r) : null;
+  return { wrote, read, fresh: !!wrote && !!read && read.some((i) => wrote.includes(i)) };
+}
+
+/** Share of new orders landing on each of four shards, and how many shards two common questions must visit. */
+export const SHARD_KEYS = {
+  'Customer': { load: [25, 26, 24, 25], one: 1, day: 4, say: 'Orders spread evenly, and each customer’s orders sit together. Reports about a day must ask everyone.' },
+  'Order date': { load: [0, 0, 0, 100], one: 4, day: 1, say: 'Every new order goes to the newest shard, while the other three sit idle. You bought four machines and use one.' },
+  'Country': { load: [58, 24, 11, 7], one: 1, day: 4, say: 'Countries are not the same size. The first shard is overloaded, and a large country cannot be split any further.' },
+  'Customer, one is huge': { load: [17, 49, 17, 17], one: 1, day: 4, say: 'The key was a good one until a giant arrived. Their orders all share one key, so they all share one shard.' },
+} as const;
+export type ShardKeyName = keyof typeof SHARD_KEYS;

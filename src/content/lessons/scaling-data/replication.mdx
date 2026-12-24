@@ -1,0 +1,102 @@
+---
+minutes: 11
+idea: "Keep the same data on several machines. One accepts changes, and the others copy it."
+recap:
+  - "Replication gives you safety, more reading power, and copies closer to people."
+  - "With one leader, all writes go to it and followers repeat them in the same order."
+  - "Asynchronous copying is quick but can lose the last moments. Synchronous copying is safer and slower."
+  - "Copies multiply reads, not writes, and they are not backups."
+quiz:
+  - q: "You add five read copies, but the leader is still overloaded by writes. Why?"
+    options:
+      - "Every copy must still perform every write, so copies add no writing capacity"
+      - "Five is too few"
+      - "The copies need to be larger"
+    why: "Replication shares out reading only. To share out writing, you must split the data."
+  - q: "The leader confirms a write and then burns down before any follower has received it. What was the setting?"
+    options:
+      - "Asynchronous replication"
+      - "Synchronous replication"
+      - "A nightly backup"
+    why: "With asynchronous copying, \"saved\" means saved on one machine. A synchronous follower would have had it too."
+  - q: "Someone runs DELETE without a WHERE. Do your three replicas save you?"
+    options:
+      - "No, they faithfully delete everything as well, within moments"
+      - "Yes, they keep the old data"
+      - "Yes, if they are asynchronous"
+    why: "Replicas copy mistakes too. Only a backup or a point-in-time restore takes you back."
+---
+
+A singer knows a song by heart. If the singer falls ill, the concert is over. So a second singer learns every song too, by listening closely and repeating.
+
+**Replication** is that second singer. The same data lives on several machines, always listening and repeating.
+
+## Three reasons to copy
+
+1. **Safety.** One machine dies, and the data still exists.
+2. **Reading power.** Ten copies can answer ten times as many questions.
+3. **Distance.** A copy in Mumbai answers people in Mumbai quickly.
+
+It helps to know which one you want, because each leads to a different setup.
+
+## One leader, many followers
+
+The most common design has a single **leader** (also called the primary). All changes go there. **Followers** (replicas) receive a stream of changes and repeat them in exactly the same order.
+
+<Scene d={`
+a: server 0,0 "Your app"
+l: db 4.6,0 "Leader"
+f: replica 9.4,-3.6 "Follower 1"
+g: replica 9.4,0 "Follower 2"
+h: replica 8,5.4 "Follower 3"
+a > l "write"
+l > f "copy the change"
+l > g "copy the change"
+l > h "copy the change"
+`} caption="Every change enters by one door. The followers replay the leader's log, so they all reach the same state." />
+
+What is sent? Usually the [write-ahead log](/learn/databases/how-databases-store-data) that the leader writes anyway. Sending the exact page changes is called **physical** replication. Sending "row 7 is now this" is **logical** replication. It works between different versions, and it can feed other systems too.
+
+## Wait, or carry on?
+
+When does the leader tell you "saved"?
+
+| | Asynchronous | Synchronous |
+|---|---|---|
+| The leader waits for | Nobody | At least one follower |
+| Speed | Quick | Slower, by one round trip |
+| Leader dies suddenly | The last moments may be lost | Nothing confirmed is lost |
+| Follower is slow or dead | No effect | Writes slow down or stop |
+
+A popular compromise is to have several followers and wait for **any one** of them. One slow machine then holds nobody up, and a confirmed write always exists in two places.
+
+Distance matters here. Waiting for a follower in the next building costs about 1 ms. Waiting for one across an ocean costs 80 ms or more, on every single write.
+
+## Sending reads to followers
+
+Most apps read far more than they write. So send writes to the leader and many of the reads to followers. This is usually the first big step in scaling a database, and it can carry you a very long way.
+
+There is a catch. Followers are always **slightly behind**, and that surprises people in interesting ways. It is important enough to have [its own lesson](/learn/scaling-data/replication-lag).
+
+<Note kind="trap" title="Replicas are not backups">
+A replica copies everything, including your mistakes. If you delete a table, it is gone everywhere within a second. You need both: replicas for when machines fail, and backups for when people do.
+</Note>
+
+## Adding a new follower
+
+A new machine cannot start from an empty disk and listen, because it has missed years of changes.
+
+1. Take a **snapshot** of the leader, and note its exact position in the log.
+2. Copy the snapshot to the new machine.
+3. Ask the leader for every change since that position.
+4. When it has caught up, start sending it reads.
+
+The same steps are used after a follower has been switched off for a while, except that it already knows its position.
+
+<Fold title="Think first: how many followers do you need?">
+Work backwards from your needs. Suppose you have 24,000 reads a second at peak, and one machine handles 10,000 comfortably.
+
+You need three machines to carry that. But one may fail at the busiest time, so plan for four. Do not count the leader as a reader if it is already busy with writes.
+
+And remember that each follower repeats all the writes. If writes alone use 60% of a machine, then each follower has only 40% left for reading. At that point, more followers bring less and less, and it is time to split the data.
+</Fold>
