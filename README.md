@@ -2,7 +2,7 @@
 
 A free system design course, from your first server to a billion users. Simple language, moving diagrams, simulators you can break, and a quiz in every lesson.
 
-The syllabus has 16 parts and 178 lessons. 58 are written: Foundations, APIs and communication, Scaling servers, Caching and CDNs, Databases, Scaling data, and the URL shortener case study. The site marks the rest as "Coming soon".
+The syllabus has 16 parts and 178 lessons. 69 are written: Foundations, APIs and communication, Scaling servers, Caching and CDNs, Databases, Scaling data, Queues and streams, and the URL shortener case study. The site marks the rest as "Coming soon".
 
 ## Run it
 

@@ -1,0 +1,106 @@
+---
+minutes: 9
+idea: "Some messages will never succeed. Try a few times, set them aside, tell a person, and keep the line moving."
+recap:
+  - "A temporary failure deserves another try. A permanent one does not."
+  - "Wait longer between tries, and add some randomness."
+  - "After a few tries, move the message to a dead-letter queue instead of blocking the others."
+  - "A dead-letter queue without an alert is a rubbish bin."
+quiz:
+  - q: "A message has a missing field, so it fails every time. What is this called?"
+    options:
+      - "A poison message"
+      - "A slow consumer"
+      - "A duplicate"
+    why: "Trying again cannot help, because nothing about the message will change. It must be set aside."
+  - q: "Which failure is worth retrying?"
+    options:
+      - "The database did not answer within two seconds"
+      - "The email address is not valid"
+      - "The order does not exist"
+    why: "A timeout often passes. The other two will be just as wrong in a minute."
+  - q: "You fixed the bug and have 40,000 dead letters. What should you do first?"
+    options:
+      - "Replay a handful, check the result, and then replay the rest slowly"
+      - "Replay all of them at full speed"
+      - "Delete them, since they are old"
+    why: "You make sure that the fix works, and you do not flood the system that has only just recovered."
+---
+
+A postal worker has a letter with an address that nobody can read. They try, ask a colleague, and try again. If they refused to touch any other letter until this one was solved, the whole town would be without post.
+
+So there is a shelf for impossible letters. Someone looks at it every day. Systems need that shelf too.
+
+## Two kinds of failure
+
+| Temporary | Permanent |
+|---|---|
+| The database is restarting | A required field is missing |
+| The other service is overloaded | The customer was deleted |
+| A network hiccup | A bug in your code |
+| **Try again** | **Trying again is pointless** |
+
+If you can tell them apart, do. Send the permanent ones straight to the shelf. When you are not sure, treat the failure as temporary, but with a limit.
+
+## Trying again, politely
+
+- **Wait longer each time.** 1 second, 2, 4, 8, and so on. This is **exponential backoff**.
+- **Add randomness**, called **jitter**. Otherwise a thousand failed messages all return at the same instant.
+- **Stop after a few tries**, perhaps five or ten.
+
+The message should wait **in the queue** with a delay, not inside a sleeping worker. A worker that sleeps for a minute is a worker you have lost.
+
+<Scene d={`
+q: queue 0,0 "Orders"
+w: worker 5,0 "Worker"
+r: clock 0,5.6 "Wait a while"
+d: store 10,0 "Dead letters" hot
+p: person 10,5.4 "You"
+q > w "order 81"
+w > r "failed, try later"
+r > q "order 81, try 2"
+w > d "failed 5 times"
+d > p "please look at this"
+`} caption="Order 81 gets five chances. Then it steps aside, the line moves on, and a person is told." />
+
+## The dead-letter queue
+
+A **dead-letter queue**, or DLQ, holds messages that have used up their tries. Keep with each one:
+
+- the original message, unchanged
+- the last error
+- how many times it was tried, and when
+- which version of the code failed
+
+That is usually enough to find the cause in minutes.
+
+Then **set an alert**. The normal number of dead letters is zero. If one appears, someone should know today. If a thousand appear within a minute, wake someone up.
+
+## In a log, one bad event blocks the lane
+
+In Kafka, a reader moves forward through a partition in order. It cannot skip event 500 and return to it later. If 500 is poison, everything behind it waits.
+
+So copy the bad event to a separate topic, for retries or for dead letters, and move the bookmark on. You give up strict order for that one key. If order truly matters, also park the later events with the same key, until the first one is solved.
+
+## Playing them again
+
+You have fixed the bug. Now bring the messages back, with care:
+
+1. **Try five.** Look at the results.
+2. **Go slowly.** The rest of the system is still serving customers.
+3. **Expect repeats.** Some may have half succeeded before. Your work is [idempotent](/learn/async/delivery-guarantees), isn't it?
+4. **Ask whether they still make sense.** A "your taxi has arrived" message from yesterday should be dropped, not delivered.
+
+Build this replay tool **before** you need it. At three in the morning, nobody writes good scripts.
+
+<Note kind="trap" title="When everything fails at once">
+If the database is down, **every** message fails, and in ten minutes a million healthy messages have moved to the dead-letter queue. If most messages are failing, the messages are not the problem. Stop taking new ones, wait, and test with one at a time. This is a **circuit breaker** for consumers.
+</Note>
+
+<Fold title="Think first: how many tries, and over how long?">
+Start from how long your dependencies are usually broken. If the payment service has outages of about 20 minutes, then five tries within 30 seconds are useless. All of them fall inside the outage.
+
+Backing off from 1 second and doubling, with ten tries, covers about 17 minutes in total: 1 + 2 + 4 + … + 512 = 1,023 seconds. Twelve tries cover more than an hour.
+
+Now look from the other side. For how long is the job still useful? A login code dies after ten minutes. An invoice can wait two days. The right schedule lies between "longer than a normal outage" and "shorter than it stays useful".
+</Fold>

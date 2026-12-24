@@ -1,0 +1,116 @@
+---
+minutes: 12
+idea: "Instead of asking questions about a finished pile of data, keep the answer up to date as each event passes by."
+recap:
+  - "A window cuts an endless stream into pieces that you can add up."
+  - "Use the time when an event happened, not the time when it arrived."
+  - "A watermark is a guess that everything up to a certain time has arrived."
+  - "State must be saved in checkpoints, so that a crash does not lose the count."
+quiz:
+  - q: "A phone in a tunnel sends its events 10 minutes late. Which time should put them in the right window?"
+    options:
+      - "Event time, when they happened"
+      - "Processing time, when they arrived"
+      - "The server's start time"
+    why: "The report is about when people did things. Arrival time would show a false burst when the train leaves the tunnel."
+  - q: "What does a watermark of 10:05 say?"
+    options:
+      - "'\"I do not expect any more events from before 10:05\"'"
+      - "'\"The server clock shows 10:05\"'"
+      - "'\"All events after 10:05 are wrong\"'"
+    why: "It lets the system close windows and give answers. It is an estimate, so a rule for late events is still needed."
+  - q: "Which question needs a session window?"
+    options:
+      - "How long do people stay on the site in one visit?"
+      - "How many orders arrive each minute?"
+      - "What is the total since midnight?"
+    why: "A visit has no fixed length. It ends after a period of silence, and that is exactly how a session window works."
+---
+
+You can count the cars on a road in two ways. Film it all day and count in the evening. Or stand there with a clicker and always know the number so far.
+
+The first is **batch processing**. The second is **stream processing**.
+
+## When is it worth it?
+
+When an answer loses its value quickly:
+
+- "This card was used in two countries within five minutes"
+- "Orders have dropped by half since 14:02"
+- "These songs are popular right now"
+- "Your driver is two minutes away"
+
+If the answer is read once a week, use batch. It is simpler.
+
+## Cutting up the endless
+
+A stream never ends, so "count the orders" has no answer. "Count the orders **each minute**" does. The piece of time is a **window**.
+
+| Window | Meaning | Example |
+|---|---|---|
+| Tumbling | Fixed blocks, one after another | Orders per minute |
+| Sliding | Always the last N minutes | Failed logins in the last 5 minutes |
+| Session | Ends after a silence | One person's visit |
+
+## Two clocks
+
+Every event has two times: when it **happened** and when it **arrived**. Usually they are a second apart. But phones lose connection, and servers have delays.
+
+<Scene d={`
+a: phone 0,0 "At home"
+b: phone 0,4.6 "In a tunnel"
+s: service 5.4,0 "Stream processor"
+w: store 10.4,0 "Window 10:00 to 10:01"
+a > s "click at 10:00:10"
+s > w "count: 1"
+b > s "click at 10:00:20, sent 10:08"
+s > w "count: 2, corrected"
+`} caption="The second click belongs to 10:00, although it arrived eight minutes later." />
+
+Count by **event time**. If you count by arrival, a repaired network looks like a sudden rush, and replaying yesterday's events would put them all into today.
+
+## When is a window finished?
+
+If events can be late, when may you publish the number for 10:00? Wait for ever, and there is no answer. Do not wait, and it may be wrong.
+
+A **watermark** is the system's estimate: "I believe that I have seen everything up to 10:01". It might be calculated as "the newest event time seen, minus 30 seconds". When the watermark passes the end of a window, the window closes.
+
+What about events that are later still? You choose:
+
+- drop them, and count how many
+- publish a corrected result
+- send them to a side output and repair the numbers at night
+
+This is a trade between **quick** and **complete**. Many dashboards show an early number first and correct it afterwards.
+
+## State, and not losing it
+
+To count, a processor must **remember** the count so far. This is its **state**, and it can be huge: one number for each user for each window.
+
+If the machine crashes, is the count gone? Systems save regular **checkpoints**: the state and the position in the input, **together**. After a crash, they load the last checkpoint, go back to that position and replay the events since. This is why streams are usually read from a [log such as Kafka](/learn/async/kafka), which can be rewound.
+
+## Joining two streams
+
+Match each ad **click** with the ad **view** that came before it. You must remember views until a click might arrive. For how long? Decide on a limit, such as one hour. Without one, the state grows until the machine is full.
+
+## Tools
+
+**Apache Flink** is powerful and handles time and state very well. **Kafka Streams** is a library inside your own Java service. **Spark Structured Streaming** works in tiny batches. Streaming databases such as **Materialize** and **RisingWave** let you write plain SQL and keep the result up to date.
+
+<Note kind="trap" title="Reaching for it too early">
+A query that runs every minute, "count the orders of the last five minutes", serves many products very well. It is easy to write, test and repair. Choose real streaming when a minute is too slow, or when repeating the whole query costs too much.
+</Note>
+
+<Fold title="Practice: detect a stolen card used in two cities">
+**Key:** the card number, so that all events of one card meet on the same machine.
+
+**State for each card:** the place and time of the last payment.
+
+**For each event:** calculate the distance and the time since the last one. If a person would have to travel faster than 900 km/h, raise an alarm. Then remember the new place.
+
+**Details that matter:**
+- Compare **event** times, since payments may arrive out of order.
+- Forget cards that have been silent for a day, so that the state stays small.
+- Online payments have no place, so skip them.
+- The alarm must arrive within about 100 ms to stop the payment. That is a tight budget, and it decides where the state may live: in memory, beside the code.
+</Fold>

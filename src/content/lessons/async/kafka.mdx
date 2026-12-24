@@ -1,0 +1,123 @@
+---
+minutes: 13
+idea: "Kafka is not a queue that empties. It is a diary that everyone can read at their own speed, and read again."
+recap:
+  - "A topic is split into partitions, and order is kept only within one partition."
+  - "Events with the same key go to the same partition."
+  - "Each group keeps its own bookmark, called an offset, and reading deletes nothing."
+  - "Within a group, one partition has one reader, so partitions limit how far you can scale."
+quiz:
+  - q: "A topic has 6 partitions, and your group has 9 consumers. What do the extra three do?"
+    options:
+      - "Nothing. They stand by in case another one fails"
+      - "They speed up reading by half"
+      - "They read the events a second time"
+    why: "A partition is given to only one consumer in the group. To use nine, you need at least nine partitions."
+  - q: "A bug corrupted your search index yesterday. The events are kept for a week. How do you repair it?"
+    options:
+      - "Fix the bug, move the bookmark back two days and read the events again"
+      - "Ask the producers to send everything again"
+      - "It cannot be repaired"
+    why: "Replaying is the great strength of a log. In an ordinary queue, the messages would be gone."
+  - q: "Which key keeps all events of one order in the right sequence?"
+    options:
+      - "The order ID"
+      - "A random value"
+      - "The current time"
+    why: "The same key always goes to the same partition, and order is kept inside a partition."
+---
+
+A queue is like a pile of letters. You take one, deal with it, and it is gone. A **log** is like a ship's diary. Entries are added at the end and never changed. The captain reads from page 80, a historian from page 1, and neither disturbs the other.
+
+**Apache Kafka** is the best-known log of this kind.
+
+## The parts
+
+- **Topic**: a named diary, such as `orders`
+- **Partition**: a topic is cut into several diaries, so that many machines can share the work
+- **Offset**: the page number of an event inside its partition
+- **Consumer group**: a team of readers with a shared set of bookmarks
+
+Try it. Send some events, let the group read, change the number of readers, and rewind.
+
+<Sim name="log-tape" />
+
+## Keys and order
+
+Kafka promises order **within one partition**, and not across the whole topic.
+
+An event may carry a **key**. The same key always lands in the same partition. With the order ID as its key, "placed", "paid" and "shipped" for order 7 can never overtake each other. Different orders are spread around, and that is fine, since nobody cares whether order 7 was before order 8.
+
+Without a key, events are simply spread out.
+
+## Groups and bookmarks
+
+<Scene d={`
+p: server 0,0 "Producers"
+t: store 4.8,0 "Topic: orders"
+a: worker 10,-3.6 "Group: billing, at 812"
+b: worker 10,0 "Group: search, at 809"
+c: worker 8.4,5.4 "Group: reports, at 14"
+p > t "add to the end"
+t ~ a
+t ~ b
+t ~ c
+`} caption="Three groups read the same events. The reports team is far behind, and that bothers nobody else." />
+
+Within a group, each partition has exactly **one** reader. So the number of partitions is the most readers you can use. If a reader dies, its partitions are given to the others. This is a **rebalance**, and it causes a short pause.
+
+The distance between a bookmark and the end is the **consumer lag**. It is the number to watch.
+
+## Why is it so fast?
+
+Kafka can handle millions of events a second on modest hardware. There is no magic:
+
+- It only **adds to the end** of files, which disks love.
+- It sends events in **batches**, often compressed.
+- It lets the operating system copy data from disk to network almost directly.
+- It does not track each message. A group needs only one number for each partition.
+
+## How long are events kept?
+
+Reading deletes nothing. Events go when they are old, for example after 7 days, or when the topic reaches a certain size.
+
+There is also **compaction**, which keeps the **latest** event for each key for ever. A compacted topic of customer addresses is a complete table of current addresses, and a new service can build its own copy by reading from the start.
+
+## Not losing anything
+
+Each partition has copies on several brokers, usually three, with one leader. For data that matters:
+
+```text
+replication.factor  = 3      three copies
+min.insync.replicas = 2      at least two must have it
+acks                = all    the producer waits for them
+```
+
+With this, one broker can die and nothing that was confirmed is lost.
+
+## Queue or log?
+
+| | Queue | Log |
+|---|---|---|
+| After reading | Deleted | Kept |
+| Several teams | Need a copy each | Read the same one |
+| Replay | No | Yes |
+| Order | Usually loose | Strict within a partition |
+| One slow message | Others overtake it | Holds up its whole partition |
+| Good for | Jobs | Events, streams, history |
+
+<Note kind="trap" title="Too few, or too many partitions">
+You can add partitions later, but keys then move to other partitions, and order across the change is lost. So start with somewhat more than you need. A few dozen is common for a busy topic. Do not start with thousands, since each one costs memory and time during recovery.
+</Note>
+
+<Note title="Do you need Kafka?">
+If you want to run background jobs, a simple queue is easier in every way. Choose a log when several teams need the same events, when replay matters, or when the flow is enormous. Similar systems include Redpanda, Apache Pulsar, Amazon Kinesis and Google Pub/Sub.
+</Note>
+
+<Fold title="Practice: how many partitions?">
+You expect 60 MB each second at peak. In a test, one consumer handles 4 MB a second, because it writes to a database.
+
+You need 60 ÷ 4 = 15 consumers at the same time, so at least 15 partitions. Leave room for growth and for catching up after a failure, so double it: about **30**.
+
+Now check the other limit. Will the database survive 30 writers? Often the honest answer is no, and the partition count was never the bottleneck. Writing in batches of 500 rows may raise each consumer to 40 MB a second, and then 6 partitions would do.
+</Fold>

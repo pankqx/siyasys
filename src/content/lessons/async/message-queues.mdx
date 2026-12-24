@@ -1,0 +1,127 @@
+---
+minutes: 11
+idea: "A queue keeps each job until a worker says \"finished\". If the worker disappears, someone else gets the job."
+recap:
+  - "A producer adds messages, a consumer takes them, and each message is handled by one worker."
+  - "The worker confirms with an acknowledgement after the work, not before."
+  - "A visibility timeout returns the job if the worker goes silent, so set it longer than the work takes."
+  - "Watch the age of the oldest message. It tells you more than the length of the queue."
+quiz:
+  - q: "A worker takes a message and crashes halfway. What happens in a well-designed queue?"
+    options:
+      - "After a while, the message appears again and another worker takes it"
+      - "The message is lost"
+      - "The whole queue stops"
+    why: "Without an acknowledgement, the queue assumes that the work was not done. This is the heart of its safety."
+  - q: "The visibility timeout is 30 seconds, but some jobs take 2 minutes. What do you see?"
+    options:
+      - "The same job is run by several workers at once"
+      - "Long jobs are finished faster"
+      - "Nothing unusual"
+    why: "After 30 seconds, the queue believes that the worker has died and hands the job to someone else. Extend the timeout while working."
+  - q: "Why put a photo's address in the message instead of the photo?"
+    options:
+      - "Queues are built for small messages, and large ones make them slow and costly"
+      - "Photos cannot be sent over a network"
+      - "Workers cannot read photos"
+    why: "Keep the large file in object storage and pass a claim ticket. Many queues also have a limit, such as 256 KB or 1 MB."
+---
+
+In a busy restaurant kitchen, order slips hang on a rail. A cook takes one, prepares the dish, and only then spikes the slip. If a cook faints, the slip is still on the counter, and somebody else picks it up. No dinner is forgotten.
+
+That rail is a **message queue**.
+
+## The words
+
+- **Producer**: writes the message, like the waiter
+- **Queue** or **broker**: keeps it safely
+- **Consumer** or **worker**: does the work
+- **Acknowledgement**, or ack: "this is finished, you may throw it away"
+
+Each message goes to **one** worker. To finish sooner, add more workers.
+
+## The life of a message
+
+<Scene d={`
+p: server 0,0 "Producer"
+q: queue 5,0 "Queue"
+a: worker 10,0 "Worker A" dead
+b: worker 5,5.6 "Worker B"
+p > q "resize photo 42"
+q > a "here you are"
+a x q
+q > b "A is silent, so you do it"
+b > q "ack, finished"
+`} caption="A message leaves the queue only after an acknowledgement. Worker A never sent one, so B gets the job." />
+
+1. The producer sends a message, and the queue saves it on several machines.
+2. A worker takes it. The message is now **hidden** from others, not deleted.
+3. The worker finishes and sends an ack. Now it is deleted.
+4. If no ack arrives in time, it becomes visible again.
+
+The waiting time in step 4 is called the **visibility timeout**.
+
+- Too **short**, and slow jobs run twice.
+- Too **long**, and a job waits for ages after a crash.
+
+Set it to a few times the usual duration. For jobs that vary a lot, let the worker extend it regularly: "I am still busy".
+
+## Ack after the work
+
+```js
+for await (const msg of queue.receive()) {
+  try {
+    await resizePhoto(msg.body.photoId);
+    await msg.ack();      // only now is it safe to forget
+  } catch (err) {
+    await msg.retryLater();
+  }
+}
+```
+
+If you ack **before** the work and crash, the job is gone. If you ack **after** and crash just before the ack, it runs twice. Twice is nearly always better, so make the work safe to repeat, just as with [idempotent requests](/learn/apis/idempotency).
+
+## What to put in a message
+
+Keep it small: what happened, which thing, and when.
+
+```json
+{ "type": "photo.uploaded", "photoId": "p_42", "at": "2026-05-04T10:12:00Z", "version": 1 }
+```
+
+Do not put the photo itself inside. Store it, and send its address. This is called the **claim check** pattern, like a ticket for your coat.
+
+Add a **version**, because messages written by yesterday's code will be read by today's.
+
+## How many workers?
+
+The [sums](/learn/foundations/latency-and-throughput) are pleasantly simple.
+
+```text
+workers needed = messages per second × seconds per message
+200 messages/s × 0.5 s = 100 busy workers
+```
+
+Add some spare, otherwise a small rush never drains. And remember what the workers use: a hundred of them may open a hundred database connections.
+
+## What to watch
+
+- **Age of the oldest message.** "Jobs wait 40 minutes" is something you can act on. "The queue holds 12,000" may be good or bad.
+- **Incoming against finished.** Which is larger?
+- **How many fail and are retried.**
+
+Scale the workers by age or length of the line, not by processor use. A worker that waits for a slow service has an idle processor and a growing queue.
+
+<Note title="Which one?">
+**Amazon SQS** and **Google Cloud Tasks** are managed and simple. **RabbitMQ** offers clever routing and priorities. **Redis** with a library such as BullMQ or Sidekiq is pleasant for apps that already use Redis. **Kafka** is a different animal, a log rather than a queue, and it has [its own lesson](/learn/async/kafka).
+</Note>
+
+<Note kind="trap" title="One queue for everything">
+A customer exports a million rows, and now every password-reset email waits behind it. Use separate queues for urgent and slow work, each with its own workers.
+</Note>
+
+<Fold title="Think first: what happens when you deploy new workers?">
+Old workers are told to stop. If they stop instantly, their half-finished jobs are abandoned and must wait for the timeout before anyone repeats them.
+
+Do it gently. On the stop signal, take **no new messages**, finish the current one, ack it, and then exit. This is called a graceful shutdown. Give it a limit, since a job of two hours cannot hold up a deploy. For such long jobs, save progress along the way, so that the next worker continues instead of starting again.
+</Fold>
