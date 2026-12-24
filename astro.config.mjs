@@ -3,9 +3,10 @@ import mdx from '@astrojs/mdx';
 import preact from '@astrojs/preact';
 import sitemap from '@astrojs/sitemap';
 
-// Set SITE_URL in the host's settings once the site has a domain.
-// The sitemap and canonical links are only produced when it is known.
-const site = process.env.SITE_URL || undefined;
+// The sitemap and canonical links need the public address. Vercel provides it, also for a custom domain.
+// On another host, set SITE_URL in its settings.
+const live = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+const site = process.env.SITE_URL || (live ? `https://${live}` : undefined);
 
 export default defineConfig({
   site,
