@@ -1,0 +1,118 @@
+---
+minutes: 10
+idea: "Everyone in the company wants to tell people something. One service makes sure that it arrives, once, at a good time and only if it is wanted."
+recap:
+  - "Producers say what happened. The service decides who hears of it, how and when."
+  - "Preferences and quiet hours are checked just before sending, not when the message is created."
+  - "Each channel has its own queue, so a slow provider does not hold up the others."
+  - "Send important messages first, and bundle the rest. Too many messages are the quickest way to be switched off."
+quiz:
+  - q: "Why does each channel get its own queue?"
+    options:
+      - "If the SMS provider is slow, push messages and emails still go out"
+      - "So that messages are shorter"
+      - "Because queues are free"
+    why: "It is a bulkhead. Shared workers would all be waiting for the slow provider, and everything would stop."
+  - q: "The same event arrives twice. How do you prevent two messages?"
+    options:
+      - "With a key from event, person and channel that may be used only once"
+      - "By waiting a minute"
+      - "By sending no message"
+    why: "Before sending, the worker tries to store the key. If it already exists, somebody has done the job."
+  - q: "A provider answers that a device token is no longer valid. What do you do?"
+    options:
+      - "Delete the token"
+      - "Try again later"
+      - "Send an SMS to everyone"
+    why: "The app has been removed or the phone replaced. Further attempts are useless, and providers dislike senders who keep trying."
+---
+
+In a large family, everybody calls Grandma directly: about the birthday, the weather, a photo of the cat. After 14 calls in one day, she pulls out the plug. Then comes the one call that mattered.
+
+It is the same in companies. The order team, marketing and security all send messages. Without a common place, people get nine a day and switch off **everything**.
+
+## Requirements
+
+- Channels: push on the phone, email, SMS, messages within the app.
+- 100 million messages a day, and peaks when something big happens.
+- Security codes within seconds. The weekly newsletter by this evening.
+- People decide what they want to receive.
+- Nothing twice.
+
+## The way of a message
+
+<Scene d={`
+o: service 0,0 "Orders"
+n: server 4.6,0 "Notifications: who, how?"
+p: queue 9.4,-3.8 "Push queue"
+e: queue 9.4,0 "Email queue"
+s: queue 7.8,5.4 "SMS queue"
+x: phone 14,0 "Person"
+o > n "order 81 shipped"
+n ~ p
+n ~ e
+n ~ s
+e ~ x "through a provider"
+`} caption="Orders only says what happened. Everything about people, wording and channels is decided in one place." />
+
+1. A service reports: `order.shipped`, person 7, order 81. **No** finished text, and no channel.
+2. The notification service looks for the rule: this event → push, and email if there is no app.
+3. It checks **preferences**.
+4. It makes the text from a **template** in the person's language.
+5. It puts a job into the queue of each channel.
+6. Workers send it through a provider: Apple's APNs, Google's FCM, an email service, an SMS service.
+7. The result comes back later, often by [webhook](/learn/apis/webhooks): delivered, refused, opened.
+
+## Preferences
+
+```text
+person 7:  orders → push + email    marketing → none    quiet 22:00–07:00 Europe/Paris
+```
+
+Check them **just before sending**. If someone unsubscribes, they do not want to get three more that were already in the queue.
+
+Some messages may not be switched off, such as "Your password was changed". Keep this list **very short**. Otherwise, every department will find that its message is essential.
+
+During quiet hours, hold messages back until the morning. Except for the code that somebody is waiting for at this moment.
+
+## Not twice
+
+Everything in front of this service delivers [at least once](/learn/async/delivery-guarantees). So before sending, store a key: `evt_9f2 : person 7 : push`. If it already exists, do nothing.
+
+A small gap remains: the worker sends, and crashes before it notes that. Many providers accept an idempotency key of their own. Use it. If not, decide: for a security code, rather twice. For "You have won!", rather not at all.
+
+## Important first
+
+Use separate queues for each priority: **now** (codes, warnings), **soon** (shipping, answers), **sometime** (newsletter). A newsletter to 50 million people must never stand in front of a sign-in code.
+
+For the big campaigns, slow down on purpose. If 50 million people receive a push message at the same second, 5 million tap on it. You have started a [DDoS attack](/learn/security/ddos) on yourself. Spread it over an hour.
+
+## Fewer is better
+
+- **Bundle**: "Ana and 14 others like your photo", instead of 15 messages. Wait a few minutes to see whether more comes.
+- **A limit for each person**: no more than, say, three a day that are not urgent. Choose the most important.
+- **Notice** whether they have already seen it in the app. Then do not send it.
+
+## When providers fail
+
+Have a second one for important channels, above all for SMS, and switch with a [circuit breaker](/learn/reliability/circuit-breakers). Repeat with growing pauses, but only while it still makes sense. A code that arrives after 20 minutes only confuses, so give every message an **expiry time**.
+
+Email has a special feature: **reputation**. Those who write to many dead addresses land in the spam folder, with everything they send. Remove bounced addresses, and send newsletters from a different domain than invoices.
+
+<Note kind="trap" title="A test to everyone">
+Sooner or later, somebody sends "test test 123" to four million people. It has happened to very large brands. In test environments, allow only addresses from a list. For large mailings, require a second person, and show the **number** of recipients in big figures before the button.
+</Note>
+
+<Fold title="Practice: 'your team has scored', to 10 million people within 10 seconds">
+**10 million in 10 seconds** is a million a second. The normal path, with a lookup of preferences and a template for each person, would take minutes.
+
+**Prepare what can be prepared.** Before the match, build the list of recipients: who follows this team, wants goals, and has which device? Divide it into 10,000 packages of 1,000 devices, and store them.
+
+**At the goal**, make one text for each language. That is about 40, not 10 million. Put 10,000 jobs into the queue: "package 17, text goal-1-0". Two hundred workers, each with many open connections, send them.
+
+**Topics** are even simpler. Devices subscribe to `team-7` with the provider, and you send **one** message. The provider does the distribution. You lose fine control over individuals, but for goals that is acceptable.
+
+**If someone unsubscribed an hour ago?** Apply changes to the packages as they come in, or accept it and check for this one case in the app.
+
+**And if the goal is cancelled?** Give each message about the match the same collapse key. A new one then **replaces** the old one on the screen instead of adding another. Sometimes the best message is one that quietly corrects itself.
+</Fold>

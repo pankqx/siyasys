@@ -1,0 +1,130 @@
+---
+minutes: 11
+idea: "Turn a place on Earth into a square with a name, and \"what is near me?\" becomes an ordinary lookup."
+recap:
+  - "Two separate indexes for latitude and longitude help little. You need one that keeps neighbours together."
+  - "Geohash uses fixed squares, a quadtree adapts to the density, and S2 and H3 respect the shape of the Earth."
+  - "Always search the neighbouring cells too, and then check the real distance."
+  - "Moving things belong in memory, with an expiry time, not in the main database."
+quiz:
+  - q: "You stand at the edge of a cell. Why is searching only this cell not enough?"
+    options:
+      - "The nearest café may be five metres away in the next cell"
+      - "The cell could be empty"
+      - "Cells are round"
+    why: "Borders are invisible to people. So always take the neighbours as well, and afterwards calculate the exact distance."
+  - q: "What is the advantage of a quadtree over fixed squares?"
+    options:
+      - "It has small cells in dense cities and large ones over the sea"
+      - "It needs no memory"
+      - "It is always round"
+    why: "Fixed squares hold either 5,000 cafés downtown or none in the desert. The tree splits only where there is much to hold."
+  - q: "500,000 drivers report their place every 4 seconds. Where do you store it?"
+    options:
+      - "In memory, always overwriting the last value"
+      - "As a new row in the main database each time"
+      - "In a file"
+    why: "That is 125,000 writes a second, and each is worthless after a few seconds. If you need the history, send it into a stream beside this."
+---
+
+You are looking for a café nearby. You could take the list of all 200 million places in the world, calculate the distance to each, and sort. You would find it, and starve in the process.
+
+Or you go out of the door and look only at your own neighbourhood.
+
+## Why ordinary indexes do not help
+
+```sql
+WHERE lat BETWEEN 48.85 AND 48.87 AND lon BETWEEN 2.33 AND 2.36
+```
+
+An index on `lat` finds a **strip around the whole Earth**: Paris, but also parts of Canada and Mongolia. Millions of rows, of which you need fifty. A [B-tree](/learn/databases/indexes) sorts along **one** line, and the Earth has two dimensions.
+
+So we need a way to turn two numbers into one, so that what is near on the map is usually also near in the list.
+
+## Geohash: names for squares
+
+Divide the world into 32 fields, and give each a letter or digit. Divide each field again. The longer the name, the smaller the square.
+
+| Geohash | Size |
+|---|---|
+| `u` | 5,000 km |
+| `u09` | 156 km |
+| `u09tv` | 4.9 km |
+| `u09tvw` | 1.2 × 0.6 km |
+| `u09tvw0f` | 38 × 19 m |
+
+Paris begins with `u09`. "Near me" becomes "begins with `u09tvw`". That is an ordinary text search, which every database does quickly. Beautifully simple.
+
+**The catch:** two houses on opposite sides of a border can have completely different names. So **always search the 8 neighbours as well**.
+
+## Quadtree: squares that adapt
+
+<Sim name="nearby" />
+
+Begin with one large square. If it holds more than, say, 100 places, divide it into four. Repeat this. In the city, you get tiny squares, and over the ocean, one enormous one.
+
+It lies in memory. 200 million places need a few gigabytes, and building takes some minutes. It suits places that seldom move.
+
+## S2 and H3
+
+The Earth is a ball. Squares on a flat map are smaller near the poles than at the equator.
+
+- **S2**, from Google, projects the ball onto a cube and numbers the cells along a curve that keeps neighbours close.
+- **H3**, from Uber, uses **hexagons**. All six neighbours are equally far away, which is ideal for prices or demand in each area.
+
+In PostgreSQL, **PostGIS** offers all this ready-made, with an R-tree. For most products, it is the best start:
+
+```sql
+SELECT name FROM places
+WHERE ST_DWithin(position, ST_MakePoint(2.35, 48.86)::geography, 800)
+ORDER BY position <-> ST_MakePoint(2.35, 48.86)::geography LIMIT 20;
+```
+
+## Two steps, always
+
+1. **Coarse**: which cells touch my circle? Fetch everything in them.
+2. **Fine**: calculate the true distance for these few hundred, and sort.
+
+If there are too few results, take larger cells and repeat.
+
+## When things move
+
+<Scene d={`
+d: crowd 0,0 "Drivers, every 4 s"
+g: gate 4.8,0 "Location service"
+m: cache 9.8,0 "Cells, in memory" hot
+r: phone 9.8,5.6 "Passenger"
+h: queue 4.2,5.6 "Stream, for history"
+d ~ g "I am here"
+g ~ m "moved to another cell"
+r > m "who is near?"
+m > r "7 drivers"
+g ~ h
+`} caption="Only the newest place counts, and it lives in memory. The history goes its own way." />
+
+500,000 drivers × every 4 seconds = 125,000 updates a second. Do not write them into the main database.
+
+- Keep in memory, for each cell, a set of drivers, and for each driver, the current cell. Often they are still in the same one, and then nothing needs to change.
+- Every entry **expires** after about 15 seconds. Whoever goes silent disappears by themselves.
+- Divide the machines by **region**. Nearly every question concerns one place.
+- If a machine is lost, nothing needs restoring. After 4 seconds, everyone has reported again.
+
+<Note kind="trap" title="As the crow flies">
+The driver is 200 metres away, on the other side of the river. The next bridge is 4 kilometres off. For cafés, the straight line is good enough. For drivers, take the 20 nearest by straight line and then calculate the real **travel time** for them only.
+</Note>
+
+<Note kind="trap" title="Places are private">
+If an app says that another user is "430 metres away", someone can measure this from three points and find their front door. This has happened with dating apps. Round to coarse steps, calculate from the **centre of a cell**, and do not give out precise values.
+</Note>
+
+<Fold title="Practice: 'warn me when I pass a pharmacy'">
+This is the search turned around. Before, the person asked, and the places stood still. Now **thousands of areas** are waiting, and a person moves through them. It is called **geofencing**.
+
+**Naive:** with each movement, compare all 50,000 areas. With a million people, it is hopeless.
+
+**Better:** write down for each **cell** which areas touch it. If a person moves, look up only their cell, compare two or three areas exactly, and done.
+
+**Only at the border.** You want one message when somebody enters, not one every 4 seconds. So remember for each person which areas they are in, and report only changes. And because GPS wobbles by 20 metres, somebody at the edge would "enter" and "leave" constantly. Use two borders: in at 100 metres, out only at 150. It is the thermostat's old trick, called **hysteresis**.
+
+**On the device.** Phones can watch about 20 areas by themselves, hardly using any battery. So send the phone the 20 nearest, and new ones only when it has travelled further. Then the server knows nothing about each step, which is cheaper, and also more decent.
+</Fold>

@@ -269,3 +269,34 @@ export function lookupUser(input: string, safe: boolean) {
   const leak = /'\s*or\s+('?)(\w+)\1\s*=\s*'?\2('?\s*--.*)?$/i.test(input), error = !leak && (input.split("'").length - 1) % 2 === 1;
   return { before: `${start}'`, input, after: "';", rows: leak ? PEOPLE : error ? [] : same, error, leak };
 }
+
+/** 41 bits of milliseconds since 2020, 10 bits of machine, 12 bits of counter. */
+export function snowflake(ms: number, machine: number, seq: number) {
+  const id = (BigInt(ms - Date.UTC(2020, 0, 1)) << 22n) | (BigInt(machine) << 12n) | BigInt(seq);
+  return { id: id.toString(), bits: id.toString(2).padStart(64, '0') };
+}
+
+export const WORDS: [string, number][] = [['cat videos', 9.1e6], ['calendar', 7.4e6], ['calculator', 6.9e6], ['cake recipe', 3.2e6], ['camera', 2.8e6], ['cardboard castle', 4e4], ['car rental', 2.1e6], ['castle hotel', 3.1e5], ['weather', 1.4e7], ['weather tomorrow', 8.8e6], ['wedding cake', 9.4e5], ['web design', 1.2e6], ['system design', 2.6e6], ['system font', 1.9e5], ['sunset time', 1.1e6], ['sushi near me', 4.7e6], ['translate', 1.2e7], ['train times', 3.9e6], ['tea house', 2.4e5], ['map', 1.1e7], ['marathon', 8e5], ['mango lassi', 3.6e5]];
+/** Follows a prefix through the letters, and returns the four most popular searches below it. */
+export function suggest(prefix: string) {
+  const p = prefix.trimStart().toLowerCase(), below = WORDS.filter(([w]) => w.startsWith(p));
+  let depth = p.length; while (depth && !WORDS.some(([w]) => w.startsWith(p.slice(0, depth)))) depth--;
+  return { depth, below: below.length, top: [...below].sort((a, b) => b[1] - a[1]).slice(0, 4) };
+}
+
+type Point = { x: number; y: number };
+/** 160 cafés: most of them downtown, the rest scattered. */
+export const CAFES: Point[] = Array.from({ length: 160 }, (_, i) => {
+  const a = hash(`cafe a${i}`), b = hash(`cafe b${i}`);
+  if (i % 4 === 0) return { x: a * 0.98 + 0.01, y: b * 0.98 + 0.01 };
+  const d = 0.24 * b ** 1.4; return { x: 0.42 + d * Math.cos(a * 6.283), y: 0.4 + d * Math.sin(a * 6.283) };
+});
+export type Cell = Point & { s: number; n: number };
+/** Splits a square into four whenever it holds more than `cap` points. */
+export function quadtree(points: Point[], cap: number, x = 0, y = 0, s = 1): Cell[] {
+  if (points.length <= cap || s <= 1 / 64) return [{ x, y, s, n: points.length }];
+  const h = s / 2;
+  return [[0, 0], [1, 0], [0, 1], [1, 1]].flatMap(([i, j]) => quadtree(points.filter((p) => +(p.x >= x + h) === i && +(p.y >= y + h) === j), cap, x + i * h, y + j * h, h));
+}
+/** Does a circle around `me` reach into this cell? */
+export const touches = (c: Cell, me: Point, r: number) => Math.hypot(me.x - Math.min(c.x + c.s, Math.max(c.x, me.x)), me.y - Math.min(c.y + c.s, Math.max(c.y, me.y))) <= r;

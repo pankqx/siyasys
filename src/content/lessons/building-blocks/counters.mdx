@@ -1,0 +1,135 @@
+---
+minutes: 9
+idea: "Adding one is the simplest thing in the world, until a million people do it to the same number in the same minute."
+recap:
+  - "One row can only be changed by one at a time, so a popular counter becomes a queue."
+  - "Divide it into many small counters, or collect in memory and write totals."
+  - "Whether somebody has liked is a fact and must be right. How many have is a number, and may be rough."
+  - "Unique visitors are counted with HyperLogLog, in about 12 KB, whatever the number."
+quiz:
+  - q: "Why is one database row slow for 20,000 likes a second?"
+    options:
+      - "Each change must wait until the one before has released the row"
+      - "Rows are limited to 1,000 values"
+      - "The number becomes too large"
+    why: "With perhaps 1 ms for each change, about 1,000 a second is the limit, however strong the machine is."
+  - q: "A counter has 50 parts. How do you read the total?"
+    options:
+      - "Add up the 50 parts, and keep the result in a cache for a few seconds"
+      - "Multiply one part by 50"
+      - "Read the largest part"
+    why: "Reading is now more expensive than before. But a total that is a few seconds old bothers nobody, so it is seldom calculated."
+  - q: "You want to know how many different people have seen a video. Why not simply add 1 for each view?"
+    options:
+      - "One person can watch it ten times"
+      - "Views cannot be counted"
+      - "It would use too much memory"
+    why: "Different people means that you must recognise repeats. HyperLogLog does this approximately, without storing everybody."
+---
+
+At a stadium entrance stands one guard with a hand counter. Click, click, click. With 100 visitors a minute, no problem. With 80,000 in half an hour, the line reaches the station, not because counting is hard, but because everybody must pass **the same thumb**.
+
+Clubs solve it without thinking: twenty entrances, twenty counters, and at the end, somebody adds them up.
+
+## Two questions that look alike
+
+- "**Have I** liked this?" is a **fact**. It must be right, for each person. Whoever taps the heart wants to see it red.
+- "**How many** have?" is a **number**. With 1,248,113 likes, nobody notices if it is 40 out.
+
+Store facts exactly, and calculate numbers comfortably.
+
+## Why one row is slow
+
+```sql
+UPDATE posts SET likes = likes + 1 WHERE id = 7;
+```
+
+For 99.9% of posts, this is perfect. Leave it like that. But when a star posts, 20,000 people a second want to change the **same row**, and each must wait for the one before. More servers do not help.
+
+## Way 1: many small counters
+
+```sql
+UPDATE like_parts SET n = n + 1
+WHERE post_id = 7 AND part = floor(random() * 50);
+
+SELECT sum(n) FROM like_parts WHERE post_id = 7;
+```
+
+Fifty rows, fifty thumbs, about fifty times the speed. This is a **sharded counter**. Begin with one part for each post, and increase it only for those that become hot.
+
+## Way 2: collect
+
+<Scene d={`
+u: crowd 0,0 "Taps"
+a: server 5,0 "Records the fact"
+q: queue 10,0 "Stream of likes"
+w: worker 10,5.6 "Adds up"
+c: cache 4.4,5.6 "Totals"
+u > a "I like post 7"
+a > q "Ana likes 7"
+q ~ w "for 2 seconds"
+w > c "+38,114"
+c > u "1.2 million"
+`} caption="38,114 taps become one single write. The total is two seconds old, and nobody can tell." />
+
+A worker collects for two seconds and then writes "+38,114". From 38,000 writes comes **one**. The crowd becomes an advantage: the more popular the post, the more is saved.
+
+If you divide the stream by post, only one worker is responsible for each post, and they do not get in each other's way. A star's post is then too much for one worker. Let several add up in advance and one combine their results.
+
+## The facts
+
+```sql
+CREATE TABLE likes (
+  post_id bigint, person_id bigint, at timestamptz,
+  PRIMARY KEY (post_id, person_id)
+);
+```
+
+The primary key prevents liking twice by itself. A double tap changes nothing. Taking it back deletes the row and sends "−1".
+
+For the person themselves, show the change **at once** in the browser. They must not wait for the stream.
+
+And once a day, recalculate the totals from the facts for posts that have changed. Small errors then never grow.
+
+## How many different ones?
+
+"3 million views" is easy. "By how many **people**?" is not. You would have to remember everybody.
+
+[HyperLogLog](/learn/distributed/probabilistic-structures) estimates it with 12 KB and an error of about 1%, whether there are ten thousand or ten billion.
+
+```text
+PFADD   video:7:2026-05-04  person-81
+PFCOUNT video:7:2026-05-04                              → 2,914,882
+PFMERGE video:7:week  video:7:2026-05-04  video:7:2026-05-05 …
+```
+
+The nice part: days can be combined into a week, and somebody who came every day still counts once.
+
+## When does it have to be exact?
+
+| What | How exact |
+|---|---|
+| Likes, views | Roughly, a few seconds late |
+| Stock: "only 3 left" | The display roughly, the **purchase** exactly |
+| Money, votes | Exactly, with each booking kept |
+| Advertising clicks | Roughly at once, exactly for the [bill](/learn/async/stream-processing) |
+
+<Note kind="trap" title="The number that jumps back">
+You see 1,204, refresh, and see 1,198. Two servers have caches of different ages. It is only a small error, but people think their like has been stolen. Round it: "1.2K" hides this kindly. Or remember the largest number that the person has already seen.
+</Note>
+
+<Fold title="Think first: what counts as a view?">
+The technical part was easy. Now comes the hard one. Someone opens a video for half a second. Is it a view? What if they watch it ten times? What if it is a program?
+
+This is not a detail. Creators are **paid** by it, so people will cheat.
+
+A usual way:
+
+1. Count only after a certain time, such as 30 seconds, or when the end is reached.
+2. At most a few times a day for each person.
+3. The device reports, but the server **does not believe it blindly**. Were the video pieces really fetched?
+4. Two numbers: a quick one for display and a checked one, some hours later, for payment. Suspicious views are taken out in between.
+5. Keep the raw events for some weeks, so that you can count again when the rules change or a new trick is discovered.
+
+For years, YouTube showed "301+" for videos that suddenly became popular, because the counting stopped there until the views had been checked. It looked like a mistake, and it was a boundary between the quick and the reliable number.
+</Fold>

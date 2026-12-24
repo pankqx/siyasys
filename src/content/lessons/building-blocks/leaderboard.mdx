@@ -1,0 +1,132 @@
+---
+minutes: 9
+idea: "Show each of 100 million players their exact place, a moment after they score. A sorted set does it, and beyond that, being approximate is a virtue."
+recap:
+  - "Counting how many are better, for each request, is too slow. A sorted set finds the place in a few steps."
+  - "Decide what happens with equal scores, and build it into the sort order."
+  - "For large boards, divide by score and add up how many are in the better ranges."
+  - "An exact place matters at the top. For the rest, \"top 12%\" is enough and better."
+quiz:
+  - q: "How long does it take a sorted set with 100 million players to find somebody's place?"
+    options:
+      - "About 27 steps, so well under a millisecond"
+      - "It must count all the better players"
+      - "Several seconds"
+    why: "The structure notes how many entries each shortcut skips. It adds these up on the way down, and doubling the players adds just one step."
+  - q: "Two players have 500 points, and the one who reached them first should be ahead. What do you do?"
+    options:
+      - "Build the time into the score, as a small fraction"
+      - "Sort by name"
+      - "Choose at random"
+    why: "A combined value sorts by itself in the right order. The earlier the time, the larger the added fraction."
+  - q: "Why not divide the board by player ID?"
+    options:
+      - "Then the top ten and every place would have to be collected from all parts"
+      - "Player IDs are too long"
+      - "The parts would be unequal"
+    why: "The points would be spread evenly, but every question needs every part. Divided by score, most questions need one part and a few totals."
+---
+
+At a village race, you look at the list on the wall and see your name in 14th place. With 100 million runners, the wall would be 500 kilometres long. And everybody wants to know their place **now**, while others are still arriving.
+
+## Requirements
+
+- 100 million players, 10,000 new scores a second.
+- The top 100, always up to date.
+- "My place" and "the five before and after me".
+- Boards for a day, a week and all time, and for friends.
+
+## The obvious way
+
+```sql
+SELECT count(*) + 1 FROM scores WHERE points > 4200;
+```
+
+Someone in the middle has 50 million people ahead of them. Even with an index, the database must **count** them all. For 10,000 requests a second, that is hopeless.
+
+## The sorted set
+
+[Redis](/learn/caching/redis) has a structure made for this:
+
+```text
+ZADD    week:18  4200 ana      set the score
+ZINCRBY week:18  50 ana        add points
+ZREVRANGE week:18 0 99         the top 100
+ZREVRANK week:18 ana           Ana's place
+```
+
+Behind it is a **skip list**: a sorted chain with shortcuts on several levels, like a road with a motorway above it. Each shortcut knows how many it skips. Whoever travels down adds these up and has the place. With 100 million entries, that takes about 27 steps.
+
+Memory: about 100 bytes for each player, so 10 GB. It fits in one machine. **One** Redis is enough for our board. Do not make it more complicated before you need to.
+
+## The whole
+
+<Scene d={`
+g: server 0,0 "Game server"
+q: queue 5,0 "Results"
+d: db 10,0 "Every result, for good"
+r: cache 5,5.6 "Sorted set"
+p: phone 0,5.6 "Players"
+g > q "Ana: +50"
+q > d "saved"
+q > r "added"
+r > p "place 1,204"
+`} caption="The database keeps every result. The sorted set is only a quick view, and can be built again from it." />
+
+The database is the truth, and the sorted set is a [read model](/learn/architecture/cqrs). If it is lost, calculate it again.
+
+Points come from the **game server**, never from the player's device. Otherwise, somebody will have 999,999,999 by lunchtime.
+
+## Equal scores
+
+If two have 4,200 points, Redis sorts by name. This is unfair. Usually, whoever got there **first** should be ahead. Build the time into the number:
+
+```text
+value = points + (1 − seconds since the start of the week ÷ 604,800)
+```
+
+4200.93 is before 4200.41. Check that the number has enough digits: with very large scores, the fraction is lost.
+
+Or give both the same place. Decide it **beforehand**, and write it in the rules, above all if there are prizes.
+
+## Daily and weekly boards
+
+A separate set for each period: `day:2026-05-04`, `week:18`. Each result goes into all of them. Old ones expire by themselves. At midnight, you do not need to delete anything, because a new name simply begins.
+
+Friends: with 200 friends, do not build a board. Fetch their 200 scores, sort them in memory, done.
+
+## If one machine is not enough
+
+With a billion players or 500,000 scores a second:
+
+**Divide by score**, not by player. Part 1: 0 to 1,000 points. Part 2: 1,001 to 5,000. And so on. Ana's place is her place **within** her part, plus the number of players in all the higher ones. These totals are few and easy to keep.
+
+Whoever scores moves from one part to another. And the parts are unequal, because most people have few points. So draw the borders according to the real distribution.
+
+## Exact or approximate?
+
+If someone is in place 48,211,907, the number says nothing to them, and it is wrong a second later. Better: "You are in the **top 48%**."
+
+For this, a small table is enough: how many players have how many points, in 1,000 steps. It can be updated every minute, and answers millions of requests.
+
+So: exact for the top 10,000, approximate for the rest. It is cheaper **and** more pleasant.
+
+<Note title="Motivation is a design matter">
+Place 48 million discourages. "You have overtaken 12 people today" encourages. Many games put people into groups of 30 with similar ability, for a week. Then everybody can win something, and technically, you have millions of tiny boards instead of one enormous one. Nothing is easier to divide.
+</Note>
+
+<Fold title="Practice: the final minute of a tournament with prizes">
+At 20:00:00, it ends. The first 100 win money. What can go wrong?
+
+**Results arrive late.** Somebody finished at 19:59:58, and the message is in the queue until 20:00:07. What counts is the time at the **game server**, not the arrival. So wait a few minutes before announcing the winners. Show "provisional" until then.
+
+**The sorted set is not the truth.** It may have lost something, or counted something twice. Calculate the final result from the **database** and compare. If they differ, the database wins.
+
+**Counting twice.** `ZINCRBY +50`, executed twice after a crash, gives 100. Either remember the ID of each result, or do not add but set the total: `ZADD ana 4250`. Setting is [idempotent](/learn/apis/idempotency), and adding is not.
+
+**Cheating.** Before paying out, look at the first 100: impossible times, equal patterns, new accounts. A person decides.
+
+**Everyone is watching.** In the last minute, millions refresh the top list. Keep it in a cache for one second, and it is one single request a second.
+
+The board during the game and the final result are **two different things**. One must be quick, and the other must be right. Nobody demanded that a single system do both.
+</Fold>

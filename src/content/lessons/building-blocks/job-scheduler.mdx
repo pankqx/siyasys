@@ -1,0 +1,134 @@
+---
+minutes: 10
+idea: "Run millions of jobs at the right time, each at least once, even if the machine that began one disappears halfway through."
+recap:
+  - "Separate deciding what is due from doing the work, with a queue in between."
+  - "A worker borrows a job for a limited time. If it goes silent, the job returns."
+  - "Jobs may run twice, so they must be safe to repeat."
+  - "Spread jobs over time, because everybody chooses midnight."
+quiz:
+  - q: "A worker takes a job and then crashes. How does the job come back?"
+    options:
+      - "Its lease runs out, and somebody else may take it"
+      - "The user starts it again"
+      - "The database notices the crash"
+    why: "The scheduler cannot know what has happened. But if no sign of life comes before the end of the lease, it assumes the worst."
+  - q: "Three schedulers look for due jobs at the same time. How do you stop them from taking the same one?"
+    options:
+      - "Each locks its rows, and the others skip locked rows"
+      - "Each waits a random time"
+      - "Only one is allowed to run"
+    why: "FOR UPDATE SKIP LOCKED does this in one database query. All three work side by side without getting in each other's way."
+  - q: "The scheduler was down from 02:00 to 04:00. An hourly report was missed twice. What should happen?"
+    options:
+      - "It depends on the job, so each one should say whether to catch up, run once, or skip"
+      - "It always runs twice"
+      - "It is always skipped"
+    why: "A backup should be made once. A bill for each hour needs both. A reminder from two hours ago may only be confusing."
+---
+
+A good secretary has a diary. At nine, "Remind Mr Lee." At ten, "Send the invoices." If the secretary is ill, a colleague takes the diary, and nothing is forgotten.
+
+`cron` on one server is a secretary without a deputy. If the server is off at 02:00, there is no backup that night, and nobody notices.
+
+## Requirements
+
+- Jobs **once** at a certain time ("in 30 minutes") and **repeatedly** ("every Monday at 8").
+- 10 million waiting jobs, 5,000 due each second at peak.
+- Start within a few seconds of the planned time.
+- No job is lost. Twice is allowed if necessary.
+- Some are urgent, and others can wait.
+
+## Two tasks, separated
+
+<Scene d={`
+d: db 0,0 "Jobs, sorted by time"
+s: clock 5,0 "Schedulers"
+q: queue 10,0 "Ready to run"
+w: worker 10,5.6 "Workers"
+o: service 4.4,5.6 "The outside world"
+d > s "what is due?"
+s > q "these 200"
+q > w "job 81, for 60 s"
+w > o "send the invoice"
+`} caption="Schedulers only decide what is due. Workers do the work. Each half can grow without the other." />
+
+**The scheduler** asks every second, "What is due?" and puts it into a queue. **Workers** take from the queue and do the work. A slow job therefore never delays the others' start.
+
+## The table
+
+```sql
+CREATE TABLE jobs (
+  id         bigint PRIMARY KEY,
+  run_at     timestamptz NOT NULL,
+  state      text NOT NULL DEFAULT 'waiting',
+  attempts   int  NOT NULL DEFAULT 0,
+  priority   int  NOT NULL DEFAULT 5,
+  payload    jsonb NOT NULL,
+  repeat     text
+);
+CREATE INDEX ON jobs (run_at) WHERE state = 'waiting';
+```
+
+The index contains only waiting jobs, so it stays small, even with a billion finished ones.
+
+Several schedulers take jobs at once without colliding:
+
+```sql
+UPDATE jobs SET state = 'queued' WHERE id IN (
+  SELECT id FROM jobs
+  WHERE state = 'waiting' AND run_at <= now()
+  ORDER BY priority, run_at
+  LIMIT 200 FOR UPDATE SKIP LOCKED
+) RETURNING *;
+```
+
+What if a scheduler crashes between the database and the queue? You know the answer: the [outbox](/learn/async/outbox), or a check that puts "queued" jobs back if nobody has begun them for some minutes.
+
+For very large numbers, divide the jobs into shards by ID, and each scheduler looks after a few.
+
+## Borrowed, not owned
+
+The worker takes the job with a **lease**: "Mine for 60 seconds." During long work, it extends this regularly. If it dies, the lease runs out and another gets the job.
+
+It may only have been slow and finish anyway. Then the job runs **twice**. You cannot prevent this completely. So every job needs an [idempotency key](/learn/apis/idempotency), for example `invoice-2026-05-customer-81`.
+
+After five failures with growing pauses, it goes to the [dead letters](/learn/async/dead-letters), and a person looks at it.
+
+## Repeating jobs
+
+Store the **rule** and only the **next** time. When a run is due, create it, calculate the next time, and save both in one transaction.
+
+- **Time zones.** "Every day at 8" for someone in Paris is a different moment in summer and in winter. Store the zone with it, such as `Europe/Paris`, and not "+1".
+- **The hour that occurs twice.** In autumn, 02:30 exists twice, and in spring not at all. Avoid the time between 1 and 3 in the morning.
+- **Too long.** If the hourly job takes 70 minutes, should a second one start beside it? Usually not. Let everyone choose: skip, wait or side by side.
+
+## Priorities and fairness
+
+Use separate queues for urgent, normal and leisurely. Workers look at the urgent ones first, but **reserve** some for the others. Otherwise, the leisurely ones never get their turn.
+
+And one customer with a million jobs must not block everybody. Take them in turn, [customer by customer](/learn/architecture/multi-tenancy).
+
+<Note kind="trap" title="Everyone chooses midnight">
+"Daily" means 00:00 for most people. At 00:00:00, you have 400,000 jobs, and at 00:07 almost none. Offer "at some time between 0 and 4", and choose the minute from the hash of the job. The same job then always runs at the same time, but the crowd is spread out.
+</Note>
+
+<Note title="Do you have to build this?">
+Often a table with `SKIP LOCKED`, as above, is enough. Libraries for your language already exist, such as Sidekiq, Celery, BullMQ and River. For processes with many steps and long waits, look at Temporal or Airflow.
+</Note>
+
+<Fold title="Practice: 'remind me in exactly 10 minutes', a million times a day">
+Asking the database every second works. But is a delay of a second acceptable, and do you want to go to the database for each short reminder?
+
+An elegant idea is the **timing wheel**: a ring with 60 slots, one for each second, and a hand that moves on once a second. A job in 25 seconds goes 25 slots further on. When the hand arrives, everything in that slot is due. Inserting and finding take the same small time, whether there are ten jobs or ten million.
+
+For longer times, take a second wheel for minutes and a third for hours, like the wheels of a clock. When the minute hand moves on, the jobs of that minute are spread over the seconds wheel. Kafka and many network libraries work this way.
+
+But the wheel is in **memory**. If the machine crashes, it is empty. So:
+
+- The truth stays in the database.
+- A scheduler loads whatever is due in the next few minutes into its wheel.
+- After a crash, another loads the same again.
+
+It is the usual pair: a safe, slow place for the truth, and a fast, forgetful one for the work.
+</Fold>

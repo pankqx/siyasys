@@ -1,0 +1,115 @@
+---
+minutes: 11
+idea: "A log on disk, written only at the end and read by many. The secret of its speed is doing very little."
+recap:
+  - "Messages are added to the end of a file and never changed. This suits every disk."
+  - "Partitions make it wide, and copies make it safe."
+  - "The broker does not track each message. Every reader remembers a single number."
+  - "Batches, the system's file cache and sending without copying bring millions of messages a second."
+quiz:
+  - q: "Why can writing to disk be so quick here?"
+    options:
+      - "Everything goes to the end of a file, so the disk never has to jump"
+      - "It only uses memory"
+      - "Messages are very short"
+    why: "Writing in sequence is many times faster than jumping about, even on an SSD. And the operating system bundles it, too."
+  - q: "Three copies, and the producer waits until all in-sync copies have it. The leader dies. What happens to confirmed messages?"
+    options:
+      - "They survive, because a follower that has them becomes the new leader"
+      - "They are lost"
+      - "They must be sent again"
+    why: "Only a copy that is up to date may take over. Confirmed means that every one of those copies had the message."
+  - q: "What does the broker store about a group of readers?"
+    options:
+      - "One number for each partition, showing how far the group has read"
+      - "A tick for each message"
+      - "A copy of all messages for each group"
+    why: "Because messages are read in order, a single position is enough. That is why a hundred groups cost hardly more than one."
+---
+
+A ship's log: the officer writes line after line, and nobody erases anything. Whoever wants to read opens it at their own page and remembers the number. A second reader does not disturb the first.
+
+You have [used Kafka](/learn/async/kafka). Now we build something like it, to understand **why** it is so fast.
+
+## Requirements
+
+- 2 million messages a second, each about 1 KB. That is 2 GB a second.
+- Nothing that was confirmed may be lost.
+- Keep everything for 7 days: 2 GB × 86,400 × 7 ≈ 1.2 PB, and three times that with copies.
+- Many readers, each at their own pace.
+
+2 GB a second is too much for one machine, and 1.2 PB as well. So we need to divide.
+
+## 1. The log
+
+A **partition** is a series of files on disk. A new message goes to the end and gets the next number, its **offset**.
+
+```text
+partition 3/
+  00000000000000000000.log     messages 0 to 1,048,575
+  00000000000001048576.log     messages from 1,048,576
+  00000000000001048576.index   offset → position in the file
+```
+
+Each file is a **segment**, of about 1 GB. Deleting old data means deleting a whole file, which takes a moment. The index holds only every few hundredth message, so it stays small. From there, read forward.
+
+## 2. Why so fast?
+
+- **Only at the end.** No jumping.
+- **Batches.** Producers collect for some milliseconds and send hundreds together, compressed. The broker does **not even unpack** them. It writes them down as they are and later sends them on as they are.
+- **The system's own cache.** The broker keeps nothing in its own memory. The operating system holds recently written pages anyway, and most readers want exactly the newest.
+- **Without copying.** With `sendfile`, data goes from the file straight to the network card, without a detour through the program.
+
+The broker is fast because it leaves out **everything** that is not absolutely necessary.
+
+## 3. Copies
+
+<Scene d={`
+p: service 0,0 "Producer"
+l: queue 5,0 "Leader" hot
+a: queue 10.2,-3.8 "Follower, up to date"
+b: queue 10.2,0 "Follower, up to date"
+c: worker 8.8,5.6 "Readers"
+p > l "500 messages"
+l ~ a "copied"
+l ~ b "copied"
+l > p "safe"
+l ~ c "from 88,120"
+`} caption="The producer hears “safe” only when the up-to-date copies have it. Readers see only what is safe." />
+
+Each partition has a **leader** and some **followers** that fetch from it constantly. Those who are close behind belong to the **in-sync group**.
+
+- `acks=all`: confirmed when everyone in this group has it.
+- `min.insync.replicas=2`: if fewer are left, refuse to write. This is the setting that is most often forgotten. Without it, the group can shrink to one, and "all" means "just me".
+
+If the leader dies, someone from the group takes over. Who that is, and which machines exist, is kept in a small group with [Raft](/learn/distributed/consensus-raft).
+
+## 4. Readers
+
+They **fetch**. The broker does not push. Everyone gets as much as they can manage, and [back pressure](/learn/async/backpressure) comes for free. If nothing is new, the broker holds the question for up to 500 ms.
+
+Each group stores one number for each partition: "read up to 88,120". It lies in a log of its own, in the broker.
+
+A reader that has fallen behind wants old data, which has to come from disk. This disturbs the cache for everybody. For that reason, newer systems store older segments in cheap [object storage](/learn/databases/blob-storage).
+
+## 5. How many partitions?
+
+If one reader manages 20 MB a second, and you need 2 GB, then you need at least 100. Plan twice that for growth. But not 10,000: each has open files, and when a machine fails, a new leader is needed for each of them.
+
+## The other kind of broker
+
+RabbitMQ and SQS work differently. They keep track of **each message**: delivered, confirmed, try again in 30 seconds. This is more comfortable for [jobs](/learn/async/message-queues), and costs more per message. The log is dull and fast. Choose by the task.
+
+<Note kind="trap" title="Confirmed, but not on disk?">
+For the sake of speed, Kafka does not wait for the disk after each message. It relies on several machines not losing power at the **same moment**. So put the copies in different zones. If all three hang on the same power strip, "safe" is only a hope.
+</Note>
+
+<Fold title="Think first: an old leader returns, with messages that nobody else has">
+Leader A gets messages 101 to 103, and crashes before anyone has copied them. B becomes the leader and writes its own 101 and 102. Then A comes back. What now?
+
+A's 101 and B's 101 are different messages. A must **give in**: it asks the new leader up to where they agree, cuts off everything after that, and copies B's version.
+
+Were messages lost? A's 101 to 103 had never been **confirmed** with `acks=all`. The producer got no answer and has sent them again, to B. So nothing that was promised is missing.
+
+But there is a danger: can A still believe for a moment that it is the leader? To prevent this, each leader has an **epoch**, a number that grows with every change. Followers and clients refuse commands with an old epoch. It is the same fencing number that you know from [leader election](/learn/distributed/leader-election).
+</Fold>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALPHABETS, crack, lookupUser, burn, release, CART, project, rent, blast, breakerCall, RETRIES, storm, type Breaker, bloomBits, raftFlip, raftStart, raftTick, raftWrite, assign, backlog, play, quorum, SHARD_KEYS, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
+import { CAFES, quadtree, snowflake, suggest, touches, ALPHABETS, crack, lookupUser, burn, release, CART, project, rent, blast, breakerCall, RETRIES, storm, type Breaker, bloomBits, raftFlip, raftStart, raftTick, raftWrite, assign, backlog, play, quorum, SHARD_KEYS, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
 import { PARTS, ALL } from '../src/lib/syllabus.ts';
 import { TERMS } from '../src/lib/glossary.ts';
 import { parse, draw, route } from '../src/lib/scene.ts';
@@ -121,6 +121,18 @@ test('slow hashes and long passwords resist guessing', () => {
 test('glued SQL leaks or breaks, and parameters do neither', () => {
   assert.deepEqual(lookupUser('maria', false).rows, ['Maria']); assert.equal(lookupUser("O'Brien", false).error, true);
   assert.equal(lookupUser("' OR '1'='1", false).leak, true); assert.equal(lookupUser("' OR '1'='1", true).rows.length, 0); assert.deepEqual(lookupUser("O'Brien", true).rows, ["O'Brien"]);
+});
+test('snowflake IDs keep the order of time', () => {
+  const a = BigInt(snowflake(1.8e12, 1023, 4095).id), b = BigInt(snowflake(1.8e12 + 1, 0, 0).id);
+  assert.ok(b > a); assert.equal(snowflake(1.8e12, 5, 3).bits.length, 64); assert.equal(parseInt(snowflake(1.8e12, 5, 3).bits.slice(42, 52), 2), 5); assert.equal(parseInt(snowflake(1.8e12, 5, 3).bits.slice(52), 2), 3);
+});
+test('typeahead returns the most popular words for a prefix', () => {
+  const s = suggest('CA'); assert.ok(s.top.length > 1 && s.top.every(([w]) => w.startsWith('ca'))); assert.ok(s.top[0][1] >= s.top[1][1]); assert.equal(suggest('zzz').top.length, 0);
+});
+test('a quadtree holds every point once and finds everything near', () => {
+  const cells = quadtree(CAFES, 6), me = { x: 0.44, y: 0.42 }, hit = cells.filter((c) => touches(c, me, 0.11));
+  assert.equal(cells.reduce((a, c) => a + c.n, 0), CAFES.length); assert.ok(cells.every((c) => c.n <= 6 || c.s <= 1 / 64));
+  for (const p of CAFES) if (Math.hypot(p.x - me.x, p.y - me.y) <= 0.11) assert.ok(hit.some((c) => p.x >= c.x && p.x < c.x + c.s && p.y >= c.y && p.y < c.y + c.s));
 });
 test('scene roads are the same in both directions', () => { const a = { x: 0, y: 3 }, b = { x: 3, y: 0 }; assert.deepEqual(route(a, b), route(b, a).reverse()); });
 test('roads avoid other buildings', () => { const r = route({ x: 0, y: 0 }, { x: 3, y: 3 }, [{ x: 3, y: 0 }]); assert.deepEqual(r[1], [0, 3]); assert.throws(() => route({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]), /run through/); });

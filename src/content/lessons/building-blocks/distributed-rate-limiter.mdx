@@ -1,0 +1,136 @@
+---
+minutes: 10
+idea: "Many servers must share one limit for each customer, without becoming slow and without all of them stopping when the counter is down."
+recap:
+  - "If each server counts alone, the real limit is multiplied by the number of servers."
+  - "Reading and writing must happen as one atomic step, for example as a Lua script in Redis."
+  - "Giving servers small portions in advance saves most of the calls, at the price of a little accuracy."
+  - "Decide beforehand whether requests pass or are refused when the counter does not answer."
+quiz:
+  - q: "Two servers read \"99 of 100\" at the same time, and both let one request through. What is the remedy?"
+    options:
+      - "Checking and adding in one atomic step"
+      - "Asking twice"
+      - "A higher limit"
+    why: "Between reading and writing, another server can slip in. If both are one operation in the store, that gap does not exist."
+  - q: "The limit is 100 a second, with ten servers that each allow 10. Why can a customer be refused with only 40 requests a second?"
+    options:
+      - "The load balancer may send most of them to the same two servers"
+      - "40 is more than 100"
+      - "The clocks are wrong"
+    why: "Dividing evenly assumes that requests arrive evenly. With long-lived connections, they often do not."
+  - q: "The rate limiter of an ordinary public API loses its Redis. What is usually best?"
+    options:
+      - "Let requests through, and use a rough local limit meanwhile"
+      - "Refuse everything until it returns"
+      - "Stop the servers"
+    why: "The limiter protects the service. It should not be the reason why it is down. For sign-ins, you may decide otherwise."
+---
+
+A cinema has 200 seats and five entrances. Each entrance has a guard with a hand counter. If every guard lets in 200 people, you have 1,000. If they call each other for every visitor, the line reaches around the corner.
+
+You know the [algorithms](/learn/apis/rate-limiting), such as the token bucket. Now we build them for **many servers**.
+
+## Requirements
+
+- 1 million requests a second, on 50 servers.
+- Rules such as "customer X: 100 a second, with bursts up to 200".
+- The check may add at most **2 milliseconds**.
+- Being wrong by a few percent is acceptable. Being down is not.
+
+The last two lines decide the design. Speed and availability are worth more than precision.
+
+## A shared counter
+
+<Scene d={`
+u: crowd 0,0 "Requests"
+a: gate 5,-3.4 "Gateway 1"
+b: gate 5,3.4 "Gateway 2"
+r: cache 10,0 "Redis: buckets"
+s: big 10,-6.4 "Your service"
+u ~ a
+u ~ b
+a ~ r "take 1 token"
+b ~ r "take 1 token"
+a ~ s "allowed"
+`} caption="All gateways use the same bucket. It does not matter which of them a customer reaches." />
+
+Redis is fast enough: over 100,000 operations a second for each core. One server for the counters of a customer, chosen by the hash of their ID.
+
+## The race
+
+```js
+const n = await redis.get(key);      // both read 99
+if (n < 100) await redis.incr(key);  // both say yes
+```
+
+Two servers at once, and the limit is broken. Reading, deciding and writing must be **one step**. In Redis, a small script does this, and nothing can come in between:
+
+```lua
+local b = redis.call('HMGET', KEYS[1], 'tokens', 'at')
+local rate, cap, now = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+local tokens = tonumber(b[1]) or cap
+tokens = math.min(cap, tokens + (now - (tonumber(b[2]) or now)) * rate)
+local ok = tokens >= 1
+if ok then tokens = tokens - 1 end
+redis.call('HSET', KEYS[1], 'tokens', tokens, 'at', now)
+redis.call('EXPIRE', KEYS[1], math.ceil(cap / rate) + 1)
+return ok and 1 or 0
+```
+
+Notice that nobody fills the buckets. The script calculates how much **would** have flowed in since the last visit. And unused buckets disappear by themselves.
+
+Take the time from Redis and not from 50 gateways with 50 clocks.
+
+## Faster: portions
+
+One trip to Redis for each request means a million trips a second. Instead, each gateway fetches a **portion**: "Give me 20 tokens for customer X." It then hands these out from its own memory.
+
+- 95% of requests need no trip.
+- If Redis is down for a moment, there is still something in the pocket.
+- Price: some tokens lie unused in one gateway while another refuses. It is a bit too strict, or if you count afterwards, a bit too generous.
+
+Make the portion small for customers with small limits, and large for large ones.
+
+## Counting afterwards
+
+Even looser: each gateway counts locally and reports its totals every 100 milliseconds. From the answer, it learns how much **everyone together** has used. This adds no waiting at all. Shortly after a sudden rush, a little too much gets through. For protecting a service, this is often quite enough.
+
+| Way | Accuracy | Added time |
+|---|---|---|
+| Ask each time | Very good | 0.5 to 2 ms |
+| Portions | Good | Mostly none |
+| Report afterwards | Fair | None |
+
+Use the exact way where it is about money, such as "1,000 text messages a month", and the loose ones for protection.
+
+## When Redis is down
+
+Decide this **now**, not at night:
+
+- **Fail open**: let everything through, and meanwhile use a rough local limit, such as twice the fair share.
+- **Fail closed**: refuse. For sign-in attempts and expensive things.
+
+Ask with a very short timeout, for example 5 ms, and a [circuit breaker](/learn/reliability/circuit-breakers). A slow counter must not slow down everything.
+
+## Rules
+
+Where do the limits come from? Store them in a configuration that all gateways load and keep in memory. When a customer pays for more, the change should arrive within seconds. For this, use the same mechanism as for [feature flags](/learn/building-blocks/feature-flags).
+
+And tell customers where they stand: status 429, with `Retry-After` and the remaining amount.
+
+<Note kind="trap" title="One customer, one hot key">
+Your largest customer makes 300,000 requests a second. All of them go to **one** counter on **one** core. Portions solve this. Or divide the bucket into eight, each with an eighth of the limit, and choose one at random.
+</Note>
+
+<Fold title="Think first: servers in Europe and America, one limit for the world?">
+Asking across the ocean costs 80 ms. That rules it out.
+
+**Way 1: divide.** Each region gets a share, 60 and 40. Simple, but wrong if the customer moves all their traffic to one region.
+
+**Way 2: count separately, and exchange.** Each region has its own counter and reports to the others every second. For a second after a rush, up to twice the limit is possible. Then it settles down.
+
+**Way 3: limits for each region.** "100 a second in each region." Nothing needs to be exchanged, and it is easy to explain. Many large providers do exactly this, and write it in their documentation.
+
+Way 3 shows something important. Sometimes the best answer to a hard distributed problem is a small change to the **promise**. Before you build an exact worldwide counter, ask whether anybody needs one.
+</Fold>

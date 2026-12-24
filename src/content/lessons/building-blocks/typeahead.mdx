@@ -1,0 +1,119 @@
+---
+minutes: 10
+idea: "Suggest the right word after two letters, faster than people can type the third. Prepare every answer in advance."
+recap:
+  - "Each keystroke has less than about 100 milliseconds, so nothing may be calculated on request."
+  - "A trie leads from letter to letter, and the best answers are already stored at each node."
+  - "Rebuild the tree regularly from the searches, and add what is new in between."
+  - "Caching works extremely well, because everyone types the same first letters."
+quiz:
+  - q: "Why does each node store its best suggestions?"
+    options:
+      - "So that nobody has to search through millions of words below it"
+      - "To make the tree smaller"
+      - "So that spelling mistakes are corrected"
+    why: "Below \"a\" there are millions of searches. Finding the best on each keystroke would take far too long. Prepared, it is one lookup."
+  - q: "The answer for \"ne\" arrives after the one for \"new\". What must the page do?"
+    options:
+      - "Ignore it, because it belongs to older input"
+      - "Show it, because it is the latest to arrive"
+      - "Show both"
+    why: "Answers may overtake each other. Compare the answer with what is in the box now, or cancel the older request."
+  - q: "What protects best against embarrassing suggestions?"
+    options:
+      - "A filter while building the tree and a block list that takes effect at once"
+      - "Showing fewer suggestions"
+      - "A faster server"
+    why: "Most of it is caught in advance. For the rest, you need a switch that works in seconds, not at the next nightly build."
+---
+
+A good waiter sees a regular guest come in and says, "The usual?" before they have sat down. He has not thought about it. He **remembered** it.
+
+Suggestions in a search box work the same way. After two letters, the right words appear. There is no time for thinking.
+
+## Requirements
+
+- Up to 10 suggestions for the beginning of a search.
+- An answer in under 100 ms, including the network. On the server, that leaves about 10 ms.
+- 5 billion searches a day. At about 6 requests per search, that is roughly 350,000 a second.
+- Popular first. New topics within minutes to an hour.
+
+## The tree of letters
+
+A **trie** holds words letter by letter. "Cat" and "car" share the path c → a, and then it forks.
+
+<Sim name="typeahead" />
+
+Without preparation, you would have to look through the whole branch for "ca" and sort it. For "c", that may be 50 million searches. So **each node already stores the ten best** below it. A request is then: walk down two steps, read the list, done.
+
+It costs memory. But 20 million prefixes × 10 references × 8 bytes is under 2 GB. It fits in the memory of an ordinary server.
+
+In practice, people often do not even use a tree but a plain key-value store: `"ca" → [calendar, calculator, …]`. It is the same idea, unrolled.
+
+## Two worlds
+
+<Scene d={`
+p: person 0,0 "Types: ca"
+s: cache 5,0 "Tree, in memory"
+b: worker 10,0 "Builds a new tree"
+l: store 10,5.6 "Searches, counted"
+q: queue 4.4,5.6 "Search log"
+p > s "ca"
+s > p "calendar, camera"
+p ~ q "finally searched"
+q ~ l "added up"
+l ~ b "every hour"
+b ~ s "swapped"
+`} caption="At the front, only reading. At the back, collecting and building, at leisure. They meet only when the tree is swapped." />
+
+**Front, quick:** servers with the finished tree in memory. They only read.
+
+**Back, leisurely:** the search log is [added up](/learn/async/batch-processing), old searches count for less, rare ones are thrown out, and unsuitable ones are filtered. The result is a new tree. It is loaded beside the old one, and then the pointer is moved. No visitor notices.
+
+**What is new?** Something happens, and suddenly everybody searches for a name that is not in the tree yet. For this, a [stream](/learn/async/stream-processing) counts the last minutes and keeps a small, additional tree. The two lists are joined when answering.
+
+## What is "best"?
+
+Not only the count. A simple score:
+
+```text
+score = searches, with old ones fading + bonus for the person's language and region
+        + bonus for own earlier searches
+```
+
+People's own history is best mixed in **on the device**. The large tree then remains the same for everyone, and can be cached.
+
+## Caching
+
+Everybody begins with the same letters. There are only 26 × 26 = 676 combinations of two letters. So:
+
+- **In the browser**: "ca" is remembered for some minutes. With backspace, the answer is there at once.
+- **At the [CDN](/learn/caching/cdn)**: an hour for short beginnings.
+
+Perhaps only a fifth of the requests then reach your servers.
+
+## In the browser
+
+- **Wait briefly.** Ask only when nobody has typed for 50 to 100 ms.
+- **Ignore what is late.** Answers may overtake each other.
+- **Usable with the keyboard and a screen reader**: arrow keys, Enter, Escape, and the `combobox` role.
+
+## Too large for one server?
+
+Divide by the beginning of the word. But not evenly by letter, since "s" has far more than "x". Look at the real numbers: "a to am" on server 1, "an to b" on server 2. Have several copies of each.
+
+<Note kind="trap" title="Suggestions are statements">
+If the box suggests something defamatory behind a person's name, it is **you** who says it. Companies have been taken to court for this. Filter hate, private details and dangerous things while building, and keep a block list that every server applies **immediately**. For the names of private individuals, suggest nothing at all.
+</Note>
+
+<Fold title="Think first: 'calandar'. How do you handle mistakes?">
+The path ends at "cala". The tree has nothing. Three ways:
+
+**Search with tolerance.** At each step, allow one mistake: a wrong letter, one missing, one too many. You then follow several paths at once. With one mistake it is quick, and with three the tree explodes. Allow none for short beginnings, and one from about four letters.
+
+**Learn from people.** They search for "calandar", find nothing, and type "calendar" three seconds later. If this happens a thousand times, you have a rule that no dictionary contains. This is the strongest source, and it also knows new names.
+
+**Similar sound or keyboard.** On a phone, "m" and "n" lie next to each other, so this exchange is cheaper than "m" and "q".
+
+In practice: ask the tree first. Only if there are fewer than three results, try with tolerance. Then most requests stay as cheap as before, and only the unlucky ones pay for the search. Reserve the expensive path for the rare case. You will meet this pattern everywhere.
+</Fold>

@@ -1,0 +1,106 @@
+---
+minutes: 9
+idea: "Give a million things a second a number each, with no two alike and nobody standing in a queue for it."
+recap:
+  - "A single counter is simple, but it is a bottleneck and a single point of failure."
+  - "UUID v4 needs no coordination, but its random order makes database indexes slow."
+  - "Snowflake IDs and UUID v7 begin with the time, so they sort by age and are quick to insert."
+  - "An ID that can be guessed is not protection, and one that contains the time reveals it."
+quiz:
+  - q: "Why are random UUIDs a poor primary key for a very large table?"
+    options:
+      - "New rows land all over the index, so many pages must be read and written"
+      - "They are often repeated"
+      - "Databases cannot store them"
+    why: "IDs in order of time always go to the end of the index, which is already in memory. Random ones need a different page each time."
+  - q: "In a Snowflake ID, what stops two machines from making the same number?"
+    options:
+      - "Each machine has its own number inside the ID"
+      - "They ask each other"
+      - "The database checks it"
+    why: "Even at the same millisecond with the same counter, the machine part differs. That is the whole trick."
+  - q: "A machine's clock jumps back by two seconds. What should the generator do?"
+    options:
+      - "Refuse or wait until the clock has caught up"
+      - "Go on as usual"
+      - "Set the counter to zero"
+    why: "Otherwise it lives through the same milliseconds again and may give out the same numbers a second time."
+---
+
+At a bakery, you take a numbered ticket from a machine by the door. One roll, one counter, no arguments. Now imagine 500 doors in 30 cities, and every ticket must still be different.
+
+## What do we want?
+
+- **Unique**, everywhere and for ever.
+- **Quick**: well under a millisecond, and millions per second.
+- **Independent**: no single place that everyone must ask.
+- **Short**: 64 bits fit in an ordinary integer column.
+- Preferably **sortable by time**, so that the newest are together.
+
+## Way 1: the database counts
+
+`BIGINT GENERATED ALWAYS AS IDENTITY`. Perfect for one database. Do not make it more complicated before you need to.
+
+With many shards, each would begin at 1. You could give shard A the odd numbers and shard B the even ones, but the third shard spoils the plan.
+
+## Way 2: a ticket server in blocks
+
+One service hands out **blocks**: "You get 5,000 to 5,999." Each server uses them from its own memory. The service is asked a thousand times less often, and if it is briefly down, nobody notices.
+
+If a server crashes, some numbers are lost. That does not matter. IDs need to be unique, not complete.
+
+## Way 3: UUID
+
+128 random bits. No coordination at all, not even a network. The chance of a repeat is so small that you can ignore it.
+
+But version 4 is entirely random. In a [B-tree index](/learn/databases/indexes), each new row lands somewhere else, and inserting becomes slow in big tables.
+
+**UUID version 7** repairs this: the first 48 bits are the time, and the rest is random. It is a very good choice today if 128 bits are fine for you.
+
+## Way 4: Snowflake
+
+Twitter needed something that fits in 64 bits and sorts by time. Take it apart yourself:
+
+<Sim name="ids" />
+
+```text
+0 | 41 bits: milliseconds | 10 bits: machine | 12 bits: counter
+```
+
+- 41 bits of milliseconds last for 69 years.
+- 10 bits allow 1,024 machines.
+- 12 bits allow 4,096 IDs per machine and millisecond. That is 4 million a second on each machine.
+
+Discord, Instagram and many others use variants of it.
+
+## Two weak points of Snowflake
+
+**The clock.** [Clocks can jump back](/learn/distributed/time-and-clocks). The generator remembers the last millisecond it used, and waits if the time is earlier.
+
+**The machine number.** Two machines with the same number are a disaster. Let them be given out by something reliable, for example with a [lease](/learn/distributed/leader-election) in etcd, or take the ordinal number of a Kubernetes StatefulSet.
+
+## Comparison
+
+| | Size | Sorted by time | Coordination |
+|---|---|---|---|
+| Database counter | 64 bits | Yes | Always |
+| Blocks | 64 bits | Roughly | Rarely |
+| UUID v4 | 128 bits | No | None |
+| UUID v7 | 128 bits | Yes | None |
+| Snowflake | 64 bits | Yes | Only for the machine number |
+
+<Note kind="trap" title="JavaScript rounds large numbers">
+In JavaScript, integers are exact only up to 2⁵³. A Snowflake ID is larger, and the last digits silently change. Send such IDs in JSON as **text**.
+</Note>
+
+<Note kind="trap" title="IDs tell stories">
+With 1, 2, 3 as order numbers, a competitor orders something on Monday and something on Friday, and knows how many you sold. Snowflake and UUID v7 reveal **when** something was created. If that is a problem, use an internal ID and a separate random one for the outside.
+</Note>
+
+<Fold title="Think first: is a larger ID always newer?">
+Not quite. Machine A's clock may be 3 milliseconds behind that of machine B. A post on A, written **after** one on B, can then get a smaller number.
+
+So Snowflake IDs are **roughly** sorted. For a list of posts, that is fine. For the question "which of these two bank bookings came first?", it is not. There you need a real order: from one database, from one [partition](/learn/async/ordering), or from logical clocks.
+
+A second, sneaky case: a reader asks every second for "everything with an ID greater than the last one I saw". Machine A is slow and saves its row with a smaller ID **after** the reader has already gone past. The reader never sees it. Let such readers go back a few seconds each time and ignore repeats, or use the [log of the database](/learn/async/outbox) instead.
+</Fold>

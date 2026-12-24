@@ -1,0 +1,125 @@
+---
+minutes: 9
+idea: "Change the behaviour of thousands of servers within seconds, without asking anyone on each request, and without a flag service that can stop everything."
+recap:
+  - "Servers hold all rules in memory and decide locally, so a check costs no network trip."
+  - "Changes are pushed to them, and they also ask now and then in case something was missed."
+  - "Hash the person and the flag together, so that everyone always sees the same version."
+  - "If the flag service is down, use the last known rules, and otherwise a safe default in the code."
+quiz:
+  - q: "Why are flags not looked up over the network for each request?"
+    options:
+      - "A page may check fifty flags, and all of them would become slow or fail together"
+      - "The network is not secure"
+      - "Flags are too large"
+    why: "Fifty trips of 2 ms are 100 ms. And the flag service would have to be more reliable than everything that uses it."
+  - q: "A feature is raised from 10% to 20%. What happens to the people who already had it?"
+    options:
+      - "They keep it, because their number has not changed and is still below the limit"
+      - "They are drawn again"
+      - "They lose it for a day"
+    why: "Each person has a fixed number from 0 to 99 for this flag. Those with 0 to 9 are in, and now 10 to 19 are added."
+  - q: "Why is the flag's name part of the hash?"
+    options:
+      - "Otherwise the same people would always be the first to get every experiment"
+      - "To make the hash longer"
+      - "So that nobody can guess it"
+    why: "Without it, person 7 would always have the number 3 and would be in every 10% group. Results of different experiments would be mixed up."
+---
+
+In a theatre, the lighting technician has a desk with a hundred switches. For each scene, they press one, and the stage changes. Nobody rebuilds the lamps during the performance.
+
+[Feature flags](/learn/operations/deploy-strategies) are such a desk for software. The question here is: how do 5,000 servers learn of a switch **immediately**, without the desk becoming a danger itself?
+
+## Requirements
+
+- Millions of checks a second, each in **microseconds**.
+- A change reaches all servers in under 10 seconds.
+- Rules: for all, for certain customers, for 5%, by country.
+- If the flag service fails, **nothing** happens.
+
+The first line rules out asking over the network. The last means that the flags must already be there.
+
+## Everything in memory
+
+<Scene d={`
+p: person 0,0 "You flip a switch"
+f: server 5,0 "Flag service"
+d: db 8.6,-5.4 "Rules"
+r: gate 10,0 "Relays"
+s: big 14.4,0 "5,000 servers"
+c: cdn 8.6,5.4 "Copy, for bad days"
+p > f "checkout: 20%"
+f > d "saved"
+f > r "version 812"
+r ~ s
+f ~ c
+`} caption="Every server holds all the rules itself. Checking a flag is only a glance into its own memory." />
+
+1. When a server starts, it loads **all** rules, perhaps 200 KB.
+2. It keeps a [connection](/learn/apis/realtime) open. Changes are pushed.
+3. In addition, it asks every minute, "Is 812 still the newest?" Pushed messages can be lost, and a question cannot.
+4. Each check is only a calculation in memory.
+
+**Relays** in between hold the 5,000 connections, so that the flag service itself has only a few.
+
+## How a rule decides
+
+```js
+function isOn(flag, person) {
+  if (!flag.enabled) return false;
+  if (flag.blocked.includes(person.id)) return false;
+  if (flag.allowed.includes(person.id)) return true;
+  return hash(`${flag.name}:${person.id}`) % 100 < flag.percent;
+}
+```
+
+The last line is the clever part. Nobody stores who belongs to the 20%. The hash gives each person a **fixed number** from 0 to 99 for this flag.
+
+- They always see the same, on every server.
+- From 10% to 20%, some are added, and nobody loses it.
+- With the flag's name in it, other people are first for the next flag.
+
+## When something fails
+
+- **The flag service is down.** The servers go on with what they have. You just cannot change anything.
+- **A server starts at this very moment.** It gets the last copy from the CDN or from its own disk.
+- **Nothing at all is available.** Then the default in the code applies: `isOn('new-checkout', person, false)`. Choose it so that the **old, proven** behaviour remains.
+
+This is called **static stability**: the system continues in its present state, without needing the help of the part that has failed.
+
+## In the browser and in apps
+
+Do **not** send the rules there. They reveal names of customers and unpublished products. Let the server decide, and send only the results for this person: `{ newCheckout: true }`.
+
+## Changes are deployments
+
+A flag changes the behaviour for everyone in seconds, with no test and no review. It is a deployment, only faster. Some of the largest outages began with a **configuration change**.
+
+- Record who changed what, when and why.
+- For dangerous ones, ask a second person.
+- **Step by step** here too: 1%, 10%, 100%, with a look at the errors.
+- **Check** the new rule before it is sent, and let servers keep the old one if they cannot read the new one.
+- One button for "back to the previous version".
+
+<Note kind="real" title="CrowdStrike, 2024">
+A security company sent a small configuration file to millions of Windows computers at the same time. It contained something the program did not expect. About 8.5 million machines crashed, and airports and hospitals stood still. It was not a program update, "only" data. Since then, it is hard to argue that configuration does not need to be rolled out in stages.
+</Note>
+
+<Note title="Four kinds of flags">
+**Release** flags live for weeks. **Experiments** live until the result is clear. **Emergency switches** stay for ever and are tested regularly. **Permissions**, such as "only in the expensive plan", are really part of the product. Give each flag a type, an owner and an end date, and remove those that are past it. Otherwise, after three years you will have 2,000, and nobody dares to touch any.
+</Note>
+
+<Fold title="Practice: does the green button really sell more?">
+You use the flag for an **A/B test**: 50% see green and 50% see blue. After a day, green has 3.1% orders and blue 2.9%. Is green better?
+
+Not necessarily. If you toss a coin 20 times, you will not get exactly 10 heads.
+
+- **Calculate the size beforehand.** To prove a difference between 2.9% and 3.1%, you need well over 100,000 people **in each group**. Without that, you are measuring chance.
+- **Do not stop early.** Those who look every hour and stop as soon as green is ahead will nearly always find a "winner". Fix the end in advance.
+- **Whole weeks.** People buy differently on Sundays.
+- **Count those who saw it.** The flag must record who was in which group when they saw the button. Whoever never reached that page only adds noise.
+- **Look at the harm as well.** More orders, but also more returns?
+
+A good first test is **A against A**: both groups see the same. If your system reports a clear winner, there is a mistake in it, and it is better to find it now than after the first big decision.
+</Fold>

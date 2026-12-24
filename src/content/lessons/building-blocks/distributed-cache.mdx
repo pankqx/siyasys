@@ -1,0 +1,116 @@
+---
+minutes: 10
+idea: "Join the memory of many machines into one large, quick store, and prepare for the day when one of them is missing."
+recap:
+  - "The client calculates which machine holds a key, so there is no stop in between."
+  - "Copies are there against sudden load on the database, not against losing data."
+  - "Hot keys need a small local cache in front or several copies under different names."
+  - "Fetch many keys together, and keep one fixed pool of connections."
+quiz:
+  - q: "One of 20 cache machines dies. Why can this be dangerous for the database?"
+    options:
+      - "Five percent of all lookups suddenly miss, which may be several times its normal load"
+      - "The database also loses its data"
+      - "All other machines are emptied"
+    why: "With a hit rate of 95%, the database sees 5% of the reads. If another 5% come on top, its load doubles."
+  - q: "A celebrity's profile is read 500,000 times a second, always from the same machine. What helps?"
+    options:
+      - "Keeping it in each app server's own memory for a second"
+      - "Adding more cache machines"
+      - "A longer key"
+    why: "A key always lives on one machine, no matter how many there are. A short local copy takes away almost all the reads."
+  - q: "Why should you fetch 50 keys in one request?"
+    options:
+      - "50 separate trips cost 50 times the travel time, although the work itself takes microseconds"
+      - "The cache only accepts 50 keys"
+      - "It uses less memory"
+    why: "In a cache, nearly all the time is spent on the way. Bundling is often the largest gain."
+---
+
+One librarian with a very good memory is wonderful. With a million visitors, you need twenty. But then everybody must know **which** librarian remembers which book, or they will ask all twenty.
+
+You know [what caches do](/learn/caching/why-caching). Now we build one from many machines.
+
+## Requirements
+
+- 2 TB of hot data, which is more than fits in one machine.
+- 5 million reads a second.
+- Under 1 ms.
+- Losing data is allowed. It is a cache. But losing **much at once** is dangerous for the database behind it.
+
+## Finding the machine
+
+**Way 1: a clever client.** The library in your app calculates `hash(key)` and goes directly to the right machine. The quickest way.
+
+**Way 2: a proxy in between.** The app knows only the proxy. Simple clients and fewer connections, with one more hop. Mcrouter and Envoy work like this.
+
+**Way 3: ask anyone.** In Redis Cluster, there are 16,384 slots. Clients learn who holds which slot. If they ask the wrong machine, it replies, "Moved, try B."
+
+For distributing, use [consistent hashing](/learn/scaling-data/consistent-hashing) or slots. With a plain `hash % 20`, nearly everything would move when a machine is added, and your cache would be empty at once.
+
+## Copies: why, if losing is allowed?
+
+<Scene d={`
+a: server 0,0 "App servers"
+b: cache 5.2,-4 "Machine 1"
+c: cache 5.2,0 "Machine 2" dead
+e: cache 3.8,5.4 "Machine 3"
+r: replica 10,0 "Copy of 2"
+d: db 14.6,0 "Database"
+a ~ b
+a x c "gone"
+a ~ e
+c ~ r
+r ~ d "protects"
+`} caption="The copy is not there to save the data. It is there so that the database does not suddenly get the whole crowd." />
+
+A hit rate of 98% means that the database sees 2%. If a tenth of the cache disappears, it sees almost **12%**, six times as much. It may fall over, and take everything with it.
+
+Remedies: a copy for each machine, many small machines instead of a few large ones, a [limit on simultaneous reloads](/learn/caching/stampedes), and a small reserve group that takes over from dead machines.
+
+## Memory inside
+
+Every value has an [expiry time](/learn/caching/invalidation), and when memory is full, something must [go](/learn/caching/eviction). Two details of real caches:
+
+- **Slabs.** Asking the system for memory each time leaves holes everywhere. Memcached divides memory into fixed classes of size instead.
+- **No exact LRU.** A perfect list costs memory and locks. Redis picks a few keys at random and removes the oldest of them. This is nearly as good and much cheaper.
+
+## Hot keys
+
+Some keys get a thousand times more visits than others, and more machines do not help, since each key lives on exactly one.
+
+1. **A small cache in the app server itself**, for one second. With 200 servers, 500,000 reads a second become 200.
+2. **Several names**: `profile:7#1` to `profile:7#8`, spread over eight machines. Read a random one. When changing, write all eight.
+3. **Find them.** Count a sample of the keys, with a [count-min sketch](/learn/distributed/probabilistic-structures).
+
+## A good client
+
+Half the quality of a cache is in the client:
+
+- **Fetch many keys at once**, grouped by machine.
+- **Few connections, kept open.** 1,000 app servers × 50 connections × 20 machines would be a million.
+- **Short timeout**, about 20 to 50 ms. A slow cache is worse than none. If it does not answer, treat it as a miss, but watch out for the database.
+- **Compress** large values, and warn about anything over about 100 KB.
+
+## Keeping it right
+
+When data changes, **delete** the key and do not write the new value. Two servers that write at the same time could otherwise leave the older value there for ever.
+
+One gap remains: A reads the old value from the database, B changes it and deletes the key, and then A puts the **old** value into the cache. Facebook closed this with a **lease**: on a miss, the client gets a token, and may only store with it. A deletion in between makes the token invalid. A short expiry time is your safety net in any case.
+
+<Note kind="trap" title="The cache that must not fail">
+Try it in a test: switch off the whole cache. If your system cannot survive this even with less traffic, then the cache is no longer an extra but a load-bearing wall. Then treat it like a database, with copies, alarms and a plan for **warming it up**.
+</Note>
+
+<Fold title="Practice: starting a completely empty cache">
+After a power failure, 2 TB are empty. The database can manage 50,000 reads a second. Normally the cache answers 5 million. What do you do?
+
+If you simply open the doors, 5 million misses hit the database, and it dies. Nothing gets filled, and it stays that way.
+
+1. **Let in a few.** 1% of visitors at first, with a friendly waiting page for the rest. Their requests fill the most popular keys.
+2. **Bundle** simultaneous misses for the same key into one.
+3. **Increase step by step**, guided by the database's load. Since popularity is very uneven, the hit rate climbs quickly. Often, half of all requests go to less than 1% of the keys.
+4. **Better: prepare.** Keep a list of the most popular keys, and load them before opening. Or fill the new cache from one in another zone, which Facebook calls a "cold cluster warmup".
+
+If you calculate it once: at 50,000 values a second of 1 KB, filling 2 TB completely takes about 11 hours. But the important 5% are there after half an hour.
+</Fold>

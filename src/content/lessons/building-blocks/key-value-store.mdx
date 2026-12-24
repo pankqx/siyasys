@@ -1,0 +1,132 @@
+---
+minutes: 13
+idea: "Put together what you have learned - a ring, copies, quorums and quick writing - and you have a store that never says no."
+recap:
+  - "A hash ring decides where data lives, and each key has copies on the next machines."
+  - "With N copies, W confirmations and R answers, you choose between speed, availability and freshness."
+  - "Conflicts are found with version vectors, and differences are repaired while reading and in the background."
+  - "Each machine writes to a log and to memory, and later to sorted files."
+quiz:
+  - q: "N is 3, W is 2 and R is 2. One of the three machines is down. What still works?"
+    options:
+      - "Reading and writing"
+      - "Only reading"
+      - "Nothing"
+    why: "Two machines are enough for either. And because 2 + 2 is more than 3, each read meets at least one machine with the newest value."
+  - q: "What is a hinted handoff?"
+    options:
+      - "Another machine keeps a write for one that is down, and delivers it later"
+      - "A machine is switched off with a warning"
+      - "The customer is told to try again"
+    why: "Writing goes on without a break. The note says for whom it is meant, and it is delivered when that machine returns."
+  - q: "What are Merkle trees used for here?"
+    options:
+      - "To find the few differences between two copies without sending everything"
+      - "To sort keys quickly"
+      - "To encrypt data"
+    why: "Compare the fingerprint at the top. If it is equal, everything is equal. If not, go down only where the fingerprints differ."
+---
+
+A cloakroom: you hand in a coat and get a number. With the number, you get the coat. That is all a **key-value store** can do: `put(key, value)` and `get(key)`.
+
+And because it can do so little, it can be made nearly unbreakable. In 2007, Amazon described such a store in the Dynamo paper. It was meant for shopping baskets, where "sorry, please try later" costs money. Cassandra, Riak and DynamoDB learned from it.
+
+We will build one. You already know every single part.
+
+## Requirements
+
+- Values up to about 1 MB, hundreds of terabytes in total.
+- A read and a write in under 10 ms for 99% of requests.
+- **Always writable**, even while machines fail.
+- It grows by adding machines, with no interruption.
+
+"Always writable" means that we choose **AP** in the sense of [CAP](/learn/distributed/cap-and-pacelc). Two people may write at the same time on different sides, and we must cope with it.
+
+## 1. Where does a key live?
+
+On a [hash ring](/learn/scaling-data/consistent-hashing) with virtual nodes. A new machine takes a small part from everyone, and nothing else moves.
+
+## 2. Copies
+
+Each key lives on the next **three different** machines along the ring, preferably in three zones.
+
+<Scene d={`
+c: phone 0,0 "Client"
+k: gate 4.8,0 "Coordinator"
+a: db 9.8,-4 "Copy A"
+b: db 9.8,0 "Copy B"
+d: db 8.4,5.4 "Copy C" dead
+h: db 13.6,0 "Neighbour, keeps a note"
+c > k "put basket 7"
+k ~ a "saved"
+k ~ b "saved"
+k x d "no answer"
+b ~ h
+`} caption="Two of three have confirmed, so the client gets its yes. The note for copy C is delivered when it wakes up." />
+
+Any machine can be the **coordinator** for a request. There is no leader, so there is nobody whose failure would stop everything.
+
+## 3. How many must answer?
+
+From the [quorum lesson](/learn/scaling-data/multi-leader-and-leaderless):
+
+- N = 3, W = 2, R = 2: the usual middle.
+- W = 1: extremely available for writing, but reads may be old.
+- R = 1, W = 3: quick reads, but one dead machine blocks writing.
+
+Let the user choose for each request.
+
+## 4. When a machine is down
+
+**For minutes: hinted handoff.** A neighbour takes the write, with a note: "for C". When C returns, it is delivered.
+
+**For ever: rebuild.** The copies on the others are used to fill a new machine. Because of the virtual nodes, many help at once, and it goes quickly.
+
+## 5. When copies differ
+
+**While reading.** The coordinator asks two, sees that one is old, answers with the newer one, and repairs the older. This is **read repair**.
+
+**In the background.** Data that nobody reads would never be repaired. So machines regularly compare with [Merkle trees](/learn/distributed/gossip): fingerprints of fingerprints. With a few kilobytes, they find the three keys among a billion that differ.
+
+## 6. Two writes at the same time
+
+You add tea to the basket on your phone. In a tunnel, your laptop adds honey. Which one is right?
+
+**Last write wins** is simple, and loses the tea or the honey. Good enough for a cache or a profile picture.
+
+**[Version vectors](/learn/distributed/time-and-clocks)** notice that neither knew about the other. The store then keeps **both** and gives both to the program at the next read. The program joins them: tea and honey. This is what Amazon's basket did. A known side effect: deleted things sometimes came back.
+
+## 7. Who is there?
+
+There is no central list. Machines [gossip](/learn/distributed/gossip): each second, everyone tells a random other what they know. After a few seconds, everyone knows of each arrival and each failure.
+
+## 8. Inside a machine
+
+Writing goes to a log and a table in memory, and later to sorted files. That is an [LSM tree](/learn/databases/lsm-trees). It is quick for writing. [Bloom filters](/learn/distributed/probabilistic-structures) save looking in files where the key is not.
+
+## The whole on one page
+
+| Problem | Solution |
+|---|---|
+| Distributing keys | Hash ring with virtual nodes |
+| Always writable | Quorum without a leader, hinted handoff |
+| Noticing conflicts | Version vectors |
+| Repairing differences | Read repair, Merkle trees |
+| Knowing the members | Gossip |
+| Writing quickly | LSM tree |
+
+<Note kind="trap" title="Deleting without a tombstone">
+You delete a key on two copies, and the third is asleep. When it wakes up, it still has the value, and the repair happily copies it **back**. So deleting writes a **tombstone**: "deleted at 10:12". It may only be removed when all copies have surely seen it, often after 10 days. A machine that was away for longer must not simply return. It must be filled afresh.
+</Note>
+
+<Fold title="Think first: today's DynamoDB has leaders. Why?">
+The service that Amazon sells is related to the Dynamo paper mostly by name. Each partition has three copies and **one leader**, chosen with Paxos. Writes go through it.
+
+Why did they turn away from the famous design?
+
+- **Conflicts were a burden for every user.** Most developers do not want to get two versions of a basket and join them. They want one answer.
+- **Conditions** such as "only if the version is still 5" are easy with a leader, and hard without one.
+- **Failover has become quick.** A new leader is there within seconds. "Always writable" is then only a few seconds away from "nearly always writable".
+
+The lesson: a design that is technically brilliant can lose to one that is **easier to use**. When you design a building block, your users are developers, and their mistakes are your problem too.
+</Fold>
