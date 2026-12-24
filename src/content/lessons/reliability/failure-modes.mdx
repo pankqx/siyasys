@@ -1,0 +1,111 @@
+---
+minutes: 10
+idea: "Big outages rarely begin big. A small fault meets a system that passes it on."
+recap:
+  - "A cascade is a failure that causes the next failure, usually through overload."
+  - "A gray failure is half broken, and it is often worse than a clean crash."
+  - "Copies help only if they do not fail for the same reason at the same time."
+  - "Blast radius is how much is hurt by one fault. Make it small on purpose."
+quiz:
+  - q: "Three servers each run at 80%. One dies. What happens next?"
+    options:
+      - "The other two would need 120% each, so they are likely to fail as well"
+      - "The other two run at 90%"
+      - "Nothing, since two are left"
+    why: "The work of the dead server is shared by the rest. 240% of work divided by two is 120%, and the cascade begins."
+  - q: "A server answers health checks perfectly but takes 20 seconds for real requests. What is this called?"
+    options:
+      - "A gray failure"
+      - "A correlated failure"
+      - "A clean crash"
+    why: "The system believes that it is healthy, so it keeps sending people there. Different observers see different things."
+  - q: "You run two copies of a program, and a bug crashes on the 29th of February. What do the copies give you?"
+    options:
+      - "Nothing, because both crash at the same moment"
+      - "Full protection"
+      - "Half the downtime"
+    why: "This is a correlated failure. Copies protect against independent faults, not against shared ones."
+---
+
+A single card falls in a house of cards. Whether the house survives does not depend on the card. It depends on what was leaning on it.
+
+When people investigate large outages, they rarely find one huge cause. They find a small one, and a system that carried it further. This lesson is about **how** faults travel, because then you know where to put the walls.
+
+## Cascades
+
+Three servers share the work, each at 80%. One dies. Now 240% of work falls on two machines, so 120% each. They slow down and die as well. The replacement machines start, are flooded at once, and die too.
+
+<Scene d={`
+u: crowd 0,0 "The same number of people"
+g: gate 4.4,0 "Load balancer"
+a: server 9.2,-3.8 "Server A" dead
+b: server 9.2,0 "Server B, at 120%" hot
+c: server 7.6,5.4 "Server C, at 120%" hot
+u ~ g
+g x a
+g ~ b
+g ~ c
+`} caption="Only one server was broken. The others are failing because they are helping." />
+
+The usual ways a failure spreads:
+
+- **Its load moves** to the others, as above.
+- **Retries.** Everyone tries again, so the load doubles or triples just when there is less capacity.
+- **Waiting.** A slow service holds the threads of all who call it, until they are stuck too.
+- **An empty cache.** After a restart, every request reaches the database.
+
+A nasty property of cascades is that they often continue **after the cause is gone**. The system is stuck in a bad state, where overload produces the retries that produce the overload. This is called a **metastable failure**. Often the only way out is to turn away most of the traffic and let it back in slowly.
+
+## Gray failures
+
+A machine that crashes is easy. Everyone notices, and its work goes elsewhere.
+
+A machine that is **half** broken is much worse. A disk that takes 2 seconds. A network card that loses 1% of packets. A server that answers its health check and nothing else.
+
+The watcher says "healthy", and the users say "broken". The best cure is to measure what users experience, for **each machine**, and to remove one that is clearly worse than its brothers.
+
+There is even a strange effect where a broken server attracts more work. It returns errors in 1 ms, so it always looks free, and a balancer that favours the least busy server sends it **more** requests.
+
+## Correlated failures
+
+With two copies, each failing 1% of the time, both fail together only 0.01% of the time. That is true **if they are independent**. They seldom are.
+
+What do your copies share?
+
+- the same power supply, room, or city
+- the same version of the program, with the same bug
+- the same settings, changed everywhere in the same minute
+- the same certificate, which expires tonight
+- the same person who types the command
+
+Hardware fails one piece at a time. **Software and settings fail everywhere at once.** That is why most large outages today begin with a change, not with a broken machine.
+
+## Blast radius
+
+You cannot prevent every fault. You can decide how much each one may destroy.
+
+| Instead of | Do this |
+|---|---|
+| Changing all servers at once | One, then 5%, then the rest |
+| One database for everybody | Several, each for a group of customers |
+| One service that everything needs | A fallback when it is missing |
+| One global setting | One for each region, changed in turn |
+
+Ask of any part: **if this breaks completely, who notices?** If the answer is "everyone", you have found your next project.
+
+<Note kind="real" title="Facebook, October 2021">
+A command meant to check the capacity of the internal network disconnected all of Facebook's data centres from each other. Its DNS servers noticed that they had lost contact, and withdrew themselves from the internet, just as they were designed to. Facebook, Instagram and WhatsApp disappeared for about six hours. The tools for repairing it used the same network, and even doors in the buildings were affected. The rule to remember: the tools you need in an emergency must not depend on the thing that is broken.
+</Note>
+
+<Fold title="Practice: find what your system shares">
+Draw your system and pretend that you remove one thing at a time.
+
+- One server. *Fine?*
+- The database leader. *How long until a new one is chosen?*
+- DNS. *Can your servers still find each other?*
+- The sign-in service. *Can people who are already signed in keep working?*
+- The company that sends your emails. *Do sign-ups stop?*
+- The place where your settings are stored. *Can a server still start?*
+
+The last one surprises many teams. Running servers are fine, but nothing new can start. So when a cascade kills some, they never come back. Let servers keep the last good settings in a local file.
+</Fold>

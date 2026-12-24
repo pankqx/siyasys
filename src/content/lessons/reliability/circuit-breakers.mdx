@@ -1,0 +1,108 @@
+---
+minutes: 9
+idea: "When a service keeps failing, stop calling it for a while. You fail quickly, and it gets room to recover."
+recap:
+  - "A breaker is closed in good times, open during trouble, and half-open while testing."
+  - "An open breaker answers at once, so your own threads are not trapped."
+  - "A bulkhead gives each dependency its own small pool, so one leak cannot sink the ship."
+  - "Plan what to show when the breaker is open. That is the real design work."
+quiz:
+  - q: "What is the main benefit of an open breaker for your own service?"
+    options:
+      - "Your threads are not stuck waiting for something that will not answer"
+      - "It repairs the other service"
+      - "It saves the failed requests for later"
+    why: "Slow failures are the dangerous ones, because they use up your threads and connections. A quick \"no\" keeps you alive."
+  - q: "What does a half-open breaker do?"
+    options:
+      - "It lets a small number of test calls through"
+      - "It lets exactly half of all calls through for ever"
+      - "It refuses everything"
+    why: "One success suggests that the service is back, and the breaker closes. One failure opens it again."
+  - q: "Recommendations are slow, and suddenly checkout is down as well. What was missing?"
+    options:
+      - "A bulkhead, so that recommendations could use only a few of the threads"
+      - "A larger database"
+      - "More recommendations servers"
+    why: "Both used the same pool of threads. The unimportant feature took them all."
+---
+
+In your home, a fuse protects you from a faulty kettle. When too much current flows, it cuts the connection. The kettle is without power, but the house does not burn down. You check the kettle, switch the fuse back on, and see what happens.
+
+Software can have such a fuse. It is called a **circuit breaker**.
+
+## The danger is waiting
+
+Your shop calls a payment service, which usually answers in 200 ms. Today it does not answer at all, and your timeout is 2 seconds.
+
+Each request now holds a thread for 2 seconds instead of 0.2. You need **ten times** as many threads. Soon all of them are waiting for payments, and nobody is left to show the home page. The other company's problem has become yours.
+
+## Three states
+
+<Sim name="breaker" />
+
+- **Closed.** Everything passes through. The breaker counts failures.
+- **Open.** Too many failures. Every call is refused at once, without trying.
+- **Half-open.** After a rest, a few test calls may pass. If they work, it closes. If not, it opens again.
+
+The word is confusing at first. Think of electricity: a **closed** circuit lets the current flow.
+
+## When should it open?
+
+Counting "3 failures in a row", as above, is easy to understand. In a busy service, it is better to look at a **share**: open when more than half of the calls in the last 10 seconds failed, and there were at least 20.
+
+That minimum matters. At night, one failure out of one call is 100%.
+
+What counts as a failure? Timeouts and `5xx` errors do. A `404` or a wrong password does not, since the service is working perfectly well.
+
+## What do you say while it is open?
+
+This is the part that people forget. A quick error is still an error. So for each dependency, decide on a **fallback**:
+
+| Dependency | While it is unavailable |
+|---|---|
+| Recommendations | Show the best sellers |
+| Exchange rates | Use the last known rate, if it is less than an hour old |
+| Reviews | Leave the section out |
+| Payment | Offer another provider, or save the order and charge it later |
+| Sign-in | People who are signed in continue, and new ones must wait |
+
+The best fallback is one that you use regularly. Code that runs only during disasters usually has a bug.
+
+## Bulkheads
+
+A ship is divided into sealed compartments. If one floods, the others stay dry. These walls are called **bulkheads**.
+
+<Scene d={`
+a: server 0,0 "Shop, 100 threads"
+p: service 6,-4 "Payments: up to 40"
+s: service 6,0 "Search: up to 40"
+r: service 4.4,5.6 "Suggestions: up to 10" dead
+a ~ p
+a ~ s
+a x r "all 10 stuck"
+`} caption="Recommendations are broken and hold their ten threads. The other ninety do not even notice." />
+
+Give each dependency its own **limited** pool of threads or connections. If recommendations hang, they can block only ten threads.
+
+Bulkheads and breakers belong together. The bulkhead limits the damage **immediately**, and the breaker ends it after some seconds.
+
+You can also build bulkheads at a larger scale: separate servers for the public website and for partners, or separate queues for urgent and slow jobs.
+
+<Note kind="trap" title="One breaker for many servers">
+A service has ten machines, and one is broken. If you have a single breaker for the service, 10% failures may keep it closed while one in ten people suffers, or open it and block nine healthy machines. Let the load balancer remove single bad **machines**, and use the breaker for the **whole** service.
+</Note>
+
+<Note title="Do you have to write this yourself?">
+Usually not. Resilience4j for Java, Polly for .NET, and Opossum for Node.js are well tested. A service mesh such as Istio can do it outside your code. But only you can write the **fallback**.
+</Note>
+
+<Fold title="Think first: can a breaker make things worse?">
+Yes, in two ways.
+
+**It opens for the wrong reason.** One customer sends broken requests that cause errors. The breaker counts them and cuts off everybody. So count only errors that say something about the health of the service.
+
+**Everyone closes at the same moment.** A thousand servers have open breakers with the same 30-second rest. After 30 seconds, all of them test together, and the service that has just recovered falls over again. Add jitter to the resting time, and let the traffic come back **gradually**: 5%, 20%, 50%, all.
+
+Like every safety device, a breaker is also one more thing that can go wrong. Test it on purpose, before the day you need it.
+</Fold>

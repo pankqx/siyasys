@@ -1,0 +1,109 @@
+---
+minutes: 10
+idea: "Keep a spare of everything that matters, and make sure the spare does not share the fate of the original."
+recap:
+  - "A failure domain is a group of things that can fail together, such as a rack, a zone or a region."
+  - "N+1 means that you can lose one and still carry the full load."
+  - "With three zones, each must run at no more than two-thirds of its capacity."
+  - "A spare that is never used is probably broken."
+quiz:
+  - q: "You use three zones and must survive the loss of one. How full may each be at peak?"
+    options:
+      - "About 66%"
+      - "About 95%"
+      - "33%"
+    why: "If one goes, the other two must carry everything. Three times 66% is 200%, which fills two zones completely."
+  - q: "Your two servers stand in the same rack. What does the second one not protect you from?"
+    options:
+      - "A failure of the rack's power or network"
+      - "A broken disk in the first server"
+      - "A crash of the program on the first server"
+    why: "They share a failure domain. Put copies in different racks, or better, in different zones."
+  - q: "What is the difference between active-active and active-passive?"
+    options:
+      - "In active-active all copies serve people all the time, and in active-passive one waits"
+      - "Active-active needs no load balancer"
+      - "Active-passive never has downtime"
+    why: "Copies in constant use are known to work. A waiting copy may have been broken for months without anyone noticing."
+---
+
+A careful traveller carries two bank cards. If both are in the same wallet, one thief takes both. If one is in the shoe, a thief gets only half.
+
+Having a spare is easy. Making sure that it **survives what killed the first one** is the real skill.
+
+## Failure domains
+
+A **failure domain** is a set of things that break together.
+
+| Domain | Typical cause | How often |
+|---|---|---|
+| Process | A bug, out of memory | Daily, somewhere |
+| Machine | Disk, memory, power supply | Weekly, in a large fleet |
+| Rack | Network switch, power strip | Now and then |
+| **Zone** (one or more buildings) | Cooling, power, network | Every year or two |
+| **Region** (a city or area) | Fire, flood, a wrong setting | Rare |
+| Everything | Your own deploy, an expired certificate | More often than regions fail |
+
+Look at the last line. The largest domain is **you**. No number of regions helps when the same mistake is sent to all of them at once.
+
+Put copies in **different** domains. In the cloud, use at least three zones. They are close enough, at 1 to 2 ms, to copy data synchronously, and far enough apart not to share a fire.
+
+## How many spares?
+
+You need N machines to carry the load.
+
+- **N**: no spare. Any failure hurts.
+- **N+1**: one may fail.
+- **N+2**: one may fail while you are repairing or updating another. This is a good goal for important systems.
+- **2N**: a complete second set.
+
+Many small machines make spares cheaper. If you need 2 large machines, one spare adds 50% to the cost. If you need 20 small ones, it adds 5%.
+
+## The zone sum
+
+<Scene d={`
+g: gate 0,0 "Load balancer"
+a: big 5.4,-4 "Zone A, 66% full"
+b: big 5.4,0 "Zone B, 66% full"
+c: big 3.8,5.6 "Zone C" dead
+g ~ a
+g ~ b
+g x c "lost"
+`} caption="When zone C disappears, A and B go from 66% to 99%. If they had been at 80%, they would now be at 120%, and lost as well." />
+
+With **three** zones, plan for 66% at most. With **two**, only 50%. So three zones are not only safer, they are cheaper: you pay for 150% of what you need, not for 200%.
+
+"But autoscaling will add machines!" It might, in a few minutes. And when a zone fails, **every other customer** of the cloud asks for machines at the same moment. Keep what you need already running. This is called **static stability**: the system survives the failure without having to **do** anything.
+
+## Active or passive
+
+**Active-passive.** One works, and the other waits. It is simple, and suits databases, where only one may write. The risk is that the waiting one is not ready: old settings, too small, or silently broken.
+
+**Active-active.** All of them work. Losing one means only a bit more for the others, and you know that each works, because it is serving people right now.
+
+Use active-active wherever nothing has to be agreed on, and that is nearly everything except the database leader.
+
+## Do not forget the rest
+
+Find every place where there is only **one**:
+
+- the load balancer, and the DNS provider
+- the network connection to the office where the operators sit
+- the build system that you need for an emergency fix
+- the one person who knows how it works
+
+The last one is a serious single point of failure. Write things down, and take turns.
+
+<Note kind="trap" title="Redundancy that causes outages">
+Every spare needs something that notices failures and switches over. That machinery can fail as well, and it can switch when nothing was wrong. Some systems with clever failover have more downtime than a single good machine. Keep it simple, and test it often.
+</Note>
+
+<Fold title="Practice: what does the third nine cost?">
+A single server gives you about 99.5%, or 44 hours of downtime a year. Two in different zones, with a good load balancer, could reach 99.95% or so, about 4 hours. Three regions might reach 99.99%, which is under an hour.
+
+Now look at the cost. One server: 100 a month. Two zones: 220. Three regions with replicated data: 1,500, and a team that can run it.
+
+If an hour of downtime costs your business 50, going from 44 hours to 4 saves 2,000 a year and costs 1,440. That is worth it. The next step saves less than 200 and costs over 15,000.
+
+For a hospital or a payment network, an hour costs far more, and the answer changes completely. The right amount of redundancy is a **business** decision with numbers, not a matter of pride.
+</Fold>

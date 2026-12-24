@@ -1,0 +1,116 @@
+---
+minutes: 9
+idea: "Your system will be tested by failure in any case. Choose the time yourself, start small, and learn while everybody is awake."
+recap:
+  - "Chaos engineering is an experiment with a prediction, not random destruction."
+  - "Define what normal looks like, change one thing, and compare."
+  - "Limit the blast radius and have a stop button before you begin."
+  - "Fix what you find, and then repeat the experiment."
+quiz:
+  - q: "What comes first in a chaos experiment?"
+    options:
+      - "Defining what \"working normally\" means in numbers"
+      - "Switching off a random server"
+      - "Informing the customers"
+    why: "Without a measured normal state, you cannot tell whether the experiment changed anything."
+  - q: "You expect that losing one cache server changes nothing. In the experiment, errors rise to 5%. What was this?"
+    options:
+      - "A success, because you learned about a weakness at a time of your choosing"
+      - "A failure of the team"
+      - "A reason to stop all experiments"
+    why: "The weakness was already there. Now you know about it, and you can repair it before it finds you at night."
+  - q: "Your system has no monitoring yet. Should you begin with chaos experiments?"
+    options:
+      - "No. First you must be able to see what is happening"
+      - "Yes, that is the best way to begin"
+      - "Yes, but only in production"
+    why: "Breaking things in the dark teaches nothing. Also repair the weaknesses that you already know about."
+---
+
+Schools have fire drills. Nobody thinks the building will burn that day. But when it does, everyone has walked the way before, and somebody has noticed that one of the doors is locked.
+
+**Chaos engineering** is a fire drill for systems. The name sounds wild, and good practice is very calm.
+
+## Why on purpose?
+
+You have built timeouts, breakers, replicas and failover. Do they work? You **believe** so. Some of that code has never run.
+
+Systems also change every day. The failover that worked in March may be broken since the update in May. The only way to know is to try.
+
+And if a weakness shows itself, when would you like that to be? On Tuesday at 10 with the whole team present, or on a holiday at 3 in the morning?
+
+## An experiment has five steps
+
+1. **Normal.** Choose a number that shows that people are happy, such as orders per minute.
+2. **Prediction.** "If one of the three cache servers disappears, orders per minute stay the same."
+3. **Change one thing.** Switch that server off.
+4. **Compare.** Did the number move?
+5. **Learn.** Either you trust the system a bit more, or you have found something to repair.
+
+<Scene d={`
+a: crowd 0,0 "1% of people"
+s: server 4.8,0 "Your system"
+c: cache 9.6,-3.4 "Cache 1" dead
+d: cache 9.6,0.6 "Cache 2"
+m: clock 4.8,5.6 "Watching orders" hot
+a ~ s
+s x c "switched off"
+s ~ d
+s ~ m "still normal?"
+`} caption="One change, a small group of people, and somebody watching the right number with a hand on the stop button." />
+
+If you cannot write a prediction, you are not doing an experiment. You are only breaking things.
+
+## What to try
+
+Start at the top, and stay there until it is boring:
+
+| Experiment | Question |
+|---|---|
+| Kill one server | Does anybody notice? |
+| Make a dependency slow by 2 seconds | Do timeouts and breakers work? |
+| Return errors from recommendations | Does the page still load? |
+| Promote the spare database | How long are writes unavailable? |
+| Fill a disk | Does the alert arrive in time? |
+| Lose a whole zone | Do the others carry the load? |
+| Take away a key person for a day | Can the others cope? |
+
+**Slowness** is the most instructive one. Most systems handle a dead service well and a slow one badly.
+
+## Safely
+
+- **Start in a test environment**, then move carefully to the real one. Only the real one has real traffic and real settings, so it is the only full test.
+- **Start with a tiny share**: one server, or 1% of people.
+- **Have a stop button**, and let it press itself when the number falls too low.
+- **Choose a calm time**, with the right people in the room. Tell the others.
+- **Do not begin** if you already expect it to fail. Repair that first.
+
+## Game days
+
+A **game day** is an exercise for the **people**. One person secretly causes a problem in a safe environment. The rest must notice, investigate and repair it, as in a real incident.
+
+You will discover that the dashboard needs a password nobody has, that two people both thought the other was in charge, and that step 4 of the runbook is wrong. These are cheap lessons.
+
+<Note kind="real" title="Netflix and its monkeys">
+When Netflix moved to the cloud, it wrote a program called Chaos Monkey, which switched off servers at random during working hours. Because every team knew that this could happen on any day, every team built services that survived it. The tool changed how people designed things, and that mattered more than any single experiment.
+</Note>
+
+<Note kind="trap" title="Chaos without consequences">
+The team runs experiments, finds eleven weaknesses, writes a report, and moves on to new features. Six months later, number four causes an outage. An experiment is finished when the weakness is **repaired** and the experiment has been **repeated**. Reserve the time before you begin.
+</Note>
+
+<Fold title="Practice: write your first experiment">
+Take the shop from the earlier lessons.
+
+**Normal:** 120 orders a minute, give or take 10, with 99% of pages under 400 ms.
+
+**Prediction:** if the recommendation service answers 3 seconds late, orders stay at 120. The page shows best sellers after 300 ms, and the circuit breaker opens within 10 seconds.
+
+**Method:** add the delay for 1% of visitors for ten minutes, on Tuesday at 10:30.
+
+**Stop if:** orders in this group fall by more than 5%, or errors rise above 1%.
+
+**Who:** one person controls it, one watches, and one writes down the times.
+
+A likely result is that the page takes 3.3 seconds and not 0.3, because someone set the timeout in one place and forgot another. You find it in ten minutes, with 1% of people affected for a short time. The same bug during a big sale would have cost a great deal more.
+</Fold>

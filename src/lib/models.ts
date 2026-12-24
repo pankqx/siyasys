@@ -163,3 +163,48 @@ export function raftTick(s: Raft): Raft {
 
 /** The three places, out of 32, that a word lights up. */
 export const bloomBits = (w: string) => ['a', 'b', 'c'].map((s) => Math.floor(hash(`${s}:${w}`) * 32));
+
+export const RETRIES = ['At once', 'Every 5 seconds', 'Backoff', 'Backoff and jitter'] as const;
+/** 3,000 clients lose their connection at the same moment. The server can take back `cap` a second. */
+export function storm(policy: (typeof RETRIES)[number], cap: number) {
+  const T = 120, due: number[][] = Array.from({ length: T + 70 }, () => Array(T + 2).fill(0)), load: number[] = [];
+  let calls = 0, left = 3000, done: number | null = null;
+  const plan = (t: number, k: number, n: number) => {
+    const most = Math.min(32, 2 ** (k + 1));
+    if (policy === 'Backoff and jitter') for (let d = 1; d <= most; d++) due[t + d][k + 1] += n / most;
+    else due[t + (policy === 'At once' ? 1 : policy === 'Every 5 seconds' ? 5 : most)][k + 1] += n;
+  };
+  plan(0, 0, 3000); load.push(0);
+  for (let t = 1; t < T; t++) {
+    const all = due[t].reduce((a, b) => a + b, 0);
+    // Past its limit a server wastes effort on calls it cannot finish, so it serves fewer, not more.
+    const ok = all <= cap ? 1 : (cap / all) ** 2;
+    load.push(all); calls += all; left -= all * ok;
+    if (done === null && left < 1) done = t;
+    if (ok < 1) due[t].forEach((n, k) => n && plan(t, k, n * (1 - ok)));
+  }
+  return { load, peak: Math.max(...load), calls, left: Math.max(0, left), done };
+}
+
+/** A circuit breaker that opens after three failures in a row and rests for three calls' worth of time. */
+export type Breaker = { state: 'closed' | 'open' | 'half-open'; fails: number; rest: number };
+export function breakerCall(b: Breaker, healthy: boolean): { b: Breaker; result: 'ok' | 'timeout' | 'refused' } {
+  if (b.state === 'open') return b.rest > 1 ? { b: { ...b, rest: b.rest - 1 }, result: 'refused' } : { b: { state: 'half-open', fails: 0, rest: 0 }, result: 'refused' };
+  if (healthy) return { b: { state: 'closed', fails: 0, rest: 0 }, result: 'ok' };
+  const fails = b.fails + 1;
+  return { b: b.state === 'half-open' || fails >= 3 ? { state: 'open', fails: 0, rest: 3 } : { ...b, fails }, result: 'timeout' };
+}
+
+export const LAYOUTS = ['All together', 'Four groups', 'Shuffled'] as const;
+/** 28 customers on 8 workers. Each gets all of them, one fixed pair, or a pair that nobody else has. */
+export function layout(kind: (typeof LAYOUTS)[number]): number[][] {
+  if (kind === 'All together') return Array.from({ length: 28 }, () => [0, 1, 2, 3, 4, 5, 6, 7]);
+  if (kind === 'Four groups') return Array.from({ length: 28 }, (_, c) => [(c % 4) * 2, (c % 4) * 2 + 1]);
+  const pairs: number[][] = []; for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) pairs.push([a, b]);
+  return pairs;
+}
+/** The guilty customer breaks every worker it uses. */
+export function blast(kind: (typeof LAYOUTS)[number], bad: number) {
+  const all = layout(kind), broken = all[bad], hit = all.map((w) => w.filter((x) => broken.includes(x)).length / w.length);
+  return { broken, hit, down: hit.filter((h) => h === 1).length, half: hit.filter((h) => h > 0 && h < 1).length };
+}

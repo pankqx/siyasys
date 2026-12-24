@@ -1,0 +1,121 @@
+---
+minutes: 12
+idea: "Running in several regions brings you closer to people and survives disasters. The hard part is always the data that must be written."
+recap:
+  - "Serve static files and reads close to people first. This gives most of the benefit."
+  - "Active-passive is easier. Active-active needs an answer to conflicts or a home region for each user."
+  - "Writes that wait for another continent cost 100 ms or more, and physics will not improve."
+  - "Laws may decide where data must live, so ask early."
+quiz:
+  - q: "You want quick pages worldwide, and nearly all traffic is reading. What is the best first step?"
+    options:
+      - "A CDN and read copies in other regions"
+      - "Databases that accept writes in every region"
+      - "A faster programming language"
+    why: "It gives most of the speed, and none of the conflicts. Writes can still travel to one region."
+  - q: "What does \"each user has a home region\" achieve?"
+    options:
+      - "All writes for one user happen in one place, so there are no conflicts"
+      - "Users cannot travel"
+      - "Every region holds a complete, writable copy"
+    why: "It is sharding by geography. A user who travels is slower, and never inconsistent."
+  - q: "Why does a failover to another region often lose a few seconds of data?"
+    options:
+      - "Copies between distant regions are usually asynchronous"
+      - "The second region is always smaller"
+      - "DNS deletes it"
+    why: "Waiting for the other region on every write would be slow for everyone, every day. Most choose a small possible loss instead."
+---
+
+A bakery is famous in Paris, and now people in Tokyo want its bread. You can send bread by plane each day. You can open a second bakery with the same recipes. But what if both bakers want to change the recipe on the same morning?
+
+Copying bread is easy. Agreeing on the recipe book is the problem. Multi-region design is exactly this.
+
+## Why do it?
+
+1. **Speed.** A round trip from Europe to Asia takes 150 to 250 ms. A page that needs five of them feels slow, whatever you do.
+2. **Survival.** Whole regions do fail, though rarely.
+3. **Law.** Some data must stay in a certain country.
+
+Be honest about which is yours. They lead to different designs, and this is expensive.
+
+## The ladder
+
+**Step 1: one region and a CDN.** Images, scripts and cacheable pages are served near people. This solves much of the speed problem with almost no effort.
+
+**Step 2: read copies elsewhere.** People read from their own region, and writes travel to the main one. Reads are quick and slightly old, and writes are slow.
+
+**Step 3: active-passive.** A second region has everything ready but does not serve people, or only reads. If the first is lost, you switch.
+
+**Step 4: active-active.** Every region accepts reads and writes.
+
+<Scene d={`
+u: person 0,0 "Ana"
+e: server 5,0 "Region Europe"
+d: db 5,5.4 "Main database"
+v: person 15.4,0 "Kenji"
+a: server 10.4,0 "Region Asia"
+r: replica 10.4,5.4 "Read copy"
+u > e "quick"
+v > a "quick"
+e > d "reads and writes"
+a > r "reads"
+d ~ r "1 s behind"
+a > e "writes travel, 200 ms"
+`} caption="Step 2. Kenji reads quickly and writes slowly. For most products, this is a very good place to stop." />
+
+Many successful companies never go past step 2 or 3.
+
+## When everyone may write
+
+There are three honest ways:
+
+**A home for each user.** Ana's data lives in Europe, and Kenji's in Asia. Each writes at home, quickly. If Ana travels to Osaka, her requests go back to Europe. There are no conflicts at all. It suits products where most data belongs to one person or company.
+
+**Accept conflicts.** Both regions write, and differences are merged with [rules or CRDTs](/learn/distributed/crdts). It suits carts, likes and presence.
+
+**One database across the world.** Spanner, CockroachDB and similar systems agree by [majority](/learn/distributed/consensus-raft) on every write. It is correct and easy to program, and each write pays for a trip between regions. You can often choose where the majority for each row lies, to keep this small.
+
+## Getting people to the right place
+
+- **DNS by location.** Simple. During a failure, some people keep the old address for minutes.
+- **Anycast.** One address, announced from many places. The network brings each person to the nearest. It moves people within seconds.
+- **At the edge.** A CDN receives everybody and decides, for example by the user's home region.
+
+## Failover to another region
+
+It is a big decision, and it is usually made by a **person**, helped by automation.
+
+1. Are we sure that the region is lost, and not just slow?
+2. How much data has not been copied yet? Do we accept losing it?
+3. Can the other region carry the full load, **right now**?
+4. Promote its database, move the traffic, and watch.
+5. Later, bring the first region back, as a follower at first.
+
+Practise this for real, twice a year. A region that has never taken over will not manage it on the worst day.
+
+## Data that may not travel
+
+Rules such as Europe's GDPR limit how personal data may be sent to other countries. Some countries and customers require that it stays inside. So you may need separate storage for each region, and it must include the logs, backups, analytics and error reports. Those are the places people forget.
+
+This is much easier to build in at the start than to add later. Ask a lawyer early.
+
+<Note kind="trap" title="A global thing hidden in a regional design">
+You have three independent regions, but all of them ask one sign-in service in Virginia. Or they share one settings store, or one deploy that goes everywhere at once. Then you have three regions and **one** point of failure. For each region ask: could it live alone for a day?
+</Note>
+
+<Fold title="Practice: a note-taking app wants to be quick in Europe, India and Brazil">
+**What is written?** A person's own notes. Hardly anyone else touches them.
+
+So give each account a **home region**, chosen at sign-up and stored in a small global table that is copied everywhere. Almost all requests then stay near home.
+
+**Shared notebooks** live in the home region of their owner. A colleague in Brazil opening an Indian notebook waits 300 ms for a save. Hide this: show the change at once and save in the background.
+
+**Search, thumbnails, exports** all run in the home region.
+
+**What is global?** Email address to home region, for signing in. It is tiny, rarely changes, and may be read from a local copy.
+
+**If India fails:** copies of its data are in Singapore, some seconds behind. After ten minutes of outage, a person decides to switch.
+
+It feels quick everywhere, has no conflicts, and also satisfies most rules about where data lives. All of that came from one observation: notes belong to **one** person.
+</Fold>

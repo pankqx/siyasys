@@ -1,0 +1,109 @@
+---
+minutes: 9
+idea: "Instead of one large system for everybody, run many small complete ones. Then a bad day hits only a few people."
+recap:
+  - "A cell is a full, independent copy of the system that serves part of the customers."
+  - "Faults, bad deploys and poisonous requests stay inside one cell."
+  - "The router in front must be extremely simple, because everyone depends on it."
+  - "Shuffle sharding gives each customer its own combination of workers, which shrinks the damage much further."
+quiz:
+  - q: "You run 20 equal cells, and a bad deploy reaches one of them before you stop it. Who is affected?"
+    options:
+      - "About 5% of customers"
+      - "Everyone"
+      - "Nobody"
+    why: "One cell out of twenty. The same mistake in one shared system would have hit 100%."
+  - q: "What must never happen between cells?"
+    options:
+      - "One cell depending on another to do its work"
+      - "Both running the same version"
+      - "Both being in the same region"
+    why: "If cells call each other, a failure can travel, and then you have one big system again with extra steps."
+  - q: "With 8 workers and pairs of 2, how many different pairs are possible?"
+    options:
+      - "28"
+      - "16"
+      - "4"
+    why: "8 × 7 ÷ 2 = 28. That is why shuffling works so well. A few workers give a surprising number of combinations."
+---
+
+A big ship with a single hold sinks from a single hole. A fleet of twenty small boats loses one boat.
+
+Until now, we made the parts of one large system safer. This lesson asks a different question: does it have to be **one** system?
+
+## What is a cell?
+
+A **cell** is a complete, small copy of everything: servers, cache, queue, database. It serves a fixed group of customers and does not need any other cell.
+
+<Scene d={`
+r: gate 0,0 "Thin router"
+a: big 5.6,-4.2 "Cell 1: A to F"
+b: big 5.6,0 "Cell 2: G to P" dead
+c: big 4,5.8 "Cell 3: Q to Z"
+r ~ a
+r x b "bad day"
+r ~ c
+`} caption="Cell 2 is having a terrible day. Two-thirds of the customers will read about it in the news." />
+
+What you gain:
+
+- **A small blast radius.** With 20 cells, a disaster hits 5%.
+- **Safe deploys.** Update one cell, wait, then the next. A bad version is stopped early.
+- **A known size.** You test one cell to its limit once. When it is full, you build **another**, and you never discover a new limit at the worst moment.
+- **Easy placing.** A large or strict customer can get a cell of their own, in the right country.
+
+What it costs:
+
+- Many copies to run, so everything must be automated.
+- Some waste, because each cell needs its own spare capacity.
+- Questions about **all** customers must be answered elsewhere, for example in a data warehouse.
+- You must be able to **move** a customer from one cell to another.
+
+## The router
+
+Something must know which customer lives in which cell. Everybody passes through it, so it is the one part that is still shared.
+
+Therefore keep it **very thin**. It looks up a customer in a small table held in memory, and forwards the request. No business rules, no database call on each request. It should change rarely and keep working with the last known table if its source disappears.
+
+## How large should a cell be?
+
+Large cells are cheaper. Small ones limit damage better. Two rules help:
+
+- A cell must be small enough to be **tested at full load**.
+- It must be large enough for your **biggest** customer.
+
+Many teams end up with cells that hold between 1% and 10% of all customers.
+
+## Shuffle sharding
+
+Cells help everyone outside. But the innocent people **inside** the bad cell still suffer. There is a beautiful trick to improve on this.
+
+Give each customer a small, random **combination** of workers, instead of a fixed group.
+
+<Sim name="shuffle" />
+
+With 8 workers in pairs, there are 28 combinations. If the guilty customer kills their two workers, only somebody with exactly the same pair is completely down. Others share at most one of them, and a retry goes to their second, healthy worker.
+
+With more workers, it becomes extreme. Choosing 5 out of 100 gives more than **75 million** combinations. Two customers almost never have the same five.
+
+Amazon's Route 53 uses this for DNS: each customer's domain is served by 4 name servers from a pool of 2,048. An attack on one customer leaves nearly everybody else untouched.
+
+It suits parts **without** much state, such as web servers, queues and DNS. The clients must also be able to try another worker when one fails.
+
+<Note kind="trap" title="Cells that share a secret">
+Twenty cells, and one sign-in service. Twenty cells, and one deploy button for all of them. Twenty cells, and one queue "just for emails". Each shared piece quietly joins the cells together again. List what they share, and be able to explain every item.
+</Note>
+
+<Note title="When is it time?">
+Not at the beginning. One well-built system is right for most products. Think about cells when an outage of the whole system would be in the newspapers, or when your one big database frightens everybody.
+</Note>
+
+<Fold title="Think first: a customer in cell 4 grows until they fill half of it. What now?">
+**Move them.** Copy their data to another cell while they are working, keep both in step, compare, and switch the router. It is the same recipe as in [resharding](/learn/scaling-data/resharding), for a single customer. Practise it from the start, with your own test account, because you will need it.
+
+**Give them a cell alone.** It costs more, and a very large customer can pay for it.
+
+**Or split the customer.** If they have 300 departments that hardly touch each other, treat each department as a separate unit. This works only if your model has such a level from the beginning.
+
+This is why "what is the unit that we place into cells?" is the most important question in the design. Choose something that can never grow larger than one cell.
+</Fold>

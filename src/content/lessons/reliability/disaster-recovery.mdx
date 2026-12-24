@@ -1,0 +1,129 @@
+---
+minutes: 10
+idea: "A backup is only a wish until you have restored from it. Decide how much you may lose, and practise getting it back."
+recap:
+  - "RPO is how much data you may lose. RTO is how long you may be down."
+  - "Keep three copies, on two kinds of storage, with one elsewhere, and one that nobody can change."
+  - "Replication does not protect you from mistakes, bugs or attackers."
+  - "Test the restore regularly, and write the steps down for a tired person."
+quiz:
+  - q: "You make a backup every night at 02:00. The database is destroyed at 17:00. What is lost?"
+    options:
+      - "Up to 15 hours of data"
+      - "Nothing"
+      - "Only the last few minutes"
+    why: "The recovery point is the last good copy. Continuous archiving of the log would reduce the loss to minutes or seconds."
+  - q: "Attackers gain administrator rights and delete everything. Which backup survives?"
+    options:
+      - "One in a separate account that nobody can change or delete for 30 days"
+      - "One in the same account, in another region"
+      - "The live replica"
+    why: "Whoever controls the account controls everything inside it. The copy must be out of reach, even for you."
+  - q: "Restoring a 10 TB backup runs at 500 MB a second. What is your shortest possible RTO?"
+    options:
+      - "More than 5 hours"
+      - "A few minutes"
+      - "One hour"
+    why: "10,000,000 MB ÷ 500 is 20,000 seconds, or about 5.6 hours, before replaying logs and checking. Few people do this sum in time."
+---
+
+Everyone has a spare key for the house. Where is it? With a neighbour who moved away in March? Does it fit the new lock?
+
+You find out on the night you are locked out. Backups are the same, and companies have died from it.
+
+## What can go wrong
+
+- Someone deletes the wrong table.
+- A bug writes nonsense into every row for three days.
+- An attacker encrypts everything and asks for money.
+- A cloud account is closed by mistake.
+- A data centre burns.
+
+[Replication](/learn/scaling-data/replication) helps only with the last one. In all the others, the copies faithfully repeat the damage.
+
+## Two numbers to agree on
+
+**RPO, recovery point objective.** How much recent data may be lost? This decides how **often** you copy.
+
+**RTO, recovery time objective.** How long may it take until you work again? This decides how **ready** the spare must be.
+
+<Scene d={`
+a: clock 0,0 "02:00, last backup"
+b: db 5.4,0 "16:59, all is well"
+c: db 10,0 "17:00, disaster" dead
+d: db 15,0 "21:00, working again"
+a ~ b "RPO: this may be lost"
+b x c
+c ~ d "RTO: down for so long"
+`} caption="RPO looks backwards from the disaster, and RTO looks forwards. Together they describe the damage." />
+
+Ask the business, with prices beside each choice:
+
+| Setup | RPO | RTO | Cost |
+|---|---|---|---|
+| Nightly backup | 24 hours | Hours to a day | Very low |
+| Backup and continuous log | Seconds to minutes | Hours | Low |
+| A small standby, scaled up when needed | Seconds | Under an hour | Medium |
+| A full second region | About zero to seconds | Minutes | High |
+
+Different data deserves different answers. Orders need seconds. Thumbnails can simply be made again.
+
+## Going back to any moment
+
+A nightly copy alone loses up to a day. So also save the [write-ahead log](/learn/databases/how-databases-store-data) continuously. To restore, load the last copy and replay the log **up to a chosen second**.
+
+This is **point-in-time recovery**. Someone deleted a table at 16:59:30? Go back to 16:59:29. Most managed databases offer it, and you must check that it is switched on, and for how many days.
+
+## The 3-2-1-1-0 rule
+
+- **3** copies of the data
+- on **2** different kinds of storage
+- **1** of them somewhere else
+- **1** that cannot be changed, not even by an administrator
+- **0** errors in the last test restore
+
+The unchangeable one protects you from attackers, who look for backups **first**. Object storage can lock files for a fixed period. Keep them in a separate account with separate passwords.
+
+## Practise
+
+An untested backup is a guess. Typical discoveries on the day:
+
+- The job has been failing since August, and the emails went to someone who left.
+- One important database was never included.
+- The encryption key was stored **inside** the thing that burned.
+- The restore works, and takes 31 hours.
+
+So test **automatically**: each week, restore into an empty database, count the rows, check that the newest is recent, and report the time it took. And twice a year, let people do it by hand, following the instructions.
+
+## Write it for a tired person
+
+A **runbook** is a list of steps for a stressful moment. Write it for a colleague at 3 a.m. who has never done it before:
+
+- When do I use this, and who decides?
+- The exact commands, ready to copy
+- What I should see after each step
+- What to do if I see something else
+- Whom to call
+
+And store it where it can be read **when your systems are down**.
+
+<Note kind="real" title="GitLab, January 2017">
+Late at night, an engineer deleted the data directory on the wrong database server. Then the team found that several of their backup methods were not working. One had been failing silently, because its warning emails were rejected. They were saved by a copy that somebody had happened to make six hours earlier. GitLab reported everything openly, and the story has improved backups all over the world.
+</Note>
+
+<Note kind="trap" title="Restoring over the evidence">
+When data is damaged, do not restore on top of it straight away. First make a copy of the broken state. You may need it to see what happened, and it could contain good data that the backup lacks. Often you do not want to restore everything, only the one table.
+</Note>
+
+<Fold title="Practice: a bug has set every customer's country to 'NULL' since Monday, and today is Thursday">
+You cannot go back to Monday. Three days of good orders would be lost.
+
+1. **Stop the bleeding.** Switch off the faulty code.
+2. **Copy the present state**, broken as it is.
+3. **Restore Monday's data beside it**, into a separate database.
+4. **Repair only what is broken**: copy the country for each customer whose value is empty, and who existed on Monday.
+5. **New customers since Monday** are not in the old copy. Can you find the country in the logs, or in their orders? If not, ask them.
+6. **Check the counts** on a copy first, and only then on the live database, in small groups.
+
+This is the most common kind of recovery, far more common than fires. It needs backups that you can open **beside** the living system, and that go back further than it takes you to notice. If it takes two weeks to discover a bug, seven days of backups are not enough.
+</Fold>

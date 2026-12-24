@@ -1,0 +1,110 @@
+---
+minutes: 9
+idea: "When you cannot serve everyone, serve some people well instead of everyone badly."
+recap:
+  - "Past its limit, a system often finishes less work, not more."
+  - "Refuse early and cheaply, before you have spent effort on the request."
+  - "Decide in advance what matters most, and drop the least important first."
+  - "Graceful degradation keeps the core working with less detail around it."
+quiz:
+  - q: "Why does an overloaded server complete fewer requests than a busy one?"
+    options:
+      - "It spends its strength on requests that time out before they are finished"
+      - "It switches itself off"
+      - "Its network becomes slower"
+    why: "Work that nobody waits for any more is wasted. The number of useful answers, called goodput, falls."
+  - q: "When should you reject a request?"
+    options:
+      - "As early as possible, before any expensive work"
+      - "After the database query"
+      - "At the very end, if there was no time"
+    why: "A rejection should cost almost nothing. Otherwise saying no becomes a load as well."
+  - q: "A shop is overloaded on its busiest day. What should be switched off first?"
+    options:
+      - "Personal recommendations"
+      - "Checkout"
+      - "Product pages"
+    why: "People can buy without recommendations. Keep the path to a finished order alive as long as possible."
+---
+
+A lifeboat is built for 60 people. If 100 climb in, it does not save 100. It sinks.
+
+That sounds cruel, but it is the most important fact about overload. If you try to serve everyone, you may end up serving **nobody**. Turning some away is how you save the rest.
+
+## The cliff
+
+Up to its limit, a server finishes everything. Past it, you would expect that it simply stays at the maximum. In reality, it often **falls**.
+
+Each request waits longer. Then people give up and reload. The server is still working on the old request, which nobody wants, and now it has a second one. More and more of its effort goes into answers that nobody reads.
+
+Useful answers are called **goodput**. Under overload, throughput stays high while goodput goes towards zero. You can see it in the [overload lab](/lab).
+
+## Say no early
+
+<Scene d={`
+u: crowd 0,0 "1,500 a second"
+g: gate 4.8,0 "Door" hot
+s: server 9.6,0 "Can do 1,000"
+w: wall 4.8,5.4 "503, try again soon"
+u ~ g
+g ~ s "1,000 served well"
+g ~ w "500 refused in 1 ms"
+`} caption="A thousand people are served quickly and five hundred get an honest answer. Without the door, all fifteen hundred would wait and most would fail." />
+
+Reject at the front, before signing in, before the database, before anything expensive. Answer with `503` and a `Retry-After`, so that good clients wait.
+
+How do you know that you are overloaded? Do not use a fixed number of requests per second, because some requests cost a hundred times more than others. Better signs are:
+
+- **Requests in progress.** Allow at most, say, 200 at the same time.
+- **Time in the queue.** If requests wait more than 50 ms before anybody touches them, you are too full.
+
+Some systems find the right limit by themselves. They raise it slowly while the answers stay quick, and lower it as soon as they slow down. It is the same trick that TCP uses.
+
+## Who goes first?
+
+Not all requests are equal. Give each a level of importance, decided **beforehand**:
+
+| Level | Example | Under pressure |
+|---|---|---|
+| Critical | Pay, sign in | Kept to the end |
+| Important | Search, product pages | Dropped late |
+| Nice to have | Recommendations, view counts | Dropped early |
+| Can wait | Reports, crawlers, batch jobs | Dropped first |
+
+Pass the level along with the request to all services. Otherwise, a payment might be refused by a service at the back that did not know how important it was.
+
+Be fair, too. If one customer sends 80% of the traffic, limit **that customer**, not everyone.
+
+## Degrade gracefully
+
+There is a lot of room between "perfect" and "error page":
+
+- Show a cached page that is a few minutes old.
+- Send smaller images, and lower video quality.
+- Show 10 results instead of 50.
+- Accept the order now, and send the confirmation later.
+- Make the site read-only while writing is broken.
+- Put people into a **waiting room** with an honest estimate.
+
+Prepare a **switch** for each expensive feature, so that you can turn it off in seconds without a deploy. Try the switches regularly.
+
+<Note kind="real" title="Netflix hides its troubles">
+If Netflix cannot calculate your personal rows quickly enough, it shows rows that are popular with everybody. Most people never notice. The film still plays, and that is what they came for.
+</Note>
+
+<Note kind="trap" title="A health check that agrees with the crowd">
+A server is overloaded and refuses requests, **including the health check**. The load balancer decides that it is dead and removes it. Its traffic goes to the others, and they are overloaded too. Answer health checks from a separate, protected path, and let "busy" mean something different from "dead".
+</Note>
+
+<Fold title="Practice: tickets for a famous band go on sale at 10:00">
+You can sell 500 tickets each second. Two million people come.
+
+1. **Everything that is the same for everybody** comes from the CDN: the page, the pictures, the seat map.
+2. **A waiting room** gives each visitor a random place in line at 10:00. If the place depended on arrival, people would hammer the site from 9:55.
+3. **Let in** as many each second as checkout can handle. Watch how full checkout is, and adjust.
+4. **Inside, everything is quick**, because you never let in too many.
+5. **Switch off** recommendations, account changes and detailed statistics for the day.
+6. **Say "sold out" at once** to everybody still in line when it happens. Do not let a million people wait for nothing.
+
+Most of those two million will not get a ticket, whatever you do. You cannot change that. You can decide whether they are treated with respect.
+</Fold>

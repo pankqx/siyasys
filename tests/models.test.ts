@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bloomBits, raftFlip, raftStart, raftTick, raftWrite, assign, backlog, play, quorum, SHARD_KEYS, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
+import { blast, breakerCall, RETRIES, storm, type Breaker, bloomBits, raftFlip, raftStart, raftTick, raftWrite, assign, backlog, play, quorum, SHARD_KEYS, scanCost, overload, nines, estimate, lookup, ring, owner, span, bytes, type Slot } from '../src/lib/models.ts';
 import { PARTS, ALL } from '../src/lib/syllabus.ts';
 import { TERMS } from '../src/lib/glossary.ts';
 import { parse, draw, route } from '../src/lib/scene.ts';
@@ -81,6 +81,20 @@ test('an election needs a majority, and a confirmed entry survives every crash t
 test('a Bloom filter never forgets a word it was given', () => {
   const words = ['apple', 'pear', 'plum'], on = new Set(words.flatMap(bloomBits));
   for (const w of words) assert.ok(bloomBits(w).every((b) => on.has(b) && b >= 0 && b < 32));
+});
+test('jitter beats every synchronised way of retrying when the server is weak', () => {
+  const by = Object.fromEntries(RETRIES.map((p) => [p, storm(p, 200)]));
+  assert.ok(by['Backoff and jitter'].done! < 60);
+  for (const p of RETRIES.slice(0, 3)) { assert.equal(Math.round(by[p].peak), 3000); assert.ok(by[p].calls > by['Backoff and jitter'].calls); assert.ok(by[p].done === null || by[p].done! > by['Backoff and jitter'].done!); }
+});
+test('a circuit breaker opens after three failures and closes after one good trial', () => {
+  let b: Breaker = { state: 'closed', fails: 0, rest: 0 }; const seen: string[] = [];
+  for (const ok of [true, false, false, false, true, true, true, true]) { const r = breakerCall(b, ok); b = r.b; seen.push(r.result); }
+  assert.deepEqual(seen, ['ok', 'timeout', 'timeout', 'timeout', 'refused', 'refused', 'refused', 'ok']); assert.equal(b.state, 'closed');
+  assert.equal(breakerCall({ state: 'half-open', fails: 0, rest: 0 }, false).b.state, 'open');
+});
+test('shuffle sharding leaves only the guilty customer fully down', () => {
+  assert.deepEqual([blast('All together', 3).down, blast('Four groups', 3).down, blast('Shuffled', 3).down, blast('Shuffled', 3).half], [28, 7, 1, 12]);
 });
 test('scene roads are the same in both directions', () => { const a = { x: 0, y: 3 }, b = { x: 3, y: 0 }; assert.deepEqual(route(a, b), route(b, a).reverse()); });
 test('roads avoid other buildings', () => { const r = route({ x: 0, y: 0 }, { x: 3, y: 3 }, [{ x: 3, y: 0 }]); assert.deepEqual(r[1], [0, 3]); assert.throws(() => route({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]), /run through/); });

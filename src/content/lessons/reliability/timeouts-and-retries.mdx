@@ -1,0 +1,117 @@
+---
+minutes: 11
+idea: "Trying again fixes small problems and makes big ones bigger. Do it rarely, spread it out, and know when to stop."
+recap:
+  - "A timeout turns endless waiting into an error that you can handle."
+  - "Backoff makes clients wait longer each time, and jitter stops them from moving in step."
+  - "Retries in several layers multiply. Retry in one place only."
+  - "A retry budget and a shared deadline keep trouble from growing."
+quiz:
+  - q: "Backoff without jitter still causes spikes. Why?"
+    options:
+      - "All clients failed together, so they all wait for the same time and return together"
+      - "The waiting times are too short"
+      - "Backoff makes clients faster"
+    why: "Doubling the wait does not separate them. Only randomness breaks up the crowd."
+  - q: "Three layers each try up to 3 times. The lowest service is down. How many calls can one click cause?"
+    options:
+      - "27"
+      - "9"
+      - "3"
+    why: "3 × 3 × 3. Each layer repeats all the work of the layers below, so a struggling service is flooded."
+  - q: "Which request should you not simply repeat?"
+    options:
+      - "A payment without an idempotency key"
+      - "Reading a profile"
+      - "Deleting a photo by its ID"
+    why: "The first try may have succeeded without you hearing about it. Reading and deleting by ID give the same result when repeated."
+---
+
+You telephone a restaurant, and the line is busy. You call again at once. Busy. Again. Busy. Now imagine that three hundred people do the same. The line is busy **because** everyone is trying again.
+
+If each waited a different, random time, everybody would get through.
+
+## First, the timeout
+
+Without a timeout, one silent server can hold your request for ever, and soon all your workers are waiting.
+
+Choose it from real measurements. If 99.9% of answers arrive within 250 ms, a timeout of about 400 ms is sensible. The defaults in many libraries are 30 seconds, or **none at all**. Always set your own.
+
+There are usually two: a short one for **connecting**, and a longer one for **the answer**.
+
+## Then, perhaps, another try
+
+Retrying is good for small, random failures, such as a lost packet, or one bad server among many. A second try usually lands on a healthy one.
+
+It is bad when the service is **overloaded**. Then every retry is more load on something that is already drowning.
+
+Watch the difference. A server hiccups, and 3,000 clients lose their connection together.
+
+<Sim name="storm" />
+
+- **At once** is an attack on your own server.
+- **Backoff** waits 2, 4, 8, 16 seconds. There are fewer attempts, but everyone still moves in step.
+- **Jitter** adds randomness: wait a random time **between zero and** that limit. Now the crowd turns into a stream.
+
+```js
+const wait = Math.random() * Math.min(32_000, 1000 * 2 ** attempt);
+```
+
+This one line prevents more outages than almost any other line in this course.
+
+## Do not multiply
+
+<Scene d={`
+a: phone 0,0 "App, 3 tries"
+b: gate 4.4,0 "Gateway, 3 tries"
+c: server 8.8,0 "Service, 3 tries"
+d: db 13.2,0 "Database" dead
+a ~ b "3"
+b ~ c "9"
+c ~ d "27"
+`} caption="One click becomes 27 queries, exactly when the database can least bear it." />
+
+Every layer means well. Together, they are a disaster. So **retry in one layer only**, usually the one closest to the problem, or the one closest to the user. The others pass the error on.
+
+## A budget for retries
+
+Even one layer can double the load. So give retries a **budget**: at most 10% of all requests. In normal times, a few failures are repeated, and nobody notices the limit. When everything fails, the budget is gone at once, and the retries stop by themselves.
+
+This is simple and very effective. Many service meshes and client libraries support it.
+
+## One deadline for everything
+
+A person waits at most 2 seconds. The gateway has already used 1.5. Should the next service still start a query that takes a second? Nobody will see the answer.
+
+So pass the **deadline** along with the request: "this must be finished by 10:00:02". Each service checks how much time is left, and gives up early if it is not enough. gRPC does this automatically.
+
+## What should be repeated?
+
+| Situation | Try again? |
+|---|---|
+| Connection refused, `503`, or timeout, for a read | Yes, with backoff |
+| `429 Too Many Requests` | Yes, after the time in `Retry-After` |
+| `400`, `401`, `404` | No. It will be just as wrong next time |
+| A write with an idempotency key | Yes |
+| A write without one | No. Look first whether it happened |
+
+<Note title="Hedging: trying again before it fails">
+For reads that must be quick, send a second request to **another** copy if the first has not answered within the time that 95% of requests need. Use whichever comes first. You add about 5% more load, and the slowest answers become much quicker. Only do it for requests that are safe to repeat.
+</Note>
+
+<Note kind="trap" title="Other things that move in step">
+Retries are not the only crowd. Scheduled jobs all start at midnight. A million phones refresh every 5 minutes, counted from the last push message. Caches filled together expire together. Whenever many machines do something at a fixed time, add some jitter.
+</Note>
+
+<Fold title="Practice: choose numbers for calling a payment service">
+Its answers usually take 300 ms, and 99.9% arrive within 1.2 seconds. The customer will wait about 5 seconds.
+
+- **Timeout:** 1.5 seconds. Then even slow, successful answers count.
+- **Tries:** 3 at most, since 3 × 1.5 = 4.5 seconds fits, with two very short waits in between.
+- **Wait:** random between 0 and 200 ms, then between 0 and 400 ms.
+- **Idempotency key:** the same one for all three. Without it, no retries at all.
+- **Budget:** at most 10% of calls may be retries.
+- **After the third failure:** do not say "payment failed", because you do not **know** that. Say "we are checking your payment", and ask the service later for the state of that key.
+
+The last line is what separates good payment systems from bad ones.
+</Fold>
