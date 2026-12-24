@@ -3,9 +3,9 @@
  * arrive, replace `read` and `write` with calls to the server: nothing else in
  * the site touches storage directly.
  */
-export type Progress = { done: Record<string, number>; quiz: Record<string, { score: number; of: number }>; last?: string; known?: Record<string, number>; mocks?: { id: string; score: number; of: number; at: number }[] };
+export type Progress = { done: Record<string, number>; quiz: Record<string, { score: number; of: number }>; last?: string; steps: Record<string, number>; known?: Record<string, number>; mocks?: { id: string; score: number; of: number; at: number }[] };
 const KEY = 'siyasys:progress:v1';
-const empty = (): Progress => ({ done: {}, quiz: {} });
+const empty = (): Progress => ({ done: {}, quiz: {}, steps: {} });
 
 export function read(): Progress {
   try { return { ...empty(), ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return empty(); }
@@ -17,6 +17,8 @@ function write(p: Progress) {
 export const setDone = (id: string, on: boolean) => { const p = read(); if (on) p.done[id] = Date.now(); else delete p.done[id]; write(p); };
 export const setLast = (id: string) => write({ ...read(), last: id });
 export const setQuiz = (id: string, score: number, of: number) => { const p = read(); p.quiz[id] = { score, of }; write(p); };
+/** A step of a project, for example `chat/run`. Kept apart from lessons, so that the syllabus still counts lessons only. */
+export const setStep = (id: string, on: boolean) => { const p = read(); if (on) p.steps[id] = Date.now(); else delete p.steps[id]; write(p); };
 /** Interview questions that the learner could answer without looking. */
 export const setKnown = (id: string, on: boolean) => { const p = read(), known = { ...p.known }; if (on) known[id] = Date.now(); else delete known[id]; write({ ...p, known }); };
 export const addMock = (id: string, score: number, of: number) => { const p = read(); write({ ...p, mocks: [...(p.mocks ?? []), { id, score, of, at: Date.now() }].slice(-50) }); };

@@ -1,0 +1,81 @@
+{
+ "star": {
+  "columns": [
+   "A star with 100,000 fans posts 5 times",
+   "Feed entries written",
+   "Ana's friend waits"
+  ],
+  "rows": [
+   [
+    "Deliver every post",
+    "500,000",
+    "3.39 s"
+   ],
+   [
+    "Do not deliver stars",
+    "0",
+    "0.06 s"
+   ]
+  ]
+ },
+ "read": {
+  "columns": [
+   "How a feed is made",
+   "Feeds a second",
+   "p50",
+   "p99"
+  ],
+  "rows": [
+   [
+    "Collect when reading",
+    "297",
+    "101 ms",
+    "243 ms"
+   ],
+   [
+    "Finished feeds",
+    "530",
+    "54 ms",
+    "156 ms"
+   ]
+  ]
+ },
+ "scroll": {
+  "columns": [
+   "How the next page is asked for",
+   "Posts shown",
+   "Shown twice"
+  ],
+  "rows": [
+   [
+    "Page numbers (OFFSET)",
+    "200",
+    "63"
+   ],
+   [
+    "Cursor (posts older than this one)",
+    "200",
+    "0"
+   ]
+  ]
+ },
+ "crash": {
+  "columns": [
+   "The carrier crashes once",
+   "Got the post",
+   "Never got it"
+  ],
+  "rows": [
+   [
+    "Throw the note away first",
+    "20,000",
+    "80,000"
+   ],
+   [
+    "Throw it away when done",
+    "100,000",
+    "0"
+   ]
+  ]
+ }
+}

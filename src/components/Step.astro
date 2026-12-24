@@ -1,0 +1,13 @@
+---
+interface Props { id: string; title: string }
+const { id, title } = Astro.props;
+---
+<section class="step prose" id={id}>
+  <h2>{title}</h2>
+  <slot />
+  <button type="button" class="btn quiet" data-step={id} aria-pressed="false">Mark this step as done</button>
+</section>
+<style>
+  .step { padding-top: 0.6em; } .step + :global(.step) { margin-top: 3.2em; } h2 { margin-top: 0.4em; }
+  button[aria-pressed='true'] { background: var(--yes-bg); color: var(--yes); box-shadow: none; }
+</style>

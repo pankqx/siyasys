@@ -1,0 +1,25 @@
+---
+import { measured } from '../lib/projects.ts';
+interface Props { project: string; name: string }
+const { columns, rows } = measured(Astro.props.project, Astro.props.name);
+---
+<figure class="measured">
+  <div class="table" tabindex="0" role="region" aria-label={`Measured: ${columns[0]}`}>
+    <table>
+      <thead><tr>{columns.map((c) => <th scope="col">{c}</th>)}</tr></thead>
+      <tbody>{rows.map((r) => <tr>{r.map((c, i) => i ? <td data-l={columns[i]}>{c}</td> : <th scope="row">{c}</th>)}</tr>)}</tbody>
+    </table>
+  </div>
+  <figcaption><slot>Measured on one small computer with 4 cores. Your numbers will differ, but the pattern should not.</slot></figcaption>
+</figure>
+<style>
+  .measured { margin-inline: 0; background: var(--raise); border-radius: var(--round); padding: 16px 22px 18px; }
+  tbody th { font-weight: 500; border-bottom: 1px solid var(--line); } tbody td { font: 600 1.15rem/1.4 var(--display); font-variant-numeric: tabular-nums; }
+  tbody tr:last-child > * { border-bottom: 0; } figcaption { font-size: 0.95rem; color: var(--soft); margin-top: 8px; }
+  @media (max-width: 600px) {
+    .measured { padding-inline: 16px; } thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tbody tr { display: grid; padding-block: 10px; border-bottom: 1px solid var(--line); } tbody tr:last-child { border: 0; }
+    tbody th, tbody td { border: 0; padding: 2px 0; } tbody th { font-weight: 700; } tbody td { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; }
+    tbody td::before { content: attr(data-l); font: 400 0.98rem/1.35 var(--body); color: var(--soft); }
+  }
+</style>

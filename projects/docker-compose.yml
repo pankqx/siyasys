@@ -1,0 +1,10 @@
+# Postgres and Redis for all four projects. The ports are unusual on purpose,
+# so that they never meet a database you already run.
+services:
+  postgres:
+    image: postgres:17
+    environment: { POSTGRES_USER: siyasys, POSTGRES_PASSWORD: siyasys, POSTGRES_DB: siyasys }
+    ports: ["127.0.0.1:5433:5432"]
+  redis:
+    image: redis:8
+    ports: ["127.0.0.1:6380:6379"]

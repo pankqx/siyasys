@@ -1,0 +1,269 @@
+---
+order: 1
+title: "URL shortener with analytics"
+look: 3
+landmark: |
+  a: server 0,0
+  c: cache 2.8,-2.2
+  q: queue 2.8,2.2
+  d: db 5.6,0
+  a ~ c
+  a ~ q
+  c ~ d
+  q ~ d
+hours: "6 hours"
+idea: "Short links that redirect in milliseconds, and click counts that stay exact even when the counting program crashes."
+asked: "Design a service like Bitly. How do you make short codes, and how do you count clicks without slowing down the redirect?"
+skills:
+  - "Codes that never collide, without asking the database each time"
+  - "A cache that may fail without taking you down"
+  - "Counting exactly once, through 15 crashes"
+before:
+  - case-studies/url-shortener
+  - caching/cache-strategies
+  - apis/idempotency
+recap:
+  - "Give each server a block of numbers. The database is asked once per thousand links."
+  - "Move counting out of the redirect. The reader waits for nothing that the reader does not need."
+  - "Every call to a helper needs a time limit, and a rule for what happens without the helper."
+  - "Save your place and your result in the same transaction. Then a crash cannot count anything twice."
+quiz:
+  - q: "The counting program reads 1,000 clicks, adds them up, and crashes before it saves its place. Both writes were in one transaction. What is the total after a restart?"
+    options:
+      - "Correct. The transaction was undone, so the 1,000 clicks are read again"
+      - "1,000 too high"
+      - "1,000 too low"
+    why: "Neither the sums nor the place were saved. The next start reads the same 1,000 clicks from the old place, and counts them once."
+  - q: "Redis accepts connections but never answers. Your code has no time limit. What do visitors see?"
+    options:
+      - "Nothing. They wait until they give up"
+      - "A quick error page"
+      - "Normal redirects from the database"
+    why: "A dead helper gives an error at once. A silent one keeps you waiting, and that is worse. Without a limit, the way to the database is never reached."
+  - q: "Why does the redirect use 302 and not 301?"
+    options:
+      - "Browsers may remember a 301, and then later clicks never reach you"
+      - "302 is quicker"
+      - "301 does not work with short links"
+    why: "You want to count clicks, so each one has to come past you."
+  - q: "A server took numbers 5,001 to 6,000 and crashed after using 12 of them. What should you do about the other 988?"
+    options:
+      - "Nothing. There are 3.5 trillion codes"
+      - "Give them back to the sequence"
+      - "Stop creating links until they are found"
+    why: "Lost numbers cost nothing here. Being relaxed about gaps is what makes the block trick so simple."
+---
+
+You will run a small service that creates short links, redirects visitors and counts their clicks. The first version works on a quiet day. Then you attack it in three ways, and repair it each time.
+
+<Scene d={`
+v: crowd 0,0 "Visitors"
+a: server 5,0 "app.py"
+r: cache 10,-3.6 "Redis: links"
+q: queue 10,3.6 "Redis: click notes"
+w: worker 15,3.6 "counter.py"
+d: db 15,-3.6 "Postgres"
+v > a "GET /02TDK01"
+a > r "where to?"
+a > v "302, go there"
+a > q "one click"
+q > w "1,000 notes"
+w > d "+1,000, and my place"
+`} caption="What you will have at the end. The visitor is gone after step 3. Everything else happens behind their back." />
+
+<Step id="run" title="Start it on your computer">
+
+You need Python 3.12 or newer, Git and Docker. In a terminal:
+
+```bash
+git clone https://github.com/pankqx/siyasys
+cd siyasys/projects
+docker compose up -d              # Postgres and Redis
+
+cd python
+python -m venv .venv
+source .venv/bin/activate         # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python prepare.py url_shortener   # empty tables
+```
+
+Now start two programs, each in its own terminal, both inside `projects/python` with the environment active:
+
+```bash
+python -m uvicorn url_shortener.app:app --port 8001
+```
+
+```bash
+python -m url_shortener.counter
+```
+
+Open `http://localhost:8001/docs`. This page is made for you by the web framework, and you can send requests from it. Create a link, open `http://localhost:8001/` followed by your code a few times, and then ask for its stats.
+
+<Note title="How the folder is organised">
+
+`app.py` answers requests, `codes.py` makes short codes, `counter.py` adds up clicks, and `break_it.py` holds the attacks. `schema.sql` shows the tables. Everything together is less than 400 lines, so do read it once from top to bottom.
+
+</Note>
+</Step>
+
+<Step id="codes" title="Make codes that never collide">
+
+A short code is a number written with 62 different characters. If every link gets a different number, no two codes can be equal. So the question becomes: who hands out the numbers?
+
+One counter in the database is correct, but each new link would have to visit it. The trick is to take **a thousand numbers at a time**:
+
+<CodeFrom file="url_shortener/codes.py" region="block" />
+
+The sequence in Postgres moves forward by 1,000 at each call. A server that gets 5,001 owns everything up to 6,000 and hands them out from memory. If it crashes, some numbers are lost, and nobody minds.
+
+Look at the second `if`. Between asking for a new block and getting it, other requests run. One of them may have brought a block already, and then ours is not needed.
+
+Counting has one weakness: after `abc12` comes `abc13`, so anybody can walk through all your links. A small multiplication hides the order:
+
+<CodeFrom file="url_shortener/codes.py" region="base62" />
+
+`STEP` and the number of codes share no factor, so each number lands on its own place and no two meet. It is a disguise and not a lock. If a link must stay secret, use a long random code.
+
+**Try it:** create five links and look at the codes. Then stop the server, start it again, and create a sixth. Can you explain what happened to the numbers in between?
+
+</Step>
+
+<Step id="redirect" title="Redirect through a cache">
+
+<CodeFrom file="url_shortener/app.py" region="redirect" />
+
+This is [cache-aside](/learn/caching/cache-strategies): look in Redis, and only on a miss ask Postgres and keep a copy. Three details are worth talking about in an interview:
+
+- **"Not found" is cached too**, as an empty text for 30 seconds. Otherwise, somebody who tries random codes sends every single request to your database.
+- **The copy never outlives the link.** If a link ends in ten minutes, the copy is kept for ten minutes at most.
+- **`no-store`** tells browsers and proxies not to remember the redirect, because you want to see each click.
+
+</Step>
+
+<Step id="hot-link" title="Break it: one link goes viral">
+
+The simplest way to count is `total = total + 1`, right inside the redirect. The code still contains that version, and `CLICKS=row` switches it on.
+
+**Guess first:** 64 visitors at a time open the same link, 10,000 times in all. What will the difference be?
+
+```bash
+python -m url_shortener.break_it hot-link
+```
+
+<Measured project="url_shortener" name="hot-link" />
+
+The speed differs less than most people expect. On a laptop, the disk is quick, the database is one step away, and the Python program itself is the slowest part. **Now look at the last column.** It is the one that matters. The first version writes to the database once for each click, and always to the same row, so the visitors stand in line for it. The second writes about once for each *thousand* clicks.
+
+At 1,500 clicks a second, both survive. At 50,000, more web servers help the second version. They do not help the first, because all of them still wait for that one row.
+
+<CodeFrom file="url_shortener/app.py" region="count" />
+
+<Note title="Say it like this">
+
+“Counting in the redirect makes one hot row, and more servers cannot fix a hot row. So the redirect only leaves a note, and a separate program adds them up in bundles. The price is that the numbers are about a second old.”
+
+</Note>
+
+You can play with the general idea here, and see what happens when notes come in faster than they are read:
+
+<Sim name="backlog" />
+</Step>
+
+<Step id="slow-cache" title="Break it: Redis stops answering">
+
+Everybody plans for a cache that is gone. A gone cache is easy, because the connection is refused at once. Much worse is one that takes your call and then **says nothing**.
+
+The experiment replaces Redis with a small program that accepts connections and never replies.
+
+```bash
+python -m url_shortener.break_it slow-cache
+```
+
+<Measured project="url_shortener" name="slow-cache">In the first row, each visitor gives up after 2 seconds. Without that, they would wait for ever.</Measured>
+
+The links were safe in Postgres all the time. Still, not one visitor arrived. The helper took the whole service down with it. The repair is a time limit and a small [circuit breaker](/learn/reliability/circuit-breakers):
+
+<CodeFrom file="url_shortener/app.py" region="guard" />
+
+After five failures in a row, Redis gets five seconds of rest, and nobody waits for it. Redirects come from Postgres, and clicks go uncounted. That is a decision: **the redirect is the promise, and the count is an extra.**
+
+<Note kind="real" title="This really happened while we built it">
+
+Our first limit was 50 ms, and a single failure was enough to stop asking Redis. In the viral-link test, **78% of the clicks disappeared**, although Redis was perfectly healthy. Our own busy program needed longer than 50 ms to get round to reading the answer, so it blamed Redis.
+
+We noticed only because the test compares the number of clicks sent with the number stored. Two lessons: a limit that is too tight creates the failure it should prevent, and you should always count what goes in *and* what comes out.
+
+</Note>
+</Step>
+
+<Step id="crash" title="Break it: kill the counting program">
+
+The counting program does two things: it adds a bundle of clicks to the table, and it remembers how far it has read. What if the power fails between the two?
+
+```bash
+python -m url_shortener.break_it crash
+```
+
+The program is killed 15 times while it works through 100,000 clicks.
+
+<Measured project="url_shortener" name="crash" />
+
+The careless version counts a bundle, dies before saving its place, and later counts the same bundle again. If you save the place *first*, the error goes the other way and clicks are lost. No order is right.
+
+The way out is not to have an order at all. **Both facts go into the same transaction**, so either both are saved, or neither:
+
+<CodeFrom file="url_shortener/counter.py" region="bundle" />
+
+People often say “exactly once is impossible”. For *sending* a message, that is true. But the *effect* can happen exactly once if the result and the place live in the same database. This idea is used in many stream processors, and it is a wonderful thing to be able to explain with your own numbers.
+
+`FOR UPDATE` helps with a second problem. If somebody starts two counters by accident, the second waits its turn and does not count twice.
+
+</Step>
+
+<Step id="further" title="Think one step further">
+
+Your program works. What if there were a thousand times more of everything? Engineers discuss these questions at work, and interviewers love them. Answer each one aloud before you open it.
+
+<Fold title="How would this grow to 100,000 redirects a second?">
+
+Start more copies of `app.py` behind a load balancer. They keep nothing between requests except a block of numbers, so this just works. Almost all reads end in Redis. A popular link can also be kept in each server's own memory for a few seconds, so that a single viral link does not overload one Redis machine. Postgres sees only misses and new links. If you can live without exact counts, a CDN can answer redirects itself and send you its logs later.
+
+</Fold>
+<Fold title="What if the click notes come faster than you can add them up?">
+
+First, bigger bundles: 10,000 notes for one link and minute still end in one row. If this is not enough, divide the notes by code into several streams, each with its own counter and its own saved place. Watch the distance between the newest note and the saved place. That number tells you the trouble long before users do.
+
+In our code, the stream keeps about the last million notes. After that, the oldest are dropped, so clicks are lost before memory runs out. Say this openly, because it is a choice.
+
+</Fold>
+<Fold title="Can clicks still be lost?">
+
+Yes. If Redis is resting or restarts without having saved, notes are gone. For a dashboard this is fine. If advertisers pay for each click, it is not. Then you write the notes to a log that keeps copies on several machines, such as Kafka, and compare totals with the web server logs each night, as in the [ad click lesson](/learn/case-studies/ad-click-aggregator).
+
+</Fold>
+<Fold title="How do you count different visitors, and not just clicks?">
+
+Remembering every visitor for each link costs a lot of memory. A [HyperLogLog](/learn/distributed/probabilistic-structures) gives you the number with an error of about 1%, in 12 KB for each link. Redis has it built in: `PFADD` and `PFCOUNT`.
+
+</Fold>
+<Fold title="How do you stop people from using it for fraud?">
+
+Limit how many links one caller can create, check targets against lists of dangerous sites, look again later because a site can change, and be able to switch off a link within seconds. For this, you must delete its copy in Redis, and not only the row.
+
+</Fold>
+</Step>
+
+<Step id="own" title="Make it your own">
+
+**First, build it again from an empty file.** Reading working code feels like understanding, but only writing it shows you what is missing. Move our files away, keep `schema.sql` and `break_it.py`, and go in this order: `codes.py`, then `app.py` without Redis, then the cache, and `counter.py` last. `break_it.py hot-link` and `crash` tell you whether you got there. Look at our version only when you have been stuck for half an hour. This one exercise teaches more than all the reading before it.
+
+**Then go beyond it.** Choose at least one:
+
+- **Rate limit.** Allow 10 new links a minute for each address, with a [token bucket](/learn/apis/rate-limiting) in Redis. Then write an attack that proves it works with two servers.
+- **Switch off a link.** Add `DELETE /links/…`. How long can a visitor still be redirected, and why?
+- **Unique visitors** with `PFADD`. Compare its answer with the exact one.
+- **A chart.** `/links/…/stats` already gives you clicks for each minute. Draw them.
+
+**If you are looking for a job,** put it in your CV. Use your own measurements, and only what you really did, for example: “Built a URL shortener in Python with Postgres and Redis. Moved click counting to a stream reader, which cut database writes from one per click to about one per thousand, and proved exact counts across 15 forced crashes.”
+
+</Step>

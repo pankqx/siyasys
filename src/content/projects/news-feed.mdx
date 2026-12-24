@@ -1,0 +1,268 @@
+---
+order: 3
+title: "News feed"
+look: 9
+landmark: |
+  a: phone 0,0
+  s: server 2.8,0
+  w: worker 5.6,0
+  f: cache 5.6,2.9
+  b: crowd 2.4,2.9
+  a > s
+  s > w
+  w > f
+  f > b
+hours: "8 hours"
+idea: "A feed that opens quickly for everybody, even when somebody with 100,000 followers posts five times in a row."
+asked: "Design the home feed of Instagram or X. Do you build the feed when someone posts or when someone reads, and what do you do about celebrities?"
+skills:
+  - "Fan-out on write, on read, and the mix that large services use"
+  - "A reliable job queue inside your database"
+  - "Endless scrolling that never shows a post twice"
+before:
+  - case-studies/news-feed
+  - apis/pagination
+  - async/outbox
+recap:
+  - "Do the work once when posting, and not a hundred times when reading. Except for stars."
+  - "Save the post and its delivery note in one transaction. Then no post can be forgotten."
+  - "Throw the note away after the work, and make the work harmless to repeat."
+  - "Feeds in Redis are a copy. If one is lost, build it again from the database."
+  - "Scroll with “older than this post”, never with page numbers."
+quiz:
+  - q: "A carrier crashes after 20,000 of 100,000 deliveries. Its note is deleted only at the end. What happens?"
+    options:
+      - "Another carrier starts again from the beginning, and the first 20,000 notice nothing"
+      - "80,000 people never get the post"
+      - "20,000 people see the post twice"
+    why: "The transaction was undone, so the note is still there. Adding the same ID to a sorted set again changes nothing."
+  - q: "Why are the posts of stars not delivered?"
+    options:
+      - "Millions of entries for one post would hold up everybody else's posts"
+      - "Stars post too rarely"
+      - "Their posts are too large"
+    why: "The reader fetches the few stars that they follow. That costs each reader a little, and saves an enormous job for each post."
+  - q: "Ben scrolls with page numbers, and seven new posts arrive. What does he see on page 2?"
+    options:
+      - "Seven posts that were already on page 1"
+      - "Seven posts are skipped"
+      - "Nothing changes"
+    why: "Everything has moved down by seven places. A cursor says “older than post 88” and does not care what has arrived on top."
+  - q: "Somebody unfollows Ana. Her old posts are still in the stored feed. What is the safest way to hide them at once?"
+    options:
+      - "Check at the moment of showing whether the reader still follows her"
+      - "Delete them from the stored feed in the background"
+      - "Wait until the feed expires"
+    why: "Cleaning up may be slow or fail. The check just before showing always applies. Delivery may be approximate, but permission must be exact."
+---
+
+A feed asks a question that you will meet again and again: **do you work when something is written, or when it is read?** In this project, you build both ways, measure them, and then build the mixture.
+
+<Scene d={`
+a: phone 0,0 "Ana posts"
+s: server 4.8,0 "app.py"
+d: db 9.6,0 "Post and note"
+w: worker 14.2,0 "carrier.py"
+f: cache 14.2,5.6 "Redis: feeds"
+r: server 8.6,5.6 "app.py"
+b: phone 3.6,5.6 "Ben reads"
+a > s "hello"
+s > d "post 88, deliver it"
+d > w "next note?"
+w > f "88, to all followers"
+b > r "my feed"
+r > f "20 IDs"
+r > b "20 posts"
+`} caption="The upper row works when somebody posts, and the lower one when somebody reads. They meet only in the finished feeds." />
+
+<Step id="run" title="Start it and follow somebody">
+
+If you come from another project, everything is installed. Otherwise:
+
+```bash
+git clone https://github.com/pankqx/siyasys
+cd siyasys/projects
+docker compose up -d              # Postgres and Redis
+
+cd python
+python -m venv .venv
+source .venv/bin/activate         # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Then start the server, and in a second terminal the program that delivers the posts:
+
+```bash
+python prepare.py news_feed
+python -m uvicorn news_feed.app:app --port 8001
+```
+
+```bash
+python -m news_feed.carrier
+```
+
+Open `http://localhost:8001/docs`. Create the users 1 and 2, let 2 follow 1, write a post as 1, and read the feed of 2. Then stop the carrier and post again. Where is the new post waiting now? Look with this command, in the `projects` folder:
+
+```bash
+docker compose exec postgres psql -U siyasys -c "SELECT * FROM deliveries"
+```
+
+</Step>
+
+<Step id="pull" title="First way: collect when reading">
+
+There is nothing to prepare. When Ben opens the app, take the newest posts of everybody he follows, and sort them:
+
+<CodeFrom file="news_feed/app.py" region="collect" />
+
+`LATERAL` means: do this for each author. Together with the index on `(author, id DESC)`, the database takes at most 20 posts from each author and touches nothing else. If you follow 300 people, that is still 300 small visits **each time the app opens**.
+
+This version is not stupid. It is always up to date, needs no Redis and no carrier, and is right for most products on their first day.
+
+</Step>
+
+<Step id="push" title="Second way: deliver when posting">
+
+People open their feed far more often than they post. So do the work once, when posting: each reader has a finished list of post IDs in Redis.
+
+Between “the post is saved” and “the post is in 5,000 lists” lies a trap. If the server saves the post and *then* tells a queue, it can die in between, and nobody ever delivers the post. So the post and its delivery note go into the **same transaction**. This is the [outbox pattern](/learn/async/outbox):
+
+<CodeFrom file="news_feed/app.py" region="publish" />
+
+A carrier then takes one note after another:
+
+<CodeFrom file="news_feed/carrier.py" region="carry" />
+
+`FOR UPDATE SKIP LOCKED` turns a normal table into a job queue. Each carrier takes a note that nobody else is holding, so you can start ten of them. Up to some thousands of jobs a second, you need no extra queue system, and one less system is one less thing that fails at night.
+
+</Step>
+
+<Step id="crash" title="Break it: the carrier drops dead">
+
+A post has 100,000 followers. After about 20,000 deliveries, the carrier is killed, and a new one starts.
+
+```bash
+python -m news_feed.break_it crash
+```
+
+<Measured project="news_feed" name="crash" />
+
+The careless carrier threw the note away *before* working, so nobody knew that something was unfinished. The careful one deletes it in a transaction that ends *after* the work. The crash undoes the deletion, and the next carrier starts again.
+
+So the first 20,000 people get the post twice. Does it hurt? No: a sorted set holds each ID once. **Repeating is harmless, and therefore repeating is allowed.** This pair of ideas, “at least once” and “harmless to repeat”, holds up most reliable systems in the world.
+
+</Step>
+
+<Step id="star" title="Break it: a star posts five times">
+
+Somebody with 100,000 followers posts five times. Directly afterwards, Ana writes to her one friend.
+
+**Guess first:** why should Ana care about the star?
+
+```bash
+python -m news_feed.break_it star
+```
+
+<Measured project="news_feed" name="star" />
+
+Ana's note stands in line behind half a million deliveries. With 100 *million* followers, she would wait for the better part of an hour.
+
+So stars are treated differently. Their posts are only saved. Each reader takes their finished feed and adds the newest posts of the stars they follow:
+
+<CodeFrom file="news_feed/app.py" region="read" />
+
+Look at the second part. The IDs come from Redis, but **whether Ben may see a post is checked at the last moment** in the database. If he unfollowed Ana a second ago, her posts are gone, although they are still in his list.
+
+Try the arithmetic for yourself:
+
+<Sim name="feed" />
+</Step>
+
+<Step id="read" title="Measure reading, and be honest">
+
+There are 400,000 posts from 20,000 authors, and each of 300 readers follows 300 of them.
+
+```bash
+python -m news_feed.break_it read
+```
+
+<Measured project="news_feed" name="read" />
+
+Finished feeds win, but **not by a factor of a hundred**, as many articles suggest. Why? All the posts fit into the memory of one machine here, there is no network in between, and our version still asks the database which stars Ben follows, and for the texts.
+
+This is an important result for an interview. Collecting works very well for longer than people think. What finally breaks it is billions of posts divided over many machines, because then one feed means visiting dozens of them. A good answer is: “I would start with collecting, measure, and move to delivery when reading becomes the bottleneck. I know what the move looks like.”
+
+<Note title="Feeds only for people who are there">
+
+`deliver` adds a post only to feeds that already exist, and a feed that nobody opens for a week disappears. Someone who comes back after a year gets a new one, built by collecting. In most services, a large share of all accounts is asleep, and this simple rule saves all the work for them.
+
+</Note>
+
+Building a feed has a race hidden in it: what if a post arrives exactly while the feed is being built? The order of the steps decides it:
+
+<CodeFrom file="news_feed/feeds.py" region="stored" />
+</Step>
+
+<Step id="scroll" title="Break it: scroll while others post">
+
+Ben reads ten pages. While he reads each one, seven new posts arrive.
+
+```bash
+python -m news_feed.break_it scroll
+```
+
+<Measured project="news_feed" name="scroll" />
+
+“Page 2” means “skip 20 posts”. If seven new ones have arrived on top, seven old ones slide from page 1 to page 2. You have surely seen this in a real app.
+
+A [cursor](/learn/apis/pagination) asks differently: “20 posts older than number 88.” New arrivals do not matter. It is also quicker, because the database starts at the right place and does not count its way through everything that you skip.
+
+</Step>
+
+<Step id="further" title="Think one step further">
+
+Your program works. What if there were a thousand times more of everything? Engineers discuss these questions at work, and interviewers love them. Answer each one aloud before you open it.
+
+<Fold title="Where do you draw the line between normal and star?">
+
+Where delivering costs more than collecting. For an author, delivery costs one entry for each active follower and post. Not delivering costs a small lookup each time one of those followers opens the app. Ten thousand is a common first guess, and then you measure. The number of *active* followers would be more exact than the number of all.
+
+What if somebody crosses the line? Our code never takes the star away again. If it did, posts from the star time would be missing from all the finished feeds.
+
+</Fold>
+<Fold title="How much memory do the feeds need?">
+
+500 IDs for each person. In a sorted set, each entry costs roughly 100 bytes, so about 50 KB for each active reader, and 5 TB for 100 million. That is a real bill. You save by storing fewer entries, or by packing the IDs into a simple list, which needs around a tenth. Measure one real feed with `MEMORY USAGE feed:1` before you give a number.
+
+</Fold>
+<Fold title="Redis loses everything. What now?">
+
+No post is lost, since Redis holds only copies. Each feed is built again when its reader next opens the app. The danger is that *everybody* opens it within a minute, and the database has to build them all. So keep replicas of Redis, let only one request build each feed, and limit how many are built at the same time.
+
+</Fold>
+<Fold title="How would you add ranking?">
+
+The stored feed becomes a list of *candidates*. Take the newest 500, give each a score from a few signals (how often do you react to this author, how old is the post, how many others liked it), sort, and show 20. Keep the sorted order for a few minutes under a session ID, so that nothing jumps while scrolling. If the ranking is slow, show newest first.
+
+</Fold>
+<Fold title="How do deleted posts disappear at once?">
+
+They are deleted in the database only. Since the texts are fetched there at the last moment, the ID in the finished feed leads nowhere and is left out. The page is then one post short. If that bothers you, ask for 25 and show 20.
+
+</Fold>
+</Step>
+
+<Step id="own" title="Make it your own">
+
+**First, build it again from an empty file.** Reading working code feels like understanding, but only writing it shows you what is missing. Move our files away, keep `schema.sql` and `break_it.py`, and go in this order: collecting only, then the notes and the carrier, then the finished feeds, and the stars last. `break_it.py crash` and `scroll` check your work. Look at our version only when you have been stuck for half an hour. This one exercise teaches more than all the reading before it.
+
+**Then go beyond it.** Choose at least one:
+
+- **Ten carriers.** Start several and measure how quickly 100,000 deliveries are done. At which number does it stop getting faster, and what is the bottleneck then?
+- **Two queues.** Put notes with more than 1,000 followers into a slow lane, so that Ana never waits behind them.
+- **Likes.** One row for each like and a counter. You already know the hot row from the first project.
+- **Ranking**, with three simple signals of your choice.
+
+**If you are looking for a job,** put it in your CV with your own numbers, for example: “Built a news feed in Python with hybrid fan-out. Posts from ordinary users arrive in under 100 ms, even while an account with 100,000 followers is posting. Delivery survives worker crashes without a lost post.”
+
+</Step>

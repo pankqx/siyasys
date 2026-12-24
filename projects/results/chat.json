@@ -1,0 +1,68 @@
+{
+ "two-servers": {
+  "columns": [
+   "20 people, 200 messages",
+   "Expected",
+   "Arrived",
+   "Share"
+  ],
+  "rows": [
+   [
+    "Servers do not talk",
+    "4,000",
+    "2,000",
+    "50%"
+   ],
+   [
+    "Servers talk through Redis",
+    "4,000",
+    "4,000",
+    "100%"
+   ]
+  ]
+ },
+ "crash": {
+  "columns": [
+   "3 servers killed",
+   "Stored",
+   "Never seen",
+   "Seen twice",
+   "In order"
+  ],
+  "rows": [
+   [
+    "Simple device",
+    "911 of 1,000",
+    "11.3%",
+    "0",
+    "yes"
+   ],
+   [
+    "Careful device",
+    "1,000 of 1,000",
+    "0.0%",
+    "0",
+    "yes"
+   ]
+  ]
+ },
+ "slow-phone": {
+  "columns": [
+   "One phone stops reading",
+   "Messages Ben receives",
+   "p99 of those"
+  ],
+  "rows": [
+   [
+    "Send to each person in turn",
+    "507 of 1,500",
+    "22 ms"
+   ],
+   [
+    "An outbox for each person",
+    "1,500 of 1,500",
+    "10 ms"
+   ]
+  ]
+ }
+}

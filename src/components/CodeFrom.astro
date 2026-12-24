@@ -1,0 +1,17 @@
+---
+import { Code } from 'astro:components';
+import { snippet } from '../lib/projects.ts';
+interface Props { file: string; region?: string }
+const { file, region } = Astro.props;
+const code = snippet(file, region), lines = code.split('\n');
+/** A long line continues below its own beginning, so that Python's indentation stays readable on a phone. */
+const hang = { line(node: { properties: Record<string, unknown> }, n: number) { node.properties.style = `--in:${lines[n - 1].search(/\S|$/) + 2}ch`; } };
+---
+<figure class="from">
+  <figcaption>{file}</figcaption>
+  <Code code={code} transformers={[hang]} wrap lang={file.endsWith('.sql') ? 'sql' : 'python'} themes={{ light: 'github-light-high-contrast', dark: 'github-dark-default' }} />
+</figure>
+<style>
+  .from { margin-inline: 0; } figcaption { font: 600 0.88rem/1 var(--code); color: var(--soft); margin-bottom: 8px; } .from :global(pre) { margin: 0; }
+  .from :global(pre code) { display: grid; overflow-wrap: anywhere; } .from :global(.line) { min-height: 1.6em; padding-left: var(--in); text-indent: calc(var(--in) * -1); }
+</style>
