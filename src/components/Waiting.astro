@@ -25,7 +25,7 @@ const cells = [0, 1, 2].flatMap((x) => [0, 1, 2].map((y) => ({ x, y }))).sort((a
   addEventListener('pageshow', () => { clearTimeout(t); w.hidden = true; });
 </script>
 <style>
-  div { position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; gap: 6px; background: linear-gradient(var(--sky0), var(--sky1)); color: #14303a; font-weight: 600; }
+  div { position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; gap: 6px; background: linear-gradient(var(--sky0), var(--sky1)); color: var(--p3-ink); font-weight: 600; }
   div[hidden] { display: none; }
   g { animation: wave 1.3s ease-in-out infinite; }
   @keyframes wave { 50% { transform: translateY(-34px); } }

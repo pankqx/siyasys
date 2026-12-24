@@ -70,7 +70,7 @@ export type Drawn = {
   steps: number;
   labels: { x: number; y: number; text: string; state?: string }[];
   /** Words beside a road. Several steps on the same road share one card. */
-  notes: { x: number; y: number; road: number; left: boolean; lines: { step?: number; text: string; from: string; to: string }[] }[];
+  notes: { x: number; y: number; road: number; left: boolean; leg: [Pt, Pt]; lines: { step?: number; text: string; from: string; to: string }[] }[];
   crosses: Pt[];
 };
 
@@ -103,7 +103,7 @@ export function draw({ nodes, edges }: Parsed): Drawn {
       // The card floats above the building at the lower end of the road, so it never hides it.
       const low = px[bi][1] > px[bi - 1][1] ? bi : bi - 1, end = nodes.find((k) => k.x === pts[low][0] && k.y === pts[low][1]);
       const top = end ? px[low][1] - KINDS[end.kind] * U : mid[1];
-      if (!notes.has(key)) notes.set(key, { x: mid[0], y: Math.min(mid[1] - 14, top - 2), road: mid[1], left: (px[bi][0] - px[bi - 1][0]) * (px[bi][1] - px[bi - 1][1]) < 0, lines: [] });
+      if (!notes.has(key)) notes.set(key, { x: mid[0], y: Math.min(mid[1] - 14, top - 2), road: mid[1], leg: [px[bi - 1], px[bi]], left: (px[bi][0] - px[bi - 1][0]) * (px[bi][1] - px[bi - 1][1]) < 0, lines: [] });
       notes.get(key)!.lines.push({ text: e.label, step: e.op === '>' ? step : undefined, from: by[e.a].label, to: by[e.b].label });
     }
   }

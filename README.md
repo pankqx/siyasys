@@ -25,7 +25,7 @@ The result is a static site, so any static host can serve `dist/`. Set `SITE_URL
 | `src/lib/syllabus.ts` | Every part and lesson, in order. Change the course here |
 | `src/content/lessons/<part>/<lesson>.mdx` | The lessons |
 | `src/lib/iso.ts` | The isometric drawing kit: servers, gates, databases, people |
-| `src/lib/palette.ts` | One sky and set of colours per part, from dawn to night |
+| `src/lib/palette.ts` | The two looks, soft mint by day and deep blue by night, and the colours of each part's buildings |
 | `src/lib/scene.ts` | Turns a few lines of text into a moving diagram |
 | `src/lib/models.ts` | The arithmetic behind the simulators |
 | `src/components/sims/` | The simulators |

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { overload, big, type Load } from '../../lib/models.ts';
 import { along, building, fill, fit, makeRoad, P, type Building, type Road } from '../../lib/painter.ts';
-import { PALETTES } from '../../lib/palette.ts';
+import { tonesNow } from '../../lib/palette.ts';
 import { Range, Stat } from './ui.tsx';
 
 const ROWS: Record<number, number[]> = { 1: [0], 2: [-1.1, 1.1], 3: [-2.2, 0, 2.2], 4: [-3.3, -1.1, 1.1, 3.3], 5: [-4.4, -2.2, 0, 2.2, 4.4], 6: [-5.5, -3.3, -1.1, 1.1, 3.3, 5.5] };
@@ -45,12 +45,12 @@ export default function Overload({ compact = false }: { compact?: boolean }) {
   const up = (p: Partial<Load>) => set((o) => { const n = { ...o, ...p }; n.dead = Math.min(n.dead, n.servers); return n; });
 
   useEffect(() => {
-    const el = cv.current!, c = el.getContext('2d')!, L = (world.current = layout(s)), T = PALETTES[3];
+    const el = cv.current!, c = el.getContext('2d')!, L = (world.current = layout(s));
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let raf = 0, before = 0, debt = 0, on = true, orbs: Orb[] = [], cam = { z: 1, x: 0, y: 0 }, size = '';
     const frame = (now: number) => {
       const dt = Math.min(0.05, (now - before) / 1000 || 0.016); before = now;
-      const { s, r } = live.current, { w, h, k } = fit(el);
+      const T = tonesNow(3), { s, r } = live.current, { w, h, k } = fit(el);
       const [vx, vy, vw, vh] = L.view, z = Math.min((w - 24) / vw, (h - 24) / vh, 1.5);
       cam = { z, x: w / 2 - (vx + vw / 2) * z, y: h / 2 - (vy + vh / 2) * z };
       if (size !== `${w}|${h}`) { size = `${w}|${h}`; setTags(L.b.map((b) => { const [x, y] = P(b.x + 0.8, b.y + 0.8, -0.32); return { id: b.id, x: x * z + cam.x, y: y * z + cam.y + 11 }; })); }
@@ -80,7 +80,7 @@ export default function Overload({ compact = false }: { compact?: boolean }) {
         }
         const [x, y] = along(o.road[o.leg], o.fall ? 0.86 : o.t);
         const drop = o.fall * o.fall * 150, side = o.fall * 26 * (o.leg % 2 ? 1 : -1);
-        c.globalAlpha = o.fall ? 1 - o.fall : 1; c.fillStyle = o.fall ? '#d23a22' : '#ffffff';
+        c.globalAlpha = o.fall ? 1 - o.fall : 1; c.fillStyle = o.fall ? (T.night ? '#ff6a4d' : '#d23a22') : T.orb;
         c.beginPath(); c.arc(x + side, y + drop, 5.4, 0, 7); c.fill();
         return true;
       });
@@ -97,8 +97,8 @@ export default function Overload({ compact = false }: { compact?: boolean }) {
     const io = new IntersectionObserver(([e]) => { on = e.isIntersecting; if (on && !raf) raf = requestAnimationFrame(frame); });
     io.observe(el);
     const again = () => { if (!raf) raf = requestAnimationFrame(frame); };
-    addEventListener('resize', again); el.addEventListener('redraw', again); again();
-    return () => { on = false; cancelAnimationFrame(raf); io.disconnect(); removeEventListener('resize', again); el.removeEventListener('redraw', again); };
+    addEventListener('resize', again); addEventListener('siyasys:theme', again); el.addEventListener('redraw', again); again();
+    return () => { on = false; cancelAnimationFrame(raf); io.disconnect(); removeEventListener('resize', again); removeEventListener('siyasys:theme', again); el.removeEventListener('redraw', again); };
   }, [key]);
   useEffect(() => { cv.current?.dispatchEvent(new Event('redraw')); }, [s]);
 

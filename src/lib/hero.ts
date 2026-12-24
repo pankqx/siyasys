@@ -1,9 +1,9 @@
 /** The opening story: one world that grows from 1 user to 1 billion as the page scrolls. */
 import { along, building, fill, fit, makeRoad, P, type Building, type Road } from './painter.ts';
-import { PALETTES, mixTones, type Tones } from './palette.ts';
+import { mixTones, tonesNow, type Tones } from './palette.ts';
 import { KINDS, type Kind } from './iso.ts';
 
-const SKIES = [0, 1, 3, 4, 9, 13];
+const SKIES = [0, 3, 5, 8, 11, 15];
 type B = [string, Kind, number, number, number];
 const CORE: B[] = [
   ['you', 'person', 0, 0, 0], ['s1', 'server', 6, 0, 0], ['t1', 'tree', 6, -1.5, 0], ['t2', 'tree', 0.2, 1.4, 0],
@@ -20,6 +20,9 @@ const ROADS: R[] = [
   [[[3, 3], [3, 6], [6, 6]], 4], [[[3, -3], [3, -6], [6, -6]], 4], [[[6, 6], [9, 6]], 4], [[[9, 6], [12, 6]], 4], [[[12, 6], [12, 3]], 4], [[[6, -6], [9, -6], [12, -6]], 4], [[[12, -6], [12, -3]], 4], [[[12, 0], [15, 0]], 4], [[[12, 3], [15, 3]], 4],
 ];
 const OFFSETS: [number, number][] = [[-19, 0], [0, -17], [19, 0], [19, -17]];
+
+/** Tall and narrow: the city stands above the words. Otherwise they stand side by side. index.astro uses the same query. */
+const STACKED = '(max-width: 860px) and (max-aspect-ratio: 6/5)';
 
 export function hero(cv: HTMLCanvasElement, track: HTMLElement, onStage: (p: number) => void) {
   const c = cv.getContext('2d')!;
@@ -43,12 +46,27 @@ export function hero(cv: HTMLCanvasElement, track: HTMLElement, onStage: (p: num
   const stars = Array.from({ length: 90 }, (_, i) => [(i * 0.6180339) % 1, ((i * i * 0.137) % 1) * 0.6, 0.6 + (i % 5) * 0.28]);
   const clouds = Array.from({ length: 7 }, (_, i) => ({ x: (i * 0.37) % 1, y: 0.1 + ((i * 0.29) % 0.75), s: 0.6 + (i % 3) * 0.35, v: 0.004 + (i % 4) * 0.0022 }));
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let painted = '', tones: Tones = PALETTES[0], visible = true, raf = 0;
+  const stacked = matchMedia(STACKED);
+  let painted = '', tones: Tones = tonesNow(0), visible = true, raf = 0;
 
   // Panel 0 is the title and panel 1 is stage 0, so panel k tells the story of stage k - 1.
   // The world has finished growing into a stage when that stage's words reach the middle of the screen.
   const panels = [...track.querySelectorAll<HTMLElement>('.panel > div')];
+  /** Where the words rest on a phone, below the city. */
+  const REST = 0.55;
+  /** Where the title starts, measured from the top of the picture. The first city must fit above it. */
+  const titleTop = () => panels[0].getBoundingClientRect().top - track.getBoundingClientRect().top;
   function progress() {
+    if (stacked.matches) {
+      // The words stop below the city, then fade as the next ones push them up into it.
+      const rest = innerHeight * REST, tops = panels.map((e) => e.parentElement!.getBoundingClientRect().top);
+      panels.forEach((e, i) => { e.style.opacity = i && i === panels.length - 1 ? '1' : String(Math.min(1, Math.max(0, 1 + (e.getBoundingClientRect().top - (i ? rest : Math.min(innerHeight * 0.4, titleTop()))) / 70))); });
+      let k = 0;
+      while (k < tops.length - 1 && tops[k + 1] <= rest) k++;
+      const t = k < tops.length - 1 ? Math.max(0, (rest - tops[k]) / (tops[k + 1] - tops[k])) : 0;
+      return Math.min(5, Math.max(0, k - 1 + t));
+    }
+    for (const e of panels) e.style.opacity = '';
     const mid = innerHeight * 0.62, at = panels.map((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; });
     let k = 0;
     while (k < at.length - 1 && at[k + 1] <= mid) k++;
@@ -62,18 +80,18 @@ export function hero(cv: HTMLCanvasElement, track: HTMLElement, onStage: (p: num
   function camera(p: number, w: number, h: number) {
     const s = Math.min(4, Math.floor(p)), t = p - s, k = t * t * (3 - 2 * t), a = box[s], b = box[s + 1] ?? box[s];
     const l = (m: number, n: number) => m + (n - m) * k;
-    const wide = w > 860;
-    const area = wide ? { x: w * 0.42, y: h * 0.12, w: w * 0.54, h: h * 0.8 } : { x: w * 0.05, y: 74, w: w * 0.9, h: h * (p < 0.5 ? 0.33 : 0.42) };
+    const wide = !stacked.matches;
+    const area = wide ? { x: w * 0.42, y: h * 0.12, w: w * 0.54, h: h * (h < 500 ? 0.7 : 0.8) } : { x: w * 0.05, y: p < 0.02 ? 24 : 122, w: w * 0.9, h: p < 0.02 ? Math.min(h * 0.33, titleTop() - 34) : h * 0.52 - 122 };
     const zoom = Math.min(area.w / l(a.w, b.w), area.h / l(a.h, b.h), wide ? 1.9 : 1.15);
     return { zoom, x: area.x + area.w / 2 - l(a.x, b.x) * zoom, y: area.y + area.h / 2 - l(a.y, b.y) * zoom };
   }
 
   function layers(p: number, w: number, h: number, k: number) {
-    const key = `${p.toFixed(3)}|${w}|${h}|${k}`;
+    const key = `${document.documentElement.dataset.theme}|${p.toFixed(3)}|${w}|${h}|${k}`;
     if (key === painted) return;
     painted = key;
     const s = Math.min(4, Math.floor(p));
-    tones = mixTones(PALETTES[SKIES[s]], PALETTES[SKIES[s + 1]], p - s);
+    tones = mixTones(tonesNow(SKIES[s]), tonesNow(SKIES[s + 1]), p - s);
     const cam = camera(p, w, h);
     for (const cvs of [under, over]) { cvs.width = w * k; cvs.height = h * k; }
     const set = (x: CanvasRenderingContext2D) => { x.setTransform(cam.zoom * k, 0, 0, cam.zoom * k, cam.x * k, cam.y * k); x.lineWidth = 0.6; x.lineJoin = 'round'; };
@@ -92,15 +110,15 @@ export function hero(cv: HTMLCanvasElement, track: HTMLElement, onStage: (p: num
   function sky(w: number, h: number, p: number, t: number) {
     const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, tones.sky0); g.addColorStop(1, tones.sky1);
     c.fillStyle = g; c.fillRect(0, 0, w, h);
-    const night = Math.max(0, (p - 3.6) / 1.2);
-    if (night > 0) { c.fillStyle = '#fff6da'; for (const [x, y, r] of stars) { c.globalAlpha = Math.min(1, night) * (0.45 + 0.4 * Math.sin(t / 900 + x * 40)); c.beginPath(); c.arc(x * w, y * h, r, 0, 7); c.fill(); } }
-    const R = Math.min(w, h) * 0.3, sx = w * (w > 860 ? 0.86 - p * 0.075 : 0.75 - p * 0.08), sy = h * (0.36 - Math.sin((p / 5) * Math.PI) * 0.16);
-    c.fillStyle = tones.night ? '#fff0c4' : '#ffffff'; c.globalAlpha = 0.34; c.beginPath(); c.arc(sx, sy, R, 0, 7); c.fill();
-    c.globalAlpha = 0.3; c.beginPath(); c.arc(sx, sy, R * 0.74, 0, 7); c.fill();
-    c.fillStyle = '#ffffff';
+    if (tones.night) { c.fillStyle = '#fff6da'; for (const [x, y, r] of stars) { c.globalAlpha = (0.45 + 0.4 * Math.sin(t / 900 + x * 40)); c.beginPath(); c.arc(x * w, y * h, r, 0, 7); c.fill(); } }
+    const R = Math.min(w, h) * 0.3, sx = w * (!stacked.matches ? 0.86 - p * 0.075 : 0.75 - p * 0.08), sy = h * (0.36 - Math.sin((p / 5) * Math.PI) * 0.16);
+    const disc = (r: number, a: number) => { c.globalAlpha = a; c.beginPath(); c.arc(sx, sy, r, 0, 7); c.fill(); };
+    if (tones.night) { c.fillStyle = '#a9c8ff'; disc(R, 0.09); disc(R * 0.74, 0.1); c.fillStyle = '#fff3cf'; disc(R * 0.46, 0.92); c.fillStyle = '#e6d3a4'; for (const [dx, dy, r] of [[-0.16, -0.1, 0.09], [0.14, 0.12, 0.12], [0.06, -0.24, 0.05]]) { c.globalAlpha = 0.5; c.beginPath(); c.arc(sx + dx * R, sy + dy * R, r * R, 0, 7); c.fill(); } }
+    else { c.fillStyle = '#ffffff'; disc(R, 0.5); disc(R * 0.74, 0.55); }
+    c.fillStyle = tones.night ? '#8fb4ee' : '#ffffff';
     for (const q of clouds) {
       const x = ((q.x + t * 0.000001 * q.v * 1000) % 1.4 - 0.2) * w, y = q.y * h, s = q.s * Math.min(110, w * 0.12);
-      c.globalAlpha = 0.32 - night * 0.2; c.beginPath();
+      c.globalAlpha = tones.night ? 0.1 : 0.55; c.beginPath();
       c.roundRect(x - s, y, s * 2, s * 0.34, s * 0.17); c.roundRect(x - s * 0.5, y - s * 0.22, s * 1.7, s * 0.34, s * 0.17); c.fill();
     }
     c.globalAlpha = 1;
@@ -139,5 +157,6 @@ export function hero(cv: HTMLCanvasElement, track: HTMLElement, onStage: (p: num
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) kick(); }).observe(cv);
   addEventListener('scroll', kick, { passive: true });
   addEventListener('resize', kick);
+  addEventListener('siyasys:theme', kick);
   kick();
 }

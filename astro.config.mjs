@@ -11,5 +11,5 @@ const site = process.env.SITE_URL || (live ? `https://${live}` : undefined);
 export default defineConfig({
   site,
   integrations: [mdx(), preact(), ...(site ? [sitemap()] : [])],
-  markdown: { shikiConfig: { themes: { light: 'github-light', dark: 'github-dark' }, wrap: false } },
+  markdown: { shikiConfig: { themes: { light: 'github-light-high-contrast', dark: 'github-dark-default' }, wrap: false } },
 });

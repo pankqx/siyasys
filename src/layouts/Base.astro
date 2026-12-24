@@ -24,11 +24,13 @@ const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : un
     <meta property="og:type" content="website" />
     {canonical && <link rel="canonical" href={canonical} />}
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-    <meta name="theme-color" content="#ffd9b8" />
+    <meta name="theme-color" content="#f4fbf7" />
+    <link rel="stylesheet" href="/colours.css" />
     <script is:inline>
       (function () {
         var t; try { t = localStorage.getItem('siyasys:theme'); } catch (e) {}
         document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        if (document.documentElement.dataset.theme === 'dark') document.querySelector('meta[name=theme-color]').content = '#0b1733';
       })();
     </script>
   </head>
@@ -41,15 +43,16 @@ const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : un
           <svg viewBox="-40 -52 114 114" style={cssVars(2)} aria-hidden="true">{mark.map((f) => <path d={f.d} fill={`var(--${f.t})`} />)}</svg>
           SIYASYS
         </a>
-        <nav aria-label="Main">
+        <nav aria-label="Main" id="links">
           <a href="/course" aria-current={path.startsWith('/course') || path.startsWith('/learn') ? 'page' : undefined}>Course</a>
           <a href="/interview" aria-current={path.startsWith('/interview') ? 'page' : undefined}>Interview</a>
           <a href="/lab" aria-current={path.startsWith('/lab') ? 'page' : undefined}>Lab</a>
-          <a class="opt" href="/glossary" aria-current={path.startsWith('/glossary') ? 'page' : undefined}>Glossary</a>
+          <a href="/glossary" aria-current={path.startsWith('/glossary') ? 'page' : undefined}>Glossary</a>
         </nav>
         <div style="display:flex">
           <button class="icon" id="find" aria-label="Search the course"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg></button>
-          <button class="icon" id="theme" aria-label="Switch between day and night"><svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.500 10.500z" /></svg></button>
+          <button class="icon" id="theme" aria-label="Switch between day and night"><svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2" /><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.800 16.800l1.7 1.7M5.500 18.500l1.700-1.700M16.800 7.200l1.700-1.700" /></svg><svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.500 10.500z" /></svg></button>
+          <button class="icon burger" id="menu" aria-label="Menu" aria-expanded="false" aria-controls="links"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
         </div>
       </div>
     </header>
@@ -63,9 +66,16 @@ const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : un
     <Search />
     <Waiting />
     <script>
+      const menu = document.getElementById('menu')!, bar = menu.closest('.bar')!;
+      const open = (on: boolean) => { bar.classList.toggle('open', on); menu.setAttribute('aria-expanded', String(on)); };
+      menu.addEventListener('click', () => open(!bar.classList.contains('open')));
+      document.addEventListener('click', (e) => { if (!bar.contains(e.target as Node)) open(false); });
+      addEventListener('keydown', (e) => { if (e.key === 'Escape' && bar.classList.contains('open')) { open(false); menu.focus(); } });
       document.getElementById('theme')!.addEventListener('click', () => {
         const r = document.documentElement;
         r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark';
+        document.querySelector<HTMLMetaElement>('meta[name=theme-color]')!.content = r.dataset.theme === 'dark' ? '#0b1733' : '#f4fbf7';
+        dispatchEvent(new Event('siyasys:theme'));
         try { localStorage.setItem('siyasys:theme', r.dataset.theme); } catch { /* not saved in private mode */ }
       });
     </script>
