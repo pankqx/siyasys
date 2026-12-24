@@ -12,7 +12,7 @@ export function mix(a: string, b: string, t: number): string {
 /** Roof and second colour of each part's buildings. They stay warm, so they stand out from the calm background. */
 const HOUSES: [string, string][] = [
   ['#dd5138', '#2f8f8b'], ['#1f7a80', '#ee6a43'], ['#e8643c', '#f2b632'], ['#f0693e', '#ffc93c'], ['#2458a6', '#ff8a5b'], ['#c8433c', '#ffd25e'],
-  ['#c2502b', '#267f7a'], ['#8c2f39', '#f2b13c'], ['#a8325a', '#ffd166'], ['#275d74', '#ffc857'], ['#ef9a34', '#3aa6a0'], ['#ef7a4d', '#58c1b4'],
+  ['#c2502b', '#267f7a'], ['#8c2f39', '#f2b13c'], ['#a8325a', '#ffd166'], ['#275d74', '#ffc857'], ['#3b6e4f', '#ffb84d'], ['#ef9a34', '#3aa6a0'], ['#ef7a4d', '#58c1b4'],
   ['#d9532f', '#ffc95c'], ['#ee6a45', '#ffcb57'], ['#b0413e', '#f6b94a'], ['#f0603f', '#ffd36b'],
 ];
 

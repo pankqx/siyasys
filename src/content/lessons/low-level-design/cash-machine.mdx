@@ -1,0 +1,125 @@
+---
+minutes: 12
+idea: "Two things must happen together: the bank subtracts the money, and the notes come out. But they happen in two different places, and the line between them may go dead."
+recap:
+  - "First check whether the notes suffice. Only then speak to the bank."
+  - "Reserve, give out, confirm. If something jams, release the reservation."
+  - "Every attempt has its own key, so that a repeated message does no harm."
+  - "The note boxes form a chain. Each gives what it can and passes the rest on."
+quiz:
+  - q: "Why does the machine reserve the money first, instead of booking it at once?"
+    options:
+      - "If the notes jam, the reservation can be released, and nobody has lost anything"
+      - "Because reserving is cheaper"
+      - "Because banks work slowly at night"
+    why: "Reserving is a promise that can be taken back. It bridges the moment in which it is not yet clear whether the notes will come."
+  - q: "Someone wants 60. The machine has one 50 and five 20s. What does the chain do?"
+    options:
+      - "The box of 50s first tries one note, the rest does not work out, so it gives none: 3 × 20"
+      - "It says 'not possible'"
+      - "It gives 50 and 20"
+    why: "If the rest cannot be solved, a box tries with one note fewer. This is called backtracking."
+  - q: "The notes are out, and then the connection fails before 'confirm'. What now?"
+    options:
+      - "The machine keeps the message and sends it again until it is answered, always with the same key"
+      - "It takes the notes back"
+      - "It releases the reservation"
+    why: "The customer has the money. So the booking must happen, just later. The key makes sure that it happens only once."
+---
+
+At night at the cash machine. You type in 100. The machine rattles. The screen goes black. No notes. Has the money been taken from your account?
+
+Behind this small horror story is a really good design question. The machine has to get **two worlds** to agree: numbers at the bank, and paper in the drawer. For the paper there is no "undo".
+
+## 1. Ask first
+
+**It must:** read a card, check the PIN, give out money.
+
+**Rules:** at most three attempts for the PIN. No money without a booking, no booking without money. Only amounts that can be made up from the notes available.
+
+**Not now:** deposits, balance, receipts, languages.
+
+## 2. The parts
+
+<Classes d={`
+CashMachine 0,0 "insert(card); enter_pin(pin); withdraw(amount); eject()"
+Bank 1,0 "check_pin; reserve; confirm; release" interface
+NoteBox 0,1 "note; count; plan(amount)"
+Motor 1,1 "give(notes)" interface
+CashMachine has Bank
+CashMachine has NoteBox "first of a chain"
+CashMachine has Motor
+`} caption="Bank and motor are contracts, because both belong to somebody else and both can fail. In a test, you let them fail on command." />
+
+## 3. The chain of note boxes
+
+Which notes make up 180? The box with 50s says: "I give three, and somebody else does the remaining 30." Then the box with 20s: "I can give one, 10 are left …" And if there are no 10s? Then the 50s have to think again.
+
+<CodeFrom file="lld/cash_machine.py" region="dispenser" />
+
+Each box knows only **itself** and **the next one**. This is called a **chain of responsibility**. You know it from offices: "I'm not responsible for that, please go to room 12."
+
+A new kind of note? Hang another box into the chain. Nothing else changes.
+
+`plan` only calculates. `take` really changes something. Keeping the two apart is no accident: first you must know whether it works **at all**, before anybody speaks to the bank.
+
+## 4. A session with steps
+
+<CodeFrom file="lld/cash_machine.py" region="session" />
+
+Here, an **enum** is enough for the states, and one helper `_need`, because each button is allowed in exactly one step. For the [vending machine](/learn/low-level-design/vending-machine), it was worth having classes. Both are right. Take the smallest thing that remains readable.
+
+## 5. The dangerous second
+
+Look at the order in `withdraw`:
+
+1. **Can we pay it out?** If not, the bank never hears about it.
+2. **Reserve.** The bank sets aside 100. The money still belongs to the customer, but it cannot be spent elsewhere.
+3. **Give out the notes.** This moment cannot be undone.
+4. **Confirm.** The reservation becomes a booking.
+
+What if it fails in between?
+
+| Failure | What the customer sees | What happens |
+|---|---|---|
+| Before 2 | An error message | Nothing |
+| The answer to 2 is lost | An error message | Unclear whether it is reserved. Release with the same key |
+| Notes jam | "Please contact the bank" | `release`, and the money is free again |
+| The connection fails before 4 | They have their money | Keep `confirm` and send it again |
+
+The **key** (`machine-7:42`) belongs to each attempt. If `confirm` arrives twice, the bank recognises it and does it once. You know this as [idempotency](/learn/apis/idempotency).
+
+Our class does the third case. The fourth needs a small permanent list of open messages in the machine, like an [outbox](/learn/async/outbox). It is fine to leave this out in 45 minutes, but **not** fine to say nothing about it.
+
+<Scene d={`
+u: person 0,0 "Customer"
+m: gate 4.8,0 "Cash machine" hot
+b: big 10.4,0 "Bank"
+u > m "100, please"
+m > b "reserve, key 42"
+b > m "reserved"
+m > u "notes"
+m > b "confirm, key 42"
+`} caption="Reserve, give out, confirm. Until the last message, the bank only holds the money." />
+
+<Note title="Two phases, seen again">
+Reserve and confirm: this is the idea of a two-phase procedure. Hotels do it with your card, petrol stations too, and in the [booking lesson](/learn/case-studies/ticket-booking) the seats are held in the same way. Whenever two worlds have to agree, first look for a step that can be **taken back**.
+</Note>
+
+## 6. Now something changes
+
+**"As few notes as possible"** or **"please keep the 20s, we are running out of them"**: the plan becomes a strategy. Today's order, large ones first, is only one of them.
+
+**"Depositing notes."** The mirror image: count first, then **confirm** to the customer, then book. Here too: which step cannot be undone?
+
+**"An engineer empties the machine."** Another step in the enum, `SERVICE`, which can only be reached from `READY`. Not in the middle of a customer's session!
+
+<Fold title="Practice: a daily limit">
+"At most 1,000 a day for each card." Who checks this?
+
+The first thought: the machine, it knows the amount. But this machine only sees **itself**. Whoever goes to three machines gets 3,000.
+
+So the rule belongs to whoever has all the information: the **bank**, inside `reserve`. The machine changes not at all. It already understands `Declined`.
+
+A second look: what if the connection to the bank fails completely? Some banks still allow small amounts then, say up to 100, and settle up later. This is a business decision: a few losses in return for less anger. It is the same choice as in the [CAP theorem](/learn/distributed/cap-and-pacelc): remain available, or remain exact. On a street corner, at night, in the rain.
+</Fold>

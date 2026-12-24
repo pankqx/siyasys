@@ -2,7 +2,7 @@
 
 A free system design course, from your first server to a billion users. Simple language, moving diagrams, simulators you can break, and a quiz in every lesson.
 
-The course has 16 parts and 182 lessons, all of them written, and 44 interactive simulators. Four projects in Python, with code you can run and break, are in `projects/`.
+The course has 17 parts and 203 lessons, all of them written, and 47 interactive simulators. Four projects in Python, with code you can run and break, are in `projects/`. Ten class designs in Python, with tests, are in `lld/`.
 
 ## Run it
 

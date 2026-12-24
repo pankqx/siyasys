@@ -1,0 +1,113 @@
+---
+minutes: 10
+idea: "Observer: tell everybody who wants to know. Command: write an action on a piece of paper, so that you can keep it, repeat it or take it back."
+recap:
+  - "Observer: the sender knows a list of listeners, but not who they are."
+  - "Every subscription needs a way to end it. Otherwise it stays for ever."
+  - "Command: an action as an object, with do and undo. That gives you undo, history and queues."
+  - "After something new is done, the list for redo must be emptied."
+quiz:
+  - q: "When stock changes, the page, the warehouse and an alarm must react. Why not call all three directly?"
+    options:
+      - "Then the stock would have to know all of them, and each new one would mean changing it"
+      - "Three calls are too slow"
+      - "Python allows only one call for each method"
+    why: "With an observer, the stock only knows that there are listeners. The fourth one signs up by itself."
+  - q: "A listener throws an error. What happens to the others in the simple version?"
+    options:
+      - "They are never told, because the loop breaks off"
+      - "Nothing, errors are ignored"
+      - "They are told twice"
+    why: "The loop calls them one after another. So either catch errors for each listener, or decide consciously that one may stop everything."
+  - q: "You undo two steps, then write something new. Why is redo empty now?"
+    options:
+      - "The undone steps belong to a text that no longer exists"
+      - "To save memory"
+      - "Because redo works only once"
+    why: "They were made for a different state. Applied to the new text, they would destroy it."
+---
+
+You subscribe to a newspaper. The publisher does not know you personally, does not ask what you do with the paper, and does not have to change anything when a new reader joins. Every morning, it goes through a list. When you have had enough, you cancel.
+
+That is an **observer**. You have already met its big brother: [publish and subscribe](/learn/async/pub-sub) between whole servers. Here it is inside one program.
+
+## Observer
+
+<CodeFrom file="lld/basics.py" region="observer" />
+
+```python
+stock.on_change(lambda item, count: page.show(item, count))
+stock.on_change(lambda item, count: count < 5 and warehouse.order(item))
+```
+
+`Stock` stays small and stupid: it says that something happened. What it **means** is decided by the others.
+
+Three details turn it from a toy into something usable:
+
+**Unsubscribing.** `on_change` gives back a function with which you can stop. If a closed window stays in the list, it is never cleared from memory. This is one of the most common memory leaks in long-running programs.
+
+**A copy of the list.** If a listener unsubscribes in the middle of the loop, the list changes under your feet. That is why the code says `list(self._listeners)`.
+
+**What if a listener fails?** In this version, the loop breaks off, and the rest hear nothing. That can be right, if all of them belong together. Often you want to catch the error, log it and carry on. Decide, and say so.
+
+<Note kind="trap" title="The invisible chain">
+A changes B, B tells C, and C changes A again. With observers, you no longer see such circles in the code, because nobody calls anybody by name. Use them for "somebody might be interested", and not for steps that **must** happen in order. "Take payment, then send" is a plain function with two lines, and it should look like one.
+</Note>
+
+## Command
+
+In a restaurant, the waiter writes your order on a piece of paper. Why not simply shout into the kitchen? Because paper can do more than a shout. It can lie in a queue. It can be passed on to another cook. In the evening, you can count what was sold. And you can cross it out.
+
+A **command** is an action written on paper:
+
+<CodeFrom file="lld/basics.py" region="command" />
+
+<Classes d={`
+History 0,0 "run(command); undo(); redo()"
+Command 1,0 "do(); undo()"
+Text 0,1 "content"
+Write 1,1 "more"
+Bold 2,1 "from; to"
+History has Command "many"
+Write is Command
+Bold is Command
+Write has Text
+`} caption="The history knows no single kind of action. It only knows that each one can be done and undone." />
+
+Two stacks: done and undone. **Undo** takes the last one from the first stack and puts it on the second. **Redo** goes the other way round. And after something new, the second stack is thrown away. Try it in any text editor: undo twice, type a letter, and the way forward is gone.
+
+## Two ways to go back
+
+- **Do the opposite.** `Write` cuts off as many letters as it added. Small, but you have to write an opposite for each action, and it must be exact.
+- **Remember how it was before.** A snapshot (the book calls it a **memento**). Always right, but needs memory. A photo of 40 MB for each brush stroke is too much, for each large filter it is fine.
+
+Real programs mix both: small steps with the opposite, and now and then a snapshot. If that reminds you of [event sourcing](/learn/architecture/event-sourcing) or of a database's log: exactly. It is the same thought, in one program instead of ten servers.
+
+## Where else you find commands
+
+- **Queues:** each message "resize picture 7" is a command that somebody carries out later.
+- **Macros:** a list of commands, played back again.
+- **Transactions:** if step three fails, undo two and one. On a large scale, this is a [saga](/learn/distributed/sagas).
+
+In Python, a function is enough for simple cases: `queue.put(lambda: resize(7))`. A class pays off once a command can do **more** than run: be undone, be saved, or have a name for the history list.
+
+<Fold title="Practice: replace all">
+Add a command "replace every 'tea' with 'coffee'". What does `undo` have to do?
+
+The first idea is to replace every "coffee" with "tea". **Wrong!** If there was already a "coffee" in the text, it becomes "tea" too, although it was never "tea".
+
+So the opposite does not exist without additional knowledge. Two repairs:
+
+```python
+class ReplaceAll(Command):
+    def do(self):
+        self.before = self.text.content                          # a snapshot. Simple and always right
+        self.text.content = self.before.replace(self.old, self.new)
+    def undo(self):
+        self.text.content = self.before
+```
+
+Or it remembers the positions of all changes. That is smaller with a long text, and more work.
+
+The lesson behind it: some actions **lose information**, such as deleting, replacing and rounding. For these, there is no opposite, and you must save something **before** doing them. That is true for a text editor, and just as much for a database migration on a Friday.
+</Fold>

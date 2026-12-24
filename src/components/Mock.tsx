@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { Mock as Task } from '../lib/interview.ts';
-import { PHASES, phaseAt } from '../lib/models.ts';
+import { CLASS_PHASES, classPhaseAt, PHASES, phaseAt } from '../lib/models.ts';
 import { addMock, read } from '../lib/progress.ts';
 
 /** A 45-minute interview against the clock: the task, answers to your questions, follow-ups, and an honest look back. */
 export default function Mock({ tasks }: { tasks: Task[] }) {
   const [i, setI] = useState(0), [began, setBegan] = useState<number | null>(null), [now, setNow] = useState(0), [done, setDone] = useState(false);
   const [good, setGood] = useState<string[]>([]), [saved, setSaved] = useState(false), [past, setPast] = useState<Record<string, string>>({});
-  const t = tasks[i], seconds = began ? Math.max(0, Math.floor((now - began) / 1000)) : 0, phase = phaseAt(seconds / 60), left = 45 * 60 - seconds;
+  const t = tasks[i], seconds = began ? Math.max(0, Math.floor((now - began) / 1000)) : 0, steps = t.classes ? CLASS_PHASES : PHASES, phase = (t.classes ? classPhaseAt : phaseAt)(seconds / 60), left = 45 * 60 - seconds;
   const scores = () => setPast(Object.fromEntries((read().mocks ?? []).map((m) => [m.id, `${m.score} of ${m.of}`])));
   useEffect(scores, []);
   useEffect(() => { if (!began || done) return; const tick = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(tick); }, [began, done]);
@@ -18,7 +18,7 @@ export default function Mock({ tasks }: { tasks: Task[] }) {
   return (
     <section class="sim mock">
       {!began && <>
-        <label class="pick"><span>Task</span><select value={i} onChange={(e) => other(+e.currentTarget.value)}>{tasks.map((x, n) => <option value={n}>{x.task.replace(/^Design (a |the )?/, '').replace(/\.$/, '').replace(/^./, (c) => c.toUpperCase())}{past[x.id] ? ` (last time ${past[x.id]})` : ''}</option>)}</select></label>
+        <label class="pick"><span>Task</span><select value={i} onChange={(e) => other(+e.currentTarget.value)}>{[false, true].map((c) => <optgroup label={c ? 'Low-level design: classes and code' : 'System design'}>{tasks.map((x, n) => !!x.classes === c && <option value={n}>{x.task.replace(/^Design (the classes for |the seat booking of |the lift system of )?(an? |the )?/, '').replace(/\.$/, '').replace(/^./, (c) => c.toUpperCase())}{past[x.id] ? ` (last time ${past[x.id]})` : ''}</option>)}</optgroup>)}</select></label>
         <h3>{t.task}</h3>
         <p>Take a sheet of paper and speak aloud. The clock runs for 45 minutes and tells you which step you should be at. Do not open the lesson before.</p>
         <div class="tries"><button type="button" class="btn" onClick={start}>Start the clock</button><button type="button" class="btn quiet" onClick={() => other((i + 1 + Math.floor(Math.random() * (tasks.length - 1))) % tasks.length)}>Surprise me</button></div>
@@ -26,8 +26,8 @@ export default function Mock({ tasks }: { tasks: Task[] }) {
       {began && !done && <>
         <div class="face"><b>{clock}</b><span>{left < 0 ? 'over time' : 'left'}</span></div>
         <h3>{t.task}</h3>
-        <ol class="steps">{PHASES.map((p, n) => <li class={n === phase ? 'on' : n < phase ? 'past' : ''} aria-current={n === phase ? 'step' : undefined}><b>{p.name}</b><span>to {p.to} min</span></li>)}</ol>
-        <p class="say" aria-live="polite">{PHASES[phase].say}</p>
+        <ol class="steps">{steps.map((p, n) => <li class={n === phase ? 'on' : n < phase ? 'past' : ''} aria-current={n === phase ? 'step' : undefined}><b>{p.name}</b><span>to {p.to} min</span></li>)}</ol>
+        <p class="say" aria-live="polite">{steps[phase].say}</p>
         {facts}
         <div class="facts"><h4>When your sketch is finished, open one of these</h4>{t.next.map((q, n) => <details class="fold" key={t.id + n}><summary>Follow-up question {n + 1}</summary><div><p>{q}</p></div></details>)}</div>
         <div class="tries"><button type="button" class="btn" onClick={() => setDone(true)}>I have finished</button><button type="button" class="btn quiet" onClick={() => other(i)}>Stop without a result</button></div>

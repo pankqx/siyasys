@@ -1,0 +1,121 @@
+---
+minutes: 9
+idea: "System design is the map of a city. Low-level design is the plan of one house. You need both to live there."
+recap:
+  - "High-level design decides which machines there are. Low-level design decides which classes are inside one program."
+  - "The goal is not many classes. The goal is that tomorrow's change touches one place only."
+  - "Seven steps: ask, find the nouns, find the rules, give each rule one owner, draw, write the main path, then change something."
+  - "Good names are half of the design."
+quiz:
+  - q: "Which question belongs to low-level design?"
+    options:
+      - "Which class decides whether a car may enter the car park?"
+      - "In how many regions do our servers stand?"
+      - "How many requests a second does the database get?"
+    why: "Low-level design is about the inside of one program: which part knows what, and which part decides what."
+  - q: "You have two designs that both work. How do you find the better one?"
+    options:
+      - "Think of three likely changes and count how many classes each one touches"
+      - "Take the one with more patterns"
+      - "Take the one with fewer lines"
+    why: "Programs are read and changed far more often than they are written. A design is good if the next change is small."
+  - q: "What do you look for in the text of a task, to find your first classes?"
+    options:
+      - "The nouns that have rules or change over time"
+      - "Every single noun"
+      - "The names of databases"
+    why: "A ticket has a life and rules, so it deserves a class. 'Colour of the car' is only a piece of data inside another class."
+---
+
+A city planner draws streets, bridges and districts. They do not care where the kitchen of house number 12 is. An architect of houses does nothing else: where is the door, which wall carries the roof, and can we add a room next year without tearing everything down?
+
+Until now, you were the city planner. "Here are the servers, there is the queue." In this part, you walk into **one building** and close the door behind you.
+
+<Scene d={`
+u: phone 0,0 "App"
+g: gate 4.6,0 "Gateway"
+b: server 9.2,-2.6 "Booking" hot
+p: server 9.2,2.6 "Payment"
+d: db 14,-2.6 "Data"
+u > g
+g > b "this one"
+g > p
+b ~ d
+`} caption="High-level design draws this picture. Low-level design opens the red building and arranges what is inside." />
+
+## Two views of one system
+
+| | High-level design | Low-level design |
+|---|---|---|
+| You decide | services, databases, queues | classes, methods, their connections |
+| Typical question | What if a million people come? | What if the prices change on Sundays? |
+| The enemy | load and failure | change and confusion |
+| Result | a map | code that others like to read |
+
+Many companies test both, in two separate interviews. The second one is often called "LLD", "object-oriented design" or "machine coding": build a parking lot, a lift, a chess game. But do not learn it only for that. You will spend **far more hours of your life** inside a program than in front of a map.
+
+## What is a good design?
+
+Imagine a program for a car park. All in one function, 400 lines. It works! Then come the wishes:
+
+- Electric cars get their own spots.
+- The first 15 minutes are free.
+- There is a second entrance.
+
+In the one long function, every wish touches everything, and each time something else breaks. In a good design, each wish has **one** place where it belongs.
+
+So the measure is simple: **think of the next three changes and count the places you would have to touch.** One is excellent. Seven means pain.
+
+## The seven steps
+
+You will use this method for every design in this part.
+
+1. **Ask.** What must it do? What not? Four or five sentences.
+2. **Find the nouns.** Car, spot, ticket, barrier, price. Cross out those that are only a piece of data.
+3. **Find the rules.** "A spot holds one car." "A ticket is used once." The rules are the heart. Everything else is furniture.
+4. **Give each rule exactly one owner.** Which class can keep this promise, because it holds the necessary data?
+5. **Draw the connections.** Who has whom? Who only uses whom?
+6. **Write the main path.** One car drives in and out again. Only that.
+7. **Change something.** Take a new wish and see how much it hurts.
+
+<Classes d={`
+ParkingLot 0,0 "enter(car); leave(ticket)"
+Ticket 1,0 "spot; since"
+Pricing 0,1 "cents(size, time)" interface
+Spot 1,1 "floor; number"
+ParkingLot has Ticket "many"
+ParkingLot uses Pricing
+Ticket has Spot
+`} caption="The first sketch for the car park. Four boxes are enough to begin." />
+
+Pictures like this are called **class diagrams**. In two lessons, you will be able to read and draw them. For now it is enough to see that each box has a name and a few promises, and that lines show who knows whom.
+
+## Names are half of the design
+
+`Manager`, `Handler`, `Helper`, `Data`, `Utils`: whoever reads these names knows nothing. Often, the name is vague because the task is vague. If you cannot find a good name for a class, it is probably doing two things, or none.
+
+Good: `ParkingLot`, `Ticket`, `Hourly`. You could explain them to a child.
+
+<Note kind="trap" title="Twenty classes before the first line runs">
+Beginners write one function for everything. After their first book about patterns, they write twenty classes for everything. Both are hard to change. Start with the few classes that carry a rule. Add another one when a real reason appears, and not before.
+</Note>
+
+## Why Python?
+
+Everything in this part is written in Python, and all of it really runs. The files are in the folder [`lld/` of the repository](https://github.com/pankqx/siyasys/tree/main/lld), with tests. The ideas are the same in Java, C++ or TypeScript. Python simply needs fewer words, and where a famous pattern is **unnecessary** in Python, you will be told.
+
+<Fold title="Practice: find the nouns and the rules">
+"A library lends books. A member may have five at a time. Whoever is late cannot borrow until they have paid. Some books exist several times." Find the classes and rules before you read on.
+
+**Classes:** `Member`, `Book` (title and author), `Copy` (the thing on the shelf), `Loan` (who, which copy, until when).
+
+Most people miss the difference between **book and copy**. "Dune" is a book. The one with the coffee stain is a copy. If you mix them up, you cannot lend the same title to two people. This difference between a thing and its description appears again and again: film and showing, product and item, flight and departure.
+
+**Rules and their owners:**
+
+- At most five loans: the `Library`, because it knows all loans of a member.
+- A copy is with only one person: the `Copy` or the `Library`, but not both.
+- Late people cannot borrow: `Member` can answer "may I?" if it knows its debts.
+
+And "title", "author", "name"? Only data. They do not need a class of their own, because they have no rules.
+</Fold>

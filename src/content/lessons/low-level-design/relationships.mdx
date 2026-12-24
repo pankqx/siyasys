@@ -1,0 +1,118 @@
+---
+minutes: 11
+idea: "A car has an engine. A car is not a kind of engine. Most knots in programs come from mixing up these two sentences."
+recap:
+  - "Three connections cover almost everything: has, is a kind of, and uses."
+  - "Prefer 'has'. Parts can be exchanged, while a family tree is fixed for ever."
+  - "Use 'is a kind of' only if the child can stand in for the parent everywhere without surprises."
+  - "In Python, a Protocol describes what something can do, without a common parent."
+quiz:
+  - q: "Your shop has online and offline customers, each with or without a discount card. How do you build it?"
+    options:
+      - "One Customer that has a way of buying and may have a card"
+      - "Four classes, one for each combination"
+      - "One class that inherits from two others"
+    why: "With inheritance, the number of classes is multiplied with every new question. With parts, only one part is added."
+  - q: "What does a filled diamond in a class diagram mean?"
+    options:
+      - "This class has the other one as a part"
+      - "This class is a kind of the other"
+      - "The two classes are the same"
+    why: "The diamond sits at the owner. The hollow triangle means 'is a kind of' and points to the more general one."
+  - q: "What is a Protocol in Python?"
+    options:
+      - "A description of methods. Every class that has them fits, without saying so"
+      - "A rule for network messages"
+      - "A class from which you must inherit"
+    why: "If it can do range_km, it is an engine. Nobody has to sign up for it."
+---
+
+"I have a dog" and "I am a dog" sound similar. Nobody mixes them up in real life. In programs, it happens every day, and then a `Customer` inherits from `DatabaseConnection` because "it needs one".
+
+There are only a few ways in which classes can belong together. If you choose the right one, the rest is almost easy.
+
+## Three sentences
+
+<Classes d={`
+Car 1,0 "drive()"
+Engine 0,1 "range_km()" interface
+Driver 2,1 "name"
+Petrol 0,2 "litres"
+Car has Engine "1 or more"
+Car uses Driver
+Petrol is Engine
+`} caption="All three connections in one picture. Start reading at the car." />
+
+- **Has.** The car has an engine. It is a part of it. Filled diamond at the owner.
+- **Uses.** The car needs a driver for a trip, but does not own one. Dashed arrow. In code, this is usually a **parameter** of a method, while "has" is a field.
+- **Is a kind of.** A petrol engine is a kind of engine. Hollow triangle, pointing at the more general one. The line is dashed if the other one is only a **contract**: a list of methods without code.
+
+A number or a word on the line says how many: `1`, `many`, `0..1`.
+
+That is all you need for a class diagram at the board. The official language for it, UML, knows many more signs, and hardly anybody remembers them. Do not worry about it.
+
+## The family tree that explodes
+
+"Is a kind of" is tempting. `Car`, below it `PetrolCar` and `ElectricCar`. Beautiful! Then somebody asks for a hybrid. So `HybridCar`. Then taxis: `PetrolTaxi`, `ElectricTaxi`, `HybridTaxi`. Then trucks.
+
+With each new question, the number of classes is **multiplied**. Three kinds of engine, two uses, three sizes: 18 classes. And if something changes in the parent, all of them wobble.
+
+## Composition: parts instead of ancestors
+
+Ask differently. A car does not **be** something, it **has** something:
+
+<CodeFrom file="lld/basics.py" region="composition" />
+
+A hybrid is now `Car(Petrol(40), Battery(10))`. No new class at all. A range extender in the boot? `Car(Battery(60), Petrol(8))`. You build cars out of parts, like at a real factory.
+
+Hence the famous advice: **prefer composition over inheritance**. Parts can be exchanged while the program is running. You are born with your ancestors.
+
+## When inheritance is right
+
+Sometimes it is. Ask two questions:
+
+1. Can the child stand in for the parent **everywhere**, without anybody noticing? (That is the L in [SOLID](/learn/low-level-design/solid), coming next.)
+2. Does the child need **almost everything** from the parent, and not just one handy method?
+
+Twice yes? Then inherit. `NotEnoughMoney` is an `Exception`. That fits perfectly. In this part, you will also meet a `State` with a sensible answer for every button, and children that change only a few.
+
+## Contracts without a signature
+
+Did you notice? `Petrol` does not say anywhere that it is an `Engine`. In Python, this is enough:
+
+> If it can do `range_km()`, it is an engine.
+
+This is called **duck typing**: if it walks like a duck and quacks like a duck, it is a duck. A `Protocol` writes the expectation down, so that the reader and tools such as `mypy` know about it. In Java, you would write `interface Engine` and `class Petrol implements Engine`. The thought is the same.
+
+There is also `ABC`, the abstract base class. Use it if the parent brings along **some code**, or if forgetting a method should be an error immediately when the object is created.
+
+| You want | Take |
+|---|---|
+| Only to say which methods are needed | `Protocol` |
+| Shared code plus methods the children must write | `ABC` |
+| Only a function that can be exchanged | `Callable`, no class at all |
+
+<Note title="The question for every line in your diagram">
+**Who lives longer?** If the house is torn down, its rooms are gone too. But the furniture may move on. If you know whether the part dies with the whole, you know who creates it, who deletes it, and in which class the list belongs.
+</Note>
+
+<Fold title="Practice: the game with the penguin">
+You are given: `Bird` with `fly()`, and below it `Sparrow`, `Eagle` and `Penguin`. `Penguin.fly()` throws an error. What is wrong, and how do you repair it?
+
+A penguin **is** a bird in biology, but not in this program. Here, "bird" promises to be able to fly. Every loop over birds must now know a special case.
+
+With parts instead:
+
+```python
+class Bird:
+    def __init__(self, name, moves):
+        self.name, self.moves = name, moves     # moves: Wings(), Swims(), Runs()
+
+    def go(self):
+        return self.moves.go(self.name)
+
+Bird("Sparrow", Wings()); Bird("Penguin", Swims()); Bird("Ostrich", Runs())
+```
+
+A duck does everything: give it a list. And an eagle with a broken wing gets `Runs()` for three weeks, while the program is running. Try that with inheritance.
+</Fold>

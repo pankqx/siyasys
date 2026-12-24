@@ -1,0 +1,138 @@
+---
+minutes: 11
+idea: "A box may contain things and other boxes. If you ask a box for its weight, it asks its contents, and each box inside does the same."
+recap:
+  - "Composite: a single thing and a group of things answer the same questions."
+  - "The size of a folder is the sum over its children, whatever they are."
+  - "One function finds a path, and all others use it."
+  - "Moving only changes one connection. But a folder may never move into itself."
+quiz:
+  - q: "Why do File and Folder both have a method size?"
+    options:
+      - "So that a folder can ask its children without knowing what they are"
+      - "Because all classes need one"
+      - "So that files can contain folders"
+    why: "Without the common question, there would be an 'if it is a file … else …' in every place."
+  - q: "You move /photos with 100,000 files to /old. How much work is that here?"
+    options:
+      - "One entry is removed and one is added"
+      - "100,000 files are copied"
+      - "Every path in it is rewritten"
+    why: "Nobody stores their full path. Each knows only its parent, so the path of all children is right by itself."
+  - q: "What happens if you allow moving /home to /home/ana?"
+    options:
+      - "The folder contains itself and hangs in the air, unreachable from the root"
+      - "Nothing special"
+      - "It is copied twice"
+    why: "It would be cut off from the root and hang below its own child. Everything in it would be lost, and a search inside would never end."
+---
+
+You are moving house. In the big box are books, a lamp, and a smaller box. In it are cups, and another box with spoons. "How heavy is it?" You do not need a list of all spoons. You lift the big box, and the weight of everything inside comes along.
+
+A file system is exactly such a box in boxes. Whoever builds it learns one of the most useful patterns there is.
+
+## 1. Ask first
+
+**It must:** create folders, write and read files, show the size, move, search.
+
+**Not now:** a real disk, permissions, links.
+
+A good question: "Do missing folders get created on the way?" For creating folders yes, for writing a file no. Otherwise, a typing mistake creates a new folder unnoticed.
+
+## 2. Things and groups of things
+
+<Classes d={`
+FileSystem 2,1 "find(path); write; move; search"
+Node 1,0 "name; parent; path; size()"
+File 0,1 "content"
+Folder 1,1 "children; put; take"
+FileSystem has Folder "the root"
+File is Node
+Folder is Node
+Folder has Node "many"
+`} caption="The important line: a Folder is a Node and has many Nodes. That is why it can be nested as deeply as you like." />
+
+This shape is called **composite**. The group answers the same questions as the single thing:
+
+<CodeFrom file="lld/file_system.py" region="nodes" />
+
+Look at `Folder.size`. One line, and it works for any depth. The folder does **not** ask "are you a file?" It asks "how large are you?", and whoever is a folder passes the question on.
+
+Here, inheritance is right. A file and a folder both really **are** nodes: with a name, a parent and a path. And each can stand in for the other wherever only a node is needed.
+
+**A path is not stored, but calculated.** Each node knows only its parent. If you rename a folder high up, the paths of a million files below it are right at once. If each stored its complete path, you would have to change a million texts.
+
+## 3. One way to everything
+
+<CodeFrom file="lld/file_system.py" region="system" />
+
+`find` goes along the path, piece by piece, and complains clearly if something is wrong. All other methods use it. So the question "what if there is a file in the middle of the path?" is answered in exactly **one** place.
+
+`children` is a dictionary and not a list. In a folder with 50,000 files, a name is found at once.
+
+## 4. The trap when moving
+
+Moving is quick: take it out of one folder, put it into another. No content is touched.
+
+But: `move("/home", "/home/ana")`. The folder would become its own grandchild. It would be cut off from the root, everything in it gone, and any search inside would run in circles for ever.
+
+That is why the code walks from the target **upwards** and checks whether it meets the folder that is to be moved.
+
+And notice the order: all checks come first (does it exist, is it a circle, is the name taken?), and only then does it **take out and put in**. If the name were checked only after taking out, a failed move would leave the folder nowhere. You remember this shape from the [vending machine](/learn/low-level-design/vending-machine).
+
+## 5. Searching
+
+`search` receives a **function** that says what is wanted:
+
+```python
+fs.search(lambda n: n.name.endswith(".txt"))
+fs.search(lambda n: n.size() > 1_000_000, "/photos")
+```
+
+By name, by size, by both. No `search_by_name`, no `search_by_size`. And because it uses `yield`, it delivers one result after the other. If you only want the first, the rest is never searched.
+
+It works with a list `open_nodes` instead of calling itself. With very deep trees, a function that calls itself hits Python's limit of about 1,000 calls. (`size` and `path` in our version have exactly this limit. For real folders that is fine, but it is good to know.)
+
+## 6. Now something changes
+
+**"Ask for the size all the time, with a million files."** Then calculating becomes too slow. Each folder stores its sum, and each change reports the **difference** upwards: +300 bytes, to all ancestors. Reading becomes instant, and writing costs as much as the tree is deep. This is an old acquaintance: do you work [when reading or when writing](/learn/case-studies/news-feed)?
+
+**"Shortcuts."** A new node `Link` with a target path. Now there **can** be circles, and `find` needs a limit: after 40 links, give up. Real operating systems do exactly that.
+
+**"Undo deleting."** Do not delete, but move to `/trash` and remember the old path. Moving already exists.
+
+**"Two threads."** Begin with one lock for everything. With locks for each folder, moving needs two, in a fixed order, and the check for circles suddenly has to look at the whole path. Real file systems take an additional large lock just for moving folders. If even they do it, so may you.
+
+<Note title="Where you have already used this">
+A web page (elements in elements), a drawing program (groups in groups), the staff of a company (teams in teams), a discount made up of discounts, a boolean search made of "and" and "or". Wherever you say "and this can contain the same again", you are looking at a composite.
+</Note>
+
+<Fold title="Practice: a search language">
+You would like to search with: `(txt and larger than 1 MB) or name contains "invoice"`. Build it with today's pattern.
+
+The simple questions are the leaves, "and" and "or" are the folders. All answer the same question: "does this node fit?"
+
+```python
+class NameEnds:
+    def __init__(self, end): self.end = end
+    def __call__(self, node): return node.name.endswith(self.end)
+
+class LargerThan:
+    def __init__(self, size): self.size = size
+    def __call__(self, node): return node.size() > self.size
+
+class And:
+    def __init__(self, *parts): self.parts = parts
+    def __call__(self, node): return all(p(node) for p in self.parts)
+
+class Or:
+    def __init__(self, *parts): self.parts = parts
+    def __call__(self, node): return any(p(node) for p in self.parts)
+
+fs.search(Or(And(NameEnds(".txt"), LargerThan(1_000_000)), NameContains("invoice")))
+```
+
+`And` contains questions and **is** a question. That is why `Or(And(…), …)` can be nested as you like. And `search` does not have to be changed at all, because it only wants something it can call.
+
+This is how the filters in online shops are built, and the queries in search engines. If you could now also read the text `"(txt and …)"` and turn it into these objects, you would have written a small programming language.
+</Fold>

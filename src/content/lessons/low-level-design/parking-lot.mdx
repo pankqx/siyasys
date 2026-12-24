@@ -1,0 +1,134 @@
+---
+minutes: 13
+idea: "The most famous question of all. It looks like a toy, and it contains everything: rules, money, choices, and two cars at the same moment."
+recap:
+  - "A ticket is the heart: it connects a vehicle, a spot and a time, and it is used only once."
+  - "Sizes are an enum and not five classes, because they do not behave differently."
+  - "Free spots lie sorted in a heap for each size. Then the nearest is found at once."
+  - "Finding and taking a spot is one step under a lock."
+quiz:
+  - q: "Why is there no class for each kind of vehicle here?"
+    options:
+      - "They differ only in size, and that is a piece of data"
+      - "Python has no inheritance"
+      - "Because there are too many brands"
+    why: "A class of its own needs its own behaviour. If all of them are empty, a field is enough."
+  - q: "Why a heap for free spots, instead of a list of all spots with 'free' or 'taken'?"
+    options:
+      - "The nearest free spot is on top. Nobody has to walk past 2,000 taken ones"
+      - "A heap needs no memory"
+      - "Because a list cannot contain spots"
+    why: "Taking and giving back costs a handful of steps, even in a very large car park. Searching a list costs as many steps as there are spots."
+  - q: "Someone holds the same ticket up to the exit a second time. What should happen?"
+    options:
+      - "It is refused, because leaving removed the ticket from the list"
+      - "The spot is freed a second time"
+      - "The price is doubled"
+    why: "If the spot were given back twice, it would be in the heap twice, and two cars would be sent to the same place."
+---
+
+You stand at the barrier, press a button, and a ticket comes out. The barrier opens. Later you pay, and another barrier opens. Twenty seconds of technology you have used a hundred times.
+
+That is why interviewers love this task: nobody has to explain it. All attention is on **how you think**.
+
+## 1. Ask first
+
+**It must:** let vehicles in and out, find a suitable spot, give a ticket, calculate the price.
+
+**Rules:** motorbikes, cars and trucks. A smaller vehicle may stand on a larger spot, but not the other way round. Every started hour costs money, up to a limit for each day.
+
+**Not now:** paying itself, reservations, subscriptions.
+
+A good question: "Does the driver choose the spot, or do we?" We do. The nearest one.
+
+## 2. Nouns and rules
+
+| Noun | Class? |
+|---|---|
+| Car park | Yes. It knows all spots and tickets |
+| Spot | A value: floor, number, size |
+| Vehicle | A value: number plate, size |
+| Ticket | Yes, a value: who, where, since when |
+| Price | A rule that will change. Behind a contract |
+| Barrier, machine, camera | No. They only call our program |
+
+And the rules with their owners. All of these belong to the car park, because only it sees everything:
+
+- One spot, one vehicle.
+- One vehicle is inside only once.
+- One ticket is used only once.
+
+<Classes d={`
+ParkingLot 0,0 "enter(vehicle); leave(ticket_id); free()"
+Ticket 1,0 "id; since"
+Pricing 0,1 "cents(size, seconds)" interface
+Spot 1,1 "floor; number; size"
+Vehicle 2,1 "plate; size"
+Hourly 0,2 "per_hour; per_day"
+ParkingLot has Ticket "many"
+ParkingLot has Pricing
+Ticket has Spot
+Ticket has Vehicle
+Hourly is Pricing
+`} caption="Six boxes for the whole task. The ticket ties everything together." />
+
+## 3. The model
+
+<CodeFrom file="lld/parking_lot.py" region="model" />
+
+All of it is frozen. A ticket does not change after printing. `Spot` has `order=True`, so spots can be compared: first by floor, then by number. "Nearest" is therefore simply "smallest".
+
+**No class `Truck`?** No. A truck drives in, stands there and drives out, exactly like a car. Only its size is different. Inheritance would give you empty classes.
+
+## 4. The price
+
+<CodeFrom file="lld/parking_lot.py" region="pricing" />
+
+Prices will change. That is why they stand alone and are handed in. This is the [strategy](/learn/low-level-design/strategy-and-state) from before.
+
+Look at the edges: five seconds cost one hour. Exactly 24 hours cost a day, not a day plus an hour. Such borders are where mistakes live, and so the tests check exactly these five numbers.
+
+## 5. The car park
+
+<CodeFrom file="lld/parking_lot.py" region="lot" />
+
+**Why a heap?** For each size, the free spots lie in a pile with the nearest always on top. Taking one costs about 11 comparisons with 2,000 spots, and not 2,000.
+
+**Why from small to large?** `for size in Size` tries the smallest that fits first. If a motorbike took a truck spot while motorbike spots are free, the next truck would have to turn back.
+
+**Why the lock?** Two barriers. Both ask for the nearest spot at the same moment. Between "that one is free" and "taken", nobody may get in between. The price, however, is calculated **outside** the lock. It concerns nobody else.
+
+In the test, 30 threads fight for six spots. Six win, and all with different spots.
+
+## 6. Now something changes
+
+**"Electric cars need spots with a charger."** Size is no longer enough. So a spot gets features and a vehicle gets needs: `spot.features >= vehicle.needs`. The heaps are then sorted by (size, features). If there are many such rules, choosing a spot becomes a **strategy** of its own.
+
+**"The first 15 minutes are free."** A new class `FreeStart(inner, minutes)`, which wraps another price. That is a [decorator](/learn/low-level-design/wrapping-objects), and the car park notices nothing.
+
+**"The display at the entrance should show the number of free spots."** `free()` already exists. If it should update by itself, an [observer](/learn/low-level-design/observer-and-command).
+
+**"The power fails."** Everything is in memory! Then tickets belong in a database, and "one spot, one vehicle" becomes a unique rule in a table. In that case, the lock is no longer in Python but in the [transaction](/learn/databases/isolation). It is good to say this yourself, before somebody asks.
+
+**"A hundred car parks in one city."** Now you are back in high-level design. Each car park carries on alone if the network fails, and reports its numbers to the centre.
+
+<Note kind="trap" title="The most common mistake">
+`spot.is_free = False` in the class `Spot`, and `ticket.is_active` in the class `Ticket`, and additionally a list in the car park. Three places that say the same thing. Sooner or later, they disagree. Here, there is only one truth: **what lies in the heap is free.**
+</Note>
+
+<Fold title="Practice: lost ticket">
+A driver has lost their ticket. What do you add?
+
+First the question to the business: usually, the price for a whole day is charged. So:
+
+```python
+def leave_without_ticket(self, plate: str) -> int:
+    ticket = self._by_plate[plate]
+    self.leave(ticket.id)
+    return self._pricing.cents(ticket.vehicle.size, 86_400)
+```
+
+You need a way from the number plate to the ticket. Conveniently, there is already the set `_inside` with all plates. Make it a dictionary from plate to ticket, and you have not added anything new, but made something existing more useful.
+
+And what if the old ticket turns up at the exit an hour later, in somebody else's hand? It is no longer in `_tickets`, so it is refused. The rule "used only once" covers a case nobody thought of. That is how you recognise a rule in the right place.
+</Fold>

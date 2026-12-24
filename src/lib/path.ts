@@ -57,10 +57,10 @@ export const LEVELS: Level[] = [
     source: { title: 'In Search of an Understandable Consensus Algorithm (Raft), by Ongaro and Ousterhout', year: 2014, look: 'Read as far as section 5, with a pencil. After each rule, ask what would go wrong without it.' },
   },
   {
-    slug: 'professional', projects: [], name: 'Professional', parts: ['architecture', 'operations', 'security'],
+    slug: 'professional', projects: [], name: 'Professional', parts: ['low-level-design', 'architecture', 'operations', 'security'],
     from: 'You can design systems on paper that are right.', to: 'You can build them with other people, run them at night, and defend them against those who mean harm.',
-    why: 'A design is only an opinion until somebody runs it. This level is about teams, releases, alarms, money and attackers. It is less famous than the others, and it is what companies pay for.',
-    can: ['Say when microservices are a mistake', 'Release on a Friday afternoon without fear, and explain why', 'Lead the first ten minutes of an outage', 'Look at your own design with the eyes of a thief', 'Say what your system costs for each user'],
+    why: 'A design is only an opinion until somebody runs it. This level begins inside one program, with classes that others like to change. Then it is about teams, releases, alarms, money and attackers. It is less famous than the others, and it is what companies pay for.',
+    can: ['Turn a page of wishes into clean classes, and add a new wish without tearing anything down', 'Say when microservices are a mistake', 'Release on a Friday afternoon without fear, and explain why', 'Lead the first ten minutes of an outage', 'Look at your own design with the eyes of a thief', 'Say what your system costs for each user'],
     lab: { file: '5_release', title: 'A release that stops itself', idea: 'A new version has a hidden mistake. You send it to everybody at once, then with a guard, and finally in small steps, and count how many people get hurt each time.', change: ['Make the mistake smaller, 0.5% instead of 4%. Does the guard still notice? What would it need?', 'What if the old version has problems at the same time? Test it.', 'Shorten the delay of the dashboard to 5 seconds. What is that worth?'] },
     practice: ['Put a small app on a real server with a real address, and keep it running for a month. Write down every surprise.', 'Give it three charts and one alarm. Then break it on purpose and see whether the alarm finds you before you find it.', 'Attack your own app: SQL injection, somebody else’s ID in the address, a password in the source code. Only ever your own.'],
     explain: 'Tell the story of an outage, your own or a published one, so that nobody is to blame and everybody learns something.',

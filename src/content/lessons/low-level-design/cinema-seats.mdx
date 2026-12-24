@@ -1,0 +1,100 @@
+---
+minutes: 11
+idea: "Two people want to sit next to each other. One seat of the pair is worth nothing to them. So the program may only say: both, or neither."
+recap:
+  - "A seat is free, held or sold. A hold has an owner and an end."
+  - "All seats or none: check all of them first, and only then take them."
+  - "Expired holds need no cleaner. Whoever looks compares the time."
+  - "One lock for each showing, so that two films do not get in each other's way."
+quiz:
+  - q: "Ben wants A1 and A2, but A2 is gone. What should happen to A1?"
+    options:
+      - "Nothing. It stays free for others"
+      - "Ben gets A1 anyway"
+      - "A1 is held until A2 becomes free"
+    why: "Half a success would be a failure here. Therefore the program checks all of them before it takes any."
+  - q: "How does a hold end after 8 minutes if there is no clean-up job?"
+    options:
+      - "Everybody who looks compares the end with the clock. An expired hold counts as free"
+      - "The person has to log out"
+      - "It does not end at all"
+    why: "Time does the work. A cleaner may be added to save memory, but correctness does not depend on it."
+  - q: "What does buy check once more, although the seats were already held?"
+    options:
+      - "Whether the hold still belongs to this person and has not expired"
+      - "Whether the film is good"
+      - "Nothing, that would be double work"
+    why: "Paying takes time. In the ninth minute, somebody else may long be holding the seat."
+---
+
+You put your jacket on the seat and go to get popcorn. Everyone understands: taken, for a while. But if the jacket is still lying there when the film starts and nobody has come, somebody moves it aside.
+
+A **hold** is such a jacket, with a clock sewn into it.
+
+In the [large ticket booking](/learn/case-studies/ticket-booking), it was about two million people and many servers. Here, we build the inside: **one** showing, clean and safe.
+
+## 1. Ask first
+
+**It must:** show free seats, hold several seats together, sell them after payment.
+
+**Rules:** never sell a seat twice. All chosen seats or none. A hold ends after 8 minutes.
+
+**Not now:** prices, payment, choosing seats automatically.
+
+## 2. Nouns with a trap
+
+Film, hall, showing, seat, hold, ticket. The trap is called **seat**. "A1 is taken" is not a sentence that makes sense. A1 at 20:00 on Friday, in hall 3, is taken. At 22:30, it is free.
+
+So whether a seat is free is not a property of the seat, but of the **showing**. If you write `seat.is_free`, you have to start again as soon as the second film is shown.
+
+<Classes d={`
+Cinema 0,0 "shows"
+Show 1,0 "hold(person, seats); buy(person, seats); free()"
+Film 0,1 "title; minutes"
+Hold 1,1 "person; until"
+Cinema has Show "many"
+Show has Hold "many"
+Show uses Film
+`} caption="Film and showing are two different things, like book and copy. The showing owns the rules about its seats." />
+
+## 3. The showing
+
+<CodeFrom file="lld/seats.py" region="show" />
+
+**First look at all, then take all.** The list `gone` is complete before a single hold is written. If something is missing, an error comes with the exact names of the lost seats. Then the page can colour exactly these grey, instead of "something went wrong".
+
+**Expiry without a cleaner.** `_free_for` says: if the end has passed, the seat counts as free. Nobody has to run through the hall every second and pick up jackets. That is a principle you will find everywhere: caches with a TTL do it the same way.
+
+**Holding again is allowed.** If Ana taps twice, she gets her seats once more with a new end. For her, `_free_for` answers yes. So a repeated message does no harm.
+
+**`buy` does not trust anybody.** The payment took nine minutes? Then the hold has expired, and perhaps Ben is sitting there. The method checks again and raises `Taken`. Then the money has to be returned, which is annoying but honest.
+
+## 4. The lock
+
+Look, check, take: all under one lock. In the test, 50 threads reach for the same pair, and exactly one gets it.
+
+The lock belongs to the **showing**. A lock for the whole cinema would make Friday's rush wait for a children's film on Sunday. A lock for each seat would allow more at once, but then you need several locks for one booking, and have to take them [in a fixed order](/learn/low-level-design/threads-and-locks). For a hall with 300 seats, that is not worth it.
+
+<Note title="And with several servers?">
+Then this lock helps nobody, because each server has its own. The same three steps move into the database: `UPDATE seats SET … WHERE show = 7 AND seat IN (…) AND (free OR until < now())`, and afterwards you count whether **all** rows were changed. If not, undo it. The idea stays the same. Only the guard changes. The [ticket project](/projects/ticket-booking) builds exactly that.
+</Note>
+
+## 5. Now something changes
+
+**"Don't leave a single empty seat."** Cinemas hate lonely gaps. A new rule before holding: does a gap of exactly one seat appear? This is a **check** that some cinemas want and others do not. So a list of rules that `Show` receives: `rules: list[Callable[[frozenset, set], str | None]]`.
+
+**"Find me the four best seats together."** A search with an opinion about what "best" means. A strategy, and it does **not** belong in `Show`. It asks `free()` and then calls `hold`. If somebody was quicker in between, `Taken` comes, and it looks again.
+
+**"Prices by row."** A strategy of its own. The showing knows seats, not money.
+
+**"Give tickets back."** `cancel(person, seats)`, removes them from `_sold`. The more interesting question is not about code: until when, and for how much?
+
+<Fold title="Practice: a waiting list">
+The showing is sold out. 40 people would like to have a seat if one becomes free. Where do you put that?
+
+First thought: into `Show`, a queue, and `cancel` immediately gives the seat to the first one. But then the showing also has to write messages, wait for answers and handle the second in the queue. It would have two reasons to change.
+
+Better: a class of its own, `WaitingList`, which **listens** to the showing (an [observer](/learn/low-level-design/observer-and-command)). When something becomes free, it does what every customer does: it calls `show.hold("Ana", seats)` and sends a message. If Ana does not buy within the time, the hold expires by itself, and the next one gets their turn.
+
+Two thoughts to finish. For the moment between "becomes free" and "held for Ana", anybody could snatch the seat. If that is not allowed, the seat must go **directly** from sold to held, under the same lock. And expiry has no event, because nobody is running through the hall! The waiting list therefore needs a timer: "look again in 8 minutes". That is precisely what the [task scheduler](/learn/low-level-design/task-scheduler) at the end of this part is for.
+</Fold>

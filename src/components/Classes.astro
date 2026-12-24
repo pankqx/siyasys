@@ -1,0 +1,35 @@
+---
+import { describe, parseClasses } from '../lib/classes.ts';
+/** A class diagram. The language is explained in src/lib/classes.ts. */
+interface Props { d: string; caption?: string }
+const { d, caption } = Astro.props;
+const g = parseClasses(d), kinds = new Set(g.links.map((l) => l.kind));
+---
+<figure class="classes">
+  <div class="roll" tabindex="0" role="group" aria-label="Class diagram, scrolls sideways on small screens">
+    <svg viewBox={`0 0 ${g.w} ${g.h}`} style={`max-width:${Math.round(g.w * 1.1)}px;min-width:${Math.round(g.w * 0.82)}px`} role="img" aria-label={describe(g)}>
+      {g.links.map((l) => { const [move, shape] = l.mark.split('|'); return <g class={l.kind}>
+        <path class:list={['line', { dashed: l.dashed }]} d={l.d} />
+        <path class:list={['mark', { hollow: l.hollow }]} d={shape} transform={move} />
+        {l.label && <text x={l.tx} y={l.ty} text-anchor={l.anchor}>{l.label}</text>}
+      </g>; })}
+      {g.boxes.map((b) => { const top = b.contract ? 15 : 0; return <g>
+        <rect class="card" x={b.x} y={b.y} width={b.w} height={b.h} rx="10" />
+        <path class:list={['head', { contract: b.contract }]} d={`M${b.x} ${b.y + 34 + top}V${b.y + 10}q0 -10 10 -10h${b.w - 20}q10 0 10 10V${b.y + 34 + top}z`} />
+        {b.contract && <text class="kind" x={b.x + b.w / 2} y={b.y + 18} text-anchor="middle">contract</text>}
+        <text class="name" x={b.x + b.w / 2} y={b.y + 23 + top} text-anchor="middle">{b.name}</text>
+        {b.lines.map((t, i) => <text x={b.x + 12} y={b.y + 34 + top + 21 + i * 21}>{t}</text>)}
+      </g>; })}
+    </svg>
+  </div>
+  <figcaption>{caption} <small>{[kinds.has('has') && 'Diamond: has.', kinds.has('is') && 'Triangle: is a kind of.', kinds.has('uses') && 'Arrow: uses.'].filter(Boolean).join(' ')}</small></figcaption>
+</figure>
+<style>
+  .classes { margin-inline: 0; } .roll { overflow-x: auto; padding: 22px; border-radius: 18px; background: linear-gradient(var(--sky0), var(--sky1)); } svg { display: block; width: 100%; height: auto; margin: auto; }
+  .card { fill: var(--card); } .head { fill: var(--roof-l); } .head.contract { fill: var(--acc-l); } text { font: 14px var(--code); fill: var(--ink); } .name { font: 600 16px var(--display); fill: #fff; } .kind { font: 12px var(--display); fill: #fff; }
+  .contract ~ text.kind, .contract ~ text.name { fill: #14202a; }
+  .line, .mark { fill: none; stroke: var(--line-ink); stroke-width: 2; stroke-linejoin: round; } .dashed { stroke-dasharray: 6 5; } .has .mark { fill: var(--line-ink); } .is .mark { fill: var(--sky1); }
+  .classes { --line-ink: #12333a; } :global([data-theme='dark']) .classes { --line-ink: #dbe6ff; } g > text:not(.name, .kind) { fill: var(--ink); } .has > text, .uses > text, .is > text { fill: var(--line-ink) !important; font: 600 13px var(--display); word-spacing: 3px; }
+  figcaption { margin-top: 10px; color: var(--soft); font-size: 1rem; } small { font-size: 0.92em; opacity: 0.85; }
+  @media (max-width: 640px) { .roll { padding: 14px; } }
+</style>

@@ -1,0 +1,126 @@
+---
+minutes: 10
+idea: "In a restaurant, you order 'the soup'. Which pot, which cook and which recipe is a secret of the kitchen. That is the whole idea of a factory."
+recap:
+  - "A factory is the only place that knows which name belongs to which class."
+  - "A builder collects parts step by step and checks at the end. In Python, named parameters often replace it."
+  - "A singleton is a global variable in a suit. Create one object at the start and hand it round instead."
+quiz:
+  - q: "What does a factory protect you from?"
+    options:
+      - "The same if-chain about class names in many places"
+      - "Slow constructors"
+      - "Too many methods"
+    why: "If creation stands in one place, a new kind means one new line."
+  - q: "When does a builder pay off in Python?"
+    options:
+      - "If the parts arrive step by step, from different places, and the whole must be checked"
+      - "For each class with two parameters"
+      - "If a class has no constructor"
+    why: "For many optional values, named parameters with defaults are enough: Pizza(size=30, cheese=True)."
+  - q: "Why do many people avoid singletons?"
+    options:
+      - "Everything can reach them secretly, so tests influence each other"
+      - "They use twice as much memory"
+      - "Python forbids them"
+    why: "The class no longer says what it needs. You only notice when a test fails because another one ran before it."
+---
+
+**Patterns** are recipes. In 1994, four authors collected 23 of them in a famous book, *Design Patterns*. Since then, developers can say "let's take a strategy here" and save themselves ten minutes of explaining. That is the real value: **a common language**.
+
+Three warnings before we begin. The book comes from the world of C++ and Smalltalk, so some recipes are unnecessary in Python. A pattern is an answer, so first there has to be a question. And nobody expects you to know all 23. The next four lessons cover the ones you will really meet.
+
+We start with the question: who creates the objects?
+
+## Factory
+
+Somewhere, data arrives: from a file, the network or a form. It says `"kind": "circle"`. You need the right object for it.
+
+Without a factory, this `if` stands in the import, in the preview, in the test and in the export. For the triangle, you change four places and forget the fifth.
+
+<CodeFrom file="lld/basics.py" region="factory" />
+
+**The only place** that knows names and classes. A new shape is a new line in the table. The rest of the program only knows `Shape` and is happy as long as it can do `area()`.
+
+In Python, a dictionary and a function are enough. The book has three kinds of factories with long names, mostly because functions could not be put into tables in those days.
+
+<Note title="Two constructors, the Python way">
+Often you want several ways to create **one** class. A class method gives each a name:
+
+`Money.from_text("12.50")`, `Date.today()`, `User.guest()`. Such names explain themselves far better than a constructor with five optional parameters.
+</Note>
+
+## Builder
+
+Some objects are created bit by bit: a report, a search query, a journey. And only at the end can you say whether everything fits together.
+
+<CodeFrom file="lld/basics.py" region="builder" />
+
+```python
+report = ReportBuilder("May").row("Tea: 12").row("Cake: 7").landscape().build()
+```
+
+The **builder** may be incomplete. The **report** never is, because it is created only in `build()`, and then it is frozen. This is the point: the messy time has its own object.
+
+You will meet this in real life with SQL libraries: `select(users).where(…).order_by(…)`.
+
+**But:** in Java, people also use builders because there are no named parameters. Python has them:
+
+```python
+Pizza(size=30, cheese=True, basil=False)      # needs no builder
+```
+
+## Singleton
+
+"There may be only one of these." One connection pool, one configuration, one logger. The book suggests a class that allows only one object and hands it out everywhere.
+
+```python
+class Config:
+    _only = None
+    def __new__(cls):                 # please do not copy this
+        if cls._only is None:
+            cls._only = super().__new__(cls)
+        return cls._only
+```
+
+It is the best-known pattern and the most disputed one. The trouble:
+
+- **Hidden needs.** `Shop()` looks harmless, but secretly reaches for `Config()`. You cannot see it from outside.
+- **Tests infect each other.** One changes the configuration, and the next one fails, but only on Tuesdays.
+- **"Only one" was a mistake.** One database? Until there is a second one for reports.
+
+The better answer has two parts: **create** one object at the start, and **hand** it to those who need it. That there is only one is then a decision in `main`, and not a law in the class. And if you really need something global: a Python module already exists only once. A variable in it is a singleton without any magic.
+
+<Note kind="trap" title="In an interview: the thread-safe singleton">
+In Java interviews, people love to ask for it: "Two threads call it at the same moment. Can there be two?" In the code above, yes: both see `None`, both create one. You need a lock around the check and the creation. Answer it, and then add that you would rather create the object at the start and pass it in. That is the answer that sounds like experience.
+</Note>
+
+## Pools, in one paragraph
+
+Some things are expensive to create: database connections, threads. An **object pool** creates a few, lends them out and takes them back. You already know it from [connection pooling](/learn/scaling-data/connection-pooling). For cheap objects, it is pointless. Python creates millions of them in a second.
+
+<Fold title="Practice: payment methods">
+A shop knows card, voucher and bank transfer. Next year, each country will bring its own. The choice arrives as text from the browser. Sketch the creation.
+
+```python
+METHODS: dict[str, Callable[[dict], Payment]] = {}
+
+def method(name: str):                 # lets each file register itself
+    def add(make):
+        METHODS[name] = make
+        return make
+    return add
+
+@method("card")
+class Card: ...
+
+@method("voucher")
+class Voucher: ...
+```
+
+Now not even the table has to be changed. A new file `upi.py` with `@method("upi")` is enough, if it is imported. This is called a **registry**, and Flask, pytest and Django work this way.
+
+The price: nobody sees all methods in one place any more, and if you forget the import, one is silently missing. With five methods, I would keep the plain table. With fifty from ten teams, the registry.
+
+One more thing: the text comes from the **browser**. So look it up in the table, and never do something like `globals()[name]`. Otherwise strangers decide which class you create.
+</Fold>

@@ -4,7 +4,7 @@ import Drill from '../components/Drill.tsx';
 import Mock from '../components/Mock.tsx';
 import '../components/sims/sims.css';
 import { ALL } from '../lib/syllabus.ts';
-import { MOCKS, MUST, PATTERNS, PLANS, must } from '../lib/interview.ts';
+import { LLD_ROUND, MOCKS, MUST, PATTERNS, PLANS, must } from '../lib/interview.ts';
 import { written } from '../lib/content.ts';
 const w = await written();
 const title = new Map(ALL.map((l) => [l.id, l.title]));
@@ -16,7 +16,7 @@ const cards = MUST.map((m) => ({ id: m.id, title: title.get(m.id)!, ask: m.ask, 
   <div class="wrap page">
     <h1>Interview ready</h1>
     <p class="intro">Product companies ask you to design something in 45 minutes. This page leads you there: a plan for the time you have, {MUST.length} questions you should be able to answer in your sleep, and {MOCKS.length} mock interviews. Do you want to master the subject itself? Then take <a href="/path">the path to mastery</a>, and come here when an interview is near.</p>
-    <p class="to"><a class="btn" href="#plan">Choose a plan</a><a class="btn quiet" href="#questions">Quick questions</a><a class="btn quiet" href="#mock">Mock interview</a><a class="btn quiet" href="#patterns">Patterns</a></p>
+    <p class="to"><a class="btn" href="#plan">Choose a plan</a><a class="btn quiet" href="#questions">Quick questions</a><a class="btn quiet" href="#mock">Mock interview</a><a class="btn quiet" href="#patterns">Patterns</a><a class="btn quiet" href="#classes">Low-level design</a></p>
 
     <section id="plan">
       <h2>How much time do you have?</h2>
@@ -54,6 +54,12 @@ const cards = MUST.map((m) => ({ id: m.id, title: title.get(m.id)!, ask: m.ask, 
       <p class="intro">There are hundreds of tasks and only a few ideas. If something unknown comes up, ask yourself which of these it resembles.</p>
       <div class="patterns">{PATTERNS.map((p) => <div><h3>{p.title}</h3><p>{p.clue}</p><ul>{p.ids.map((id) => <li><a href={`/learn/${id}`}>{title.get(id)}</a></li>)}</ul></div>)}</div>
     </section>
+
+    <section id="classes">
+      <h2>The low-level design round</h2>
+      <p class="intro">Many companies ask for this separately, under names such as “LLD”, “object-oriented design” or “machine coding”: design the classes for a parking lot, and often write them too. Ask your recruiter whether it is part of yours. Here is the way through, all of it in Python. The mock interviews above contain {MOCKS.filter((m) => m.classes).length} tasks of this kind.</p>
+      <div class="patterns">{LLD_ROUND.map((p) => <div><h3>{p.title}</h3><p>{p.text}</p><ol>{p.ids.map((id) => <li><a href={`/learn/${id}`}>{title.get(id)}</a></li>)}</ol></div>)}</div>
+    </section>
   </div>
 </Base>
 <script>
@@ -84,7 +90,7 @@ const cards = MUST.map((m) => ({ id: m.id, title: title.get(m.id)!, ask: m.ask, 
   .step summary span { display: grid; } .step small { font-weight: 400; color: var(--soft); font-size: 0.95rem; } .step em { font-style: normal; }
   .step ul { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: 32px; } .step li { break-inside: avoid; } .step li a { display: inline-block; padding: 7px 0; } .step li.ok::before { content: '✓ '; color: var(--yes); font-weight: 700; }
   .must { font-style: normal; font-size: 0.85rem; font-weight: 600; margin-left: 8px; padding: 1px 8px; border-radius: 7px; background: var(--yes-bg); color: var(--yes); white-space: nowrap; }
-  .patterns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 34px 44px; margin-top: 2em; } .patterns h3 { font-size: 1.3rem; } .patterns p { margin-top: 0.4em; } .patterns ul { padding-left: 1.2em; margin: 0.7em 0 0; } .patterns li a { display: inline-block; padding: 4px 0; } .patterns li::marker { color: var(--go); }
+  .patterns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 34px 44px; margin-top: 2em; } .patterns h3 { font-size: 1.3rem; } .patterns p { margin-top: 0.4em; } .patterns ul, .patterns ol { padding-left: 1.2em; margin: 0.7em 0 0; } .patterns li a { display: inline-block; padding: 4px 0; } .patterns li::marker { color: var(--go); }
   .page :global(.drill), .page :global(.mock) { max-width: 860px; }
   @media (max-width: 640px) { .step ul { columns: 1; } .to .btn { flex: 1 1 40%; } }
 </style>

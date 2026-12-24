@@ -1,0 +1,157 @@
+---
+minutes: 14
+idea: "Two people share one notebook. Each reads, thinks and writes. If nobody says 'my turn', one of them writes over the other."
+recap:
+  - "A race needs three things: something shared, somebody who changes it, and no order."
+  - "Protect 'read, decide, write' as one piece with a lock, and keep that piece short."
+  - "If you need two locks, always take them in the same order. Otherwise both wait for ever."
+  - "While waiting for a condition, check it in a while loop, never with an if."
+quiz:
+  - q: "Python has the GIL, so only one thread runs Python code at a time. Do you still need locks?"
+    options:
+      - "Yes. Between reading and writing, another thread may have its turn"
+      - "No, the GIL protects everything"
+      - "Only on Windows"
+    why: "The GIL protects Python's own inside. Your three steps, read, add and write, can still be interrupted in the middle."
+  - q: "Thread 1 holds lock A and wants B. Thread 2 holds B and wants A. What is the simplest cure?"
+    options:
+      - "Everyone takes the locks in the same fixed order"
+      - "More threads"
+      - "Try again more quickly"
+    why: "Then whoever has the first one is certain to get the second. The circle cannot form."
+  - q: "What should you never do while you hold a lock?"
+    options:
+      - "Wait for a network answer"
+      - "Read a number"
+      - "Add an entry to a dictionary"
+    why: "The others wait for as long as the network takes. If it hangs, everybody hangs."
+---
+
+A family has a shopping list on the fridge: "Eggs: 6". Ana reads 6, and wants to add two. At the same moment, Ben reads 6, and wants to add two as well. Ana writes 8. Ben writes 8. There should be 10.
+
+Nobody made a mistake. Each did exactly the right thing, just not **one after the other**. This is a **race condition**. And because it needs exactly the wrong moment, it does not happen in your test, but on the busiest day of the year.
+
+You know this problem from [databases](/learn/databases/isolation) and across [many servers](/learn/distributed/leader-election). Now it is about threads within one program.
+
+<Sim name="race" />
+
+## A race, in Python
+
+<CodeFrom file="lld/basics.py" region="race" />
+
+Eight threads with 500 additions each should give 4,000. The safe counter always does. The unsafe one regularly loses some, and the test in the repository checks exactly that.
+
+**"But doesn't Python have the GIL?"** Yes. In ordinary Python, only one thread executes Python code at a time. That makes a single step safe, such as putting something into a list. But `value = value + 1` is several steps, and the change of threads may come between any two of them. (Newer Python versions can also be built without the GIL. Then threads really do run side by side, and sloppy code falls over even sooner.)
+
+## The lock
+
+```python
+with self._lock:
+    ...        # only one thread at a time in here
+```
+
+Like the lock on a toilet door. Whoever is inside is alone. The others wait outside. `with` makes sure that it is opened again, even after an error.
+
+**What belongs inside?** Everything that has to be true **together**: read, decide, write. This is the most common mistake:
+
+```python
+if spot.free:                 # looks without a lock …
+    with lock:
+        spot.take(car)        # … and here it may long have been taken
+```
+
+The check must be inside. **Look and act are one step.**
+
+**What does not belong inside?** Everything slow: network, disk, somebody else's code. While you hold the lock, everyone waits.
+
+## One big lock or many small ones?
+
+One lock for the whole car park: simple, safe, and usually quite enough. Ten thousand entries a second are no problem, because each needs only microseconds.
+
+One lock for each floor or each show: more happens at the same time, but you have to think more. **Begin with one.** Say in the interview: "If this gets too tight, I'd divide it by floor." That is better than ten locks and a mistake.
+
+## Deadlock: both wait for ever
+
+Two people meet at a narrow door. "After you." "No, after you." Transfer from A to B, and at the same moment from B to A:
+
+<Scene d={`
+a: worker 0,0 "Thread 1"
+x: store 5,-2.2 "Lock A"
+y: store 5,2.2 "Lock B"
+b: worker 10,0 "Thread 2"
+a ~ x "holds"
+b ~ y "holds"
+a x y
+b x x
+`} caption="Each holds what the other one needs. Neither gives way, and no error message appears. The program simply stands still." />
+
+The cure is an order that applies to everybody:
+
+<CodeFrom file="lld/basics.py" region="transfer" />
+
+Always the smaller number first. Whoever has the first one will get the second. Notice `if source is target`: without it, a transfer to yourself would wait for its own lock for ever.
+
+## Waiting properly
+
+Sometimes a thread should wait until something is there: the baker until there is space on the shelf, the customer until there is bread. Asking again and again (`while empty: pass`) burns a whole processor.
+
+A **condition** is a lock with a waiting room:
+
+<CodeFrom file="lld/basics.py" region="bounded_queue" />
+
+- `wait()` opens the lock, sleeps, and takes the lock again when woken.
+- `notify_all()` wakes everybody in the waiting room.
+
+Why `while` and not `if`? Three are woken, but there is only one loaf. The first takes it. The second must **look again**, or it reaches into the empty shelf.
+
+This queue with a limit is the small version of [backpressure](/learn/async/backpressure). In real programs, take the finished `queue.Queue`. In interviews, you are often asked to build it yourself.
+
+<Note title="The best lock is none">
+Three ways to need fewer. **Share nothing:** each thread has its own numbers and they are added up at the end. **Change nothing:** frozen objects can be read by everyone at any time. **Only one writes:** all others put their wishes into a queue, and a single thread works through them. If you hear "shared" and "changes" in the same sentence, think of these three first.
+</Note>
+
+## Words you will hear
+
+| Word | Meaning |
+|---|---|
+| Critical section | The code inside the lock |
+| Atomic | Happens completely or not at all, with nothing visible in between |
+| Semaphore | A lock with several places: at most 5 at the same time |
+| Reentrant lock | The same thread may lock it twice (`RLock`) |
+| Read-write lock | Many may read together, but a writer is alone |
+| Starvation | A thread never gets its turn, because others always push ahead |
+
+<Fold title="Practice: exactly one connection for each address">
+A program should open only one connection for each address, even if 100 threads ask at once. Opening takes two seconds. What is wrong here?
+
+```python
+def get(self, address):
+    with self.lock:
+        if address not in self.open:
+            self.open[address] = connect(address)     # two seconds
+        return self.open[address]
+```
+
+It is **correct**, but everyone waits for two seconds, even those who want a completely different address that has been open for ages.
+
+Better: under the lock, only put down a **promise**, and do the slow work outside.
+
+```python
+def get(self, address):
+    with self.lock:
+        future = self.open.get(address)
+        mine = future is None
+        if mine:
+            future = self.open[address] = Future()
+    if mine:                                          # slow, but nobody waits for the lock
+        try:
+            future.set_result(connect(address))
+        except Exception as error:
+            with self.lock:
+                del self.open[address]                # the next one may try again
+            future.set_exception(error)
+    return future.result()                            # everybody else waits only for this address
+```
+
+The first one works, the other 99 wait for the same result. You know this idea already: it is the cure for a [cache stampede](/learn/caching/stampedes). And do not forget the error case. Without `del`, a single failure would block the address for ever.
+</Fold>

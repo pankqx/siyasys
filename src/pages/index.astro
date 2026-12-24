@@ -122,10 +122,10 @@ const story = [
   .tiles { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border-radius: 26px; overflow: hidden; }
   .tiles a { display: flex; flex-direction: column; height: 100%; min-height: 250px; background: linear-gradient(var(--sky0), var(--sky1)); text-decoration: none; padding: 20px 22px; }
   .tiles a:hover :global(.stage) { transform: translateY(-8px); } .tiles :global(.stage) { transition: transform 0.35s; max-width: 210px !important; margin: auto; }
-  .tiles :global(.scene) { margin: auto; width: 100%; } .tiles :global(.sky) { background: none !important; padding: 0; overflow: visible; }
+  .tiles li:last-child { grid-column: 1 / -1; } .tiles :global(.scene) { margin: auto; width: 100%; } .tiles :global(.sky) { background: none !important; padding: 0; overflow: visible; }
   .tiles span { font-size: 1rem; line-height: 1.35; } .tiles b { display: block; font: 600 1.28rem/1.2 var(--display); }
   .end { background: linear-gradient(var(--sky0), var(--sky1)); color: var(--p15-ink); padding-block: clamp(80px, 11vw, 150px); text-align: center; } .end h2 { margin: auto; } .end p { margin-top: 1.1em; font-size: 1.15rem; }
-  @media (max-width: 1000px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tiles li:last-child { grid-column: span 3; } }
+  @media (max-width: 1000px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tiles li:last-child { grid-column: span 2; } }
   @media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr); } }
   /* Phones held upright: the city stands above, and the words rest below it. hero.ts uses the same query. */
   @media (max-width: 860px) and (max-aspect-ratio: 6/5) {
@@ -139,5 +139,5 @@ const story = [
     .panel > div, .panel.first > div { max-width: 40vw; } .panel h1 { font-size: 1.9rem; } .panel h2 { font-size: 1.6rem; } .panel p { font-size: 1rem; line-height: 1.45; margin-top: 0.6em; } .panel .btn { min-height: 44px; font-size: 0.95rem; padding-inline: 1em; }
     .count { top: calc(100svh - 48px); height: 48px; margin-bottom: -48px; }
   }
-  @media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tiles li:last-child { grid-column: auto; } .tiles a { min-height: 210px; padding: 14px; } .tiles b { font-size: 1.12rem; } }
+  @media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tiles a { min-height: 210px; padding: 14px; } .tiles b { font-size: 1.12rem; } }
 </style>

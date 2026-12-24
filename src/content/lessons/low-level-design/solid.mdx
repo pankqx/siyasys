@@ -1,0 +1,115 @@
+---
+minutes: 13
+idea: "Five old rules with difficult names. Behind each one is a kind of pain that somebody felt so often that they wrote it down."
+recap:
+  - "S: a class should have one reason to change."
+  - "O: a new case should be new code, and not a change in old code."
+  - "L: whoever stands in for another must keep all its promises."
+  - "I: ask only for what you use. D: depend on a contract, and let somebody else hand you the details."
+quiz:
+  - q: "A class Invoice calculates totals, prints a PDF and sends an email. Which principle suffers most?"
+    options:
+      - "S. Accounting, layout and mail are three reasons to change"
+      - "L. An invoice cannot be replaced"
+      - "I. It has too few methods"
+    why: "Three different people will ask for changes. Each change puts the other two at risk."
+  - q: "Square inherits from Rectangle, and setting the width also changes the height. Why does that break L?"
+    options:
+      - "Code that sets width and height separately gets a wrong area"
+      - "A square is not a rectangle in mathematics"
+      - "Squares need more memory"
+    why: "Every rectangle promises that both sides are independent. The square cannot keep this promise, so it cannot stand in for one."
+  - q: "You have two kinds of discount, and no third in sight. Should you introduce a contract with classes?"
+    options:
+      - "Probably not yet. A plain if is easier to read, and you can change it when the third comes"
+      - "Yes, always. An if is forbidden"
+      - "Yes, because interviewers count classes"
+    why: "The principles are medicine. Without an illness, you only have the side effects."
+---
+
+In a good kitchen, everything has its place. The knives are not in the freezer. The recipe for the soup does not explain how the oven works. And if a new cooker arrives, nobody has to rewrite the cookbook.
+
+Nobody calls this "kitchen design principles". But there are five of them for programs, and their first letters form the word **SOLID**. You will hear it in almost every interview about classes. Learn the **pain** behind each letter, and the names will come by themselves.
+
+## S: one reason to change
+
+*Single responsibility.* The pain: you change the layout of the invoice, and suddenly the tax is wrong.
+
+Ask: **who will come to me with a wish for this class?** The accountant wants different totals. The designer wants another font. The legal department wants another sentence in the email. Three people, so three classes.
+
+"One responsibility" does not mean "one method". An `Account` with deposit, withdraw and balance has one: keep the balance right.
+
+## O: new case, new code
+
+*Open for extension, closed for change.* The pain: a function with 14 `elif`, and for each new kind of discount, you have to open the heart of the shop.
+
+<CodeFrom file="lld/basics.py" region="open_closed" />
+
+Tomorrow, marketing invents "three for two". You write a new class with a method `off`, add tests, done. `price` stays untouched, and what is untouched cannot break.
+
+<Classes d={`
+Checkout 0,0 "price(cents)"
+Discount 1,0 "off(cents)" interface
+Percent 0,1 "percent"
+FreeAbove 1,1 "limit; amount"
+ThreeForTwo 2,1 "new tomorrow"
+Checkout uses Discount
+Percent is Discount
+FreeAbove is Discount
+ThreeForTwo is Discount
+`} caption="The new box is added below. Nothing above it changes." />
+
+## L: keep the promises
+
+*Liskov substitution*, named after Barbara Liskov. The pain: the program works with every kind of storage except one, and you search for two days.
+
+Whoever stands in for another must keep **all** its promises. A few typical ways to break one:
+
+- The parent accepts every number, and the child only positive ones. (**Demands more.**)
+- The parent always returns a list, and the child sometimes returns `None`. (**Gives less.**)
+- The parent saves at once, and the child "later, perhaps". (**Does something else.**)
+- The child throws `NotImplementedError`. That is a public confession.
+
+The famous example: a `Square` is a `Rectangle`, isn't it? In mathematics, yes. But if you set the width to 5 and the height to 4, you expect an area of 20. The square gives 16. It broke a promise.
+
+## I: small contracts
+
+*Interface segregation.* The pain: to write a simple test, you have to invent 14 methods, of which 13 are never called.
+
+A report only wants to **read**. So do not ask it for a complete `Database` with write, delete and migrate, but for something with `read(id)`. Then a dictionary in a test is enough, and the reader sees at a glance what the report can do and what it cannot.
+
+In Python, this is pleasantly cheap, because a small `Protocol` can stand directly beside the function that needs it.
+
+## D: details come from outside
+
+*Dependency inversion.* The pain: you cannot test the shop without really sending emails.
+
+The important code (the shop) should not know the details (this mail provider, that database). Both meet at a **contract**. The shop says "I need something that can send". Somebody else decides what that is.
+
+<CodeFrom file="lld/basics.py" region="injection" />
+
+Because this is so useful, the [next lesson](/learn/low-level-design/testable-code) is entirely about it. On the scale of a whole application, the same idea is called [hexagonal design](/learn/architecture/hexagonal).
+
+<Note kind="trap" title="SOLID as a religion">
+There are projects with an interface for every class, a factory for every interface, and one single implementation of each. To follow one click, you open eleven files. These principles cost something: every contract is a detour while reading. Pay when you feel the pain, or when you can **clearly** see it coming. For two discounts, an `if` is completely fine.
+</Note>
+
+## How to say it in an interview
+
+Do not recite the five letters. Use them, and mention them in passing: "I'm putting the price behind its own contract, because prices change more often than anything else here." That is O and D, and everyone in the room has noticed.
+
+<Fold title="Practice: which letter hurts?">
+1. To add a new file format, you change `export()` in four places.
+2. `ReadOnlyList` inherits from `list`, and `append` throws an error.
+3. `UserService` signs people in, resizes their photos and calculates their invoices.
+4. A function gets the whole `Config` with 60 fields and uses only `config.timeout`.
+5. The test suite needs an internet connection.
+
+**Answers.**
+
+1. **O.** The formats should be a list to which you add one.
+2. **L.** A list promises to grow. Better: a class that **has** a list and offers only reading.
+3. **S.** Three teams will want something from it.
+4. **I.** Give it the timeout. Then you can also see from outside what matters.
+5. **D.** Somewhere deep inside, somebody creates their own connection. Let it be handed in from outside.
+</Fold>

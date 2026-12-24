@@ -1,0 +1,137 @@
+---
+minutes: 11
+idea: "Code that is hard to test is telling you something about its design. Listen to it."
+recap:
+  - "Do not create your helpers yourself. Let them be handed to you."
+  - "Time, chance, network and files come from outside. Then a test can hold them in its hand."
+  - "A fake is a small working stand-in. It usually reads better than a mock with expectations."
+  - "Test promises, and not the inner steps."
+quiz:
+  - q: "A function calls datetime.now() in the middle. Why is that a problem for a test?"
+    options:
+      - "The result depends on when the test runs, and nobody can set the clock"
+      - "datetime is slow"
+      - "Tests may not use modules"
+    why: "If the clock comes from outside, the test can move it by 30 minutes in one line."
+  - q: "What does 'dependency injection' really mean?"
+    options:
+      - "An object receives its helpers, for example as a parameter of the constructor"
+      - "You need a large framework with settings files"
+      - "Adding packages with pip"
+    why: "The big name hides a small thing. Passing a parameter is enough."
+  - q: "You tidy up the inside of a class. Behaviour stays the same, but 30 tests fail. What does that mean?"
+    options:
+      - "The tests check how it works instead of what it promises"
+      - "Tidying up was a mistake"
+      - "You need more tests"
+    why: "Good tests are a safety net for exactly this moment. If they are tied to every inner step, they become a cage."
+---
+
+A flight simulator lets pilots practise an engine fire. No one sets a real engine on fire for that. It is possible because the cockpit does not care **where** its signals come from. It has a plug, and either a real engine or a computer sits behind it.
+
+Has your code got such a plug? Then you can test everything: fire, night, a full disk, the 29th of February. Otherwise, you have to wait for the fire.
+
+## The class that helps itself
+
+```python
+class Shop:
+    def order(self, customer, item):
+        mail = SmtpMail("mail.example.com", password=os.environ["MAIL"])   # fetches it itself
+        mail.send(customer, f"Thank you, your {item} is on its way")
+```
+
+Try to test this. You need a password, a network, and a mailbox to look into. Each run sends a real email. So nobody writes the test.
+
+## The class that is given what it needs
+
+<CodeFrom file="lld/basics.py" region="injection" />
+
+One line has changed: `Shop` **receives** the sender. That is all. The impressive name for it is **dependency injection**, and in Python it is simply a parameter.
+
+<Classes d={`
+Shop 0,0 "order(customer, item)"
+Sender 1,0 "send(to, text)" interface
+Email 1,1 "the real one"
+Remembering 2,1 "for tests"
+Shop has Sender
+Email is Sender
+Remembering is Sender
+`} caption="The plug is the contract in the middle. The shop does not notice what is behind it." />
+
+The test is now three lines and runs in a thousandth of a second:
+
+```python
+def test_a_customer_gets_a_message():
+    sender = Remembering()
+    Shop(sender).order("ana@example.com", "teapot")
+    assert sender.sent == [("ana@example.com", "Thank you, your teapot is on its way")]
+```
+
+And who decides that in real life, `Email` is used? **One** place, at the very start of the program, often called `main`. There, all parts are plugged together. Everywhere else, they are only used.
+
+## Four guests who must knock
+
+Four things make code unpredictable. Let them all come in through the door:
+
+- **Time.** `now()` is different at every call.
+- **Chance.** `random()` too. Hand in a random generator with a fixed start.
+- **The network and other programs.**
+- **The disk and the database.**
+
+Here is the clock, as you will see it in many designs of this part:
+
+<CodeFrom file="lld/basics.py" region="clock" />
+
+In real life, nobody passes anything in, and the real clock is used. In a test, you turn it by hand:
+
+```python
+clock = lambda: t                     # t is an ordinary variable of the test
+session = Session(clock)
+t += 30 * 60 + 1                      # half an hour passes. Took no time at all.
+assert session.expired()
+```
+
+Ask an interviewer: "May I pass in the clock, so that expiry can be tested?" It is one of the cheapest good impressions you can make.
+
+## Fakes and mocks
+
+A **fake** is a real small program: `Remembering`, or a dictionary instead of a database. A **mock** is a doll that notes who called which method, and complains if it was different from what you expected.
+
+Prefer fakes. They read like a story, and they survive when you tidy up inside. With mocks, you easily write down each inner step a second time.
+
+## What do you test first?
+
+You will never test everything. In this order:
+
+1. **The rules.** Not below zero, not twice, not after the end.
+2. **The edges.** Zero, one, full, empty, exactly on the hour.
+3. **What went wrong once already.** For every mistake found, write a test first and repair it afterwards. It never comes back.
+4. **The main path** through everything, once.
+
+Do not test getters, and do not test Python itself.
+
+<Note title="A trick that finds more than examples">
+In `lld/test_lld.py`, there is a test for bill splitting that invents 200 random groups and checks only one sentence for each: **at the end, everybody is at zero**. Such a sentence that must always hold is called an invariant. One invariant with random input often finds mistakes that no hand-written example would have thought of.
+</Note>
+
+<Fold title="Practice: make it testable">
+```python
+class Greeter:
+    def greet(self):
+        hour = datetime.now().hour
+        name = requests.get("https://example.com/me").json()["name"]
+        print(f"Good {'morning' if hour < 12 else 'day'}, {name}")
+```
+
+Three guests came in through the window: time, network and output. The first answer is to pass in all three. There is a better one: **separate thinking from doing**.
+
+```python
+def greeting(name: str, hour: int) -> str:          # thinks. No guests at all
+    return f"Good {'morning' if hour < 12 else 'day'}, {name}"
+
+def main():                                          # does. Hardly anything to go wrong
+    print(greeting(fetch_name(), datetime.now().hour))
+```
+
+For `greeting`, you need no fake, no clock and no plug: `assert greeting("Ana", 9) == "Good morning, Ana"`. If you can move a decision into a pure function, do that **before** you reach for dependency injection. Try it on your next real program. Usually far more is pure than you would think.
+</Fold>

@@ -3,11 +3,12 @@
  * and their numbers come from measured results, so a page can never disagree with the program.
  */
 const code = import.meta.glob<string>('/projects/python/**/*.{py,sql}', { query: '?raw', import: 'default', eager: true });
+const lld = import.meta.glob<string>('/lld/*.py', { query: '?raw', import: 'default', eager: true });
 const results = import.meta.glob<Record<string, { columns: string[]; rows: string[][] }>>('/projects/results/*.json', { import: 'default', eager: true });
 
 /** A whole file, or the part between `#region name` and `#endregion`. */
 export function snippet(file: string, region?: string): string {
-  const text = code[`/projects/python/${file}`];
+  const text = code[`/projects/python/${file}`] ?? lld[`/${file}`];
   if (!text) throw new Error(`No such project file: ${file}`);
   if (!region) return text.trim();
   const found = text.split(/^#region /m).slice(1).find((x) => x.startsWith(`${region}\n`));

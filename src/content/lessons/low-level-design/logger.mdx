@@ -1,0 +1,143 @@
+---
+minutes: 11
+idea: "A diary that thousands of threads write into at the same time, without anybody ever having to wait for the pen."
+recap:
+  - "Three questions, three parts: how important is it, where does it go, and what does it look like?"
+  - "Loggers form a family. A child inherits level and targets from its parent."
+  - "Writing happens in the background: into a queue, and one thread writes."
+  - "If the queue is full, you must choose: wait or drop. And count what you drop."
+quiz:
+  - q: "Your shop writes logs directly to disk, and the disk becomes slow. What happens?"
+    options:
+      - "Every customer waits for the disk, although it has nothing to do with their purchase"
+      - "The logs become shorter"
+      - "Nothing, logs are free"
+    why: "With a queue in between, the shop carries on. The worst that can happen is that lines are missing."
+  - q: "Why is a line such as 'charged cents=420 user=7' better as separate facts than as one sentence?"
+    options:
+      - "Programs can then search and count by user or amount"
+      - "It looks more modern"
+      - "Sentences are not allowed in files"
+    why: "Logs are read far more often by programs than by people. Facts with names can be filtered."
+  - q: "The program ends. What does the background writer need?"
+    options:
+      - "A tidy ending: write out the rest first, then stop"
+      - "Nothing, it stops by itself"
+      - "A new queue"
+    why: "Otherwise the last lines are missing, and these are usually the ones that explain why the program ended."
+---
+
+In a ship's log, there is one line for each event: time, wind, course. If something goes wrong, it is the first thing people reach for. But no captain lets go of the wheel in a storm in order to write neatly.
+
+Your program needs the same: write everything down, and **never** be held up by it. "Design a logging library" is a popular interview question, because everyone uses one and hardly anybody has thought about how it is made.
+
+## 1. Ask first
+
+**It must:** log with a level (debug, info, warning, error), to several targets, in different formats.
+
+**How well?** Writing must hardly slow the program down. Many threads at the same time.
+
+**Not now:** collecting from many servers. (That is [another lesson](/learn/operations/logs-metrics-traces).)
+
+## 2. Three questions, three parts
+
+Whoever puts everything into one class soon has `log_error_to_file_as_json()`. Separate the questions:
+
+- **Is it important enough?** → the level
+- **Where does it go?** → the target
+- **What does it look like?** → the format
+
+<Classes d={`
+Logger 0,0 "level; child(name); info(text); error(text)"
+Record 1,0 "at; level; text; facts"
+Target 0,1 "write(record)" interface
+Lines 0,2 "out; form; least"
+InBackground 1,2 "queue; inner; dropped"
+Logger has Target "many"
+Logger uses Record
+Lines is Target
+InBackground is Target
+InBackground has Target
+`} caption="InBackground is a target and has a target: a decorator. Any target can thus be moved to the background." />
+
+3 formats × 4 targets would be 12 classes with inheritance. With parts, it is 3 + 4.
+
+<CodeFrom file="lld/logger.py" region="core" />
+
+`Lines` takes any function that accepts a text: `print`, `file.write`, or `list.append` in a test. And the format is a function too. No classes where a function is enough.
+
+`Record` holds the **facts** separately from the text. `log.info("charged", cents=420, user=7)`. Later, somebody can ask: "all payments above 400". From a sentence such as "User 7 was charged 4.20", you would first have to fish that out laboriously.
+
+## 3. The family of loggers
+
+<CodeFrom file="lld/logger.py" region="logger" />
+
+In the shop, there are `shop`, `shop.payment` and `shop.search`. You set the root to INFO, and everybody inherits it. When payments cause trouble, you set only `shop.payment` to DEBUG and get a flood only from there.
+
+`_level()` asks upwards until somebody has an answer. The record likewise wanders upwards, and each level writes to its own targets. (Python's own `logging` works like this as well.)
+
+The first line in `log` is the most important one for speed: **not important enough? Then go straight back.** In a running program, most calls are often DEBUG and are thrown away. Exactly this path must cost almost nothing.
+
+## 4. In the background
+
+Writing to a disk takes a moment, sometimes a long one. So the caller only puts the note into a queue and hurries on. One thread writes.
+
+<CodeFrom file="lld/logger.py" region="background" />
+
+<Scene d={`
+a: worker 0,-2.4 "Thread 1"
+b: worker 0,2.4 "Thread 2"
+q: queue 5,0 "Queue, with a limit" hot
+w: worker 10,0 "Writer"
+d: store 14.6,0 "File"
+a ~ q
+b ~ q
+q ~ w
+w ~ d
+`} caption="Everybody throws in their notes and carries on. Only one holds the pen." />
+
+One writer also solves the second problem: two threads can no longer write into each other's lines.
+
+**What if the queue is full?** Then the disk is slower than the program, and you must choose:
+
+- **Wait.** No line is lost, but now the shop is standing still because of its diary.
+- **Drop.** The shop carries on, and lines are missing.
+
+For ordinary logs: drop, and **count** how many. "312 lines dropped" is important information. For an audit log at a bank, where every entry is required by law, the answer is the opposite. Ask which kind it is!
+
+**Ending tidily.** `close()` puts an end mark into the queue and waits until everything before it has been written. Without this, the last lines disappear when the program ends, and the last lines are usually those that would have told you **why** it ended.
+
+## 5. Now something changes
+
+**"A new file every day."** A target `Daily`, which looks at the date before writing and changes file if necessary. Old files are deleted after 30 days.
+
+**"No passwords in the logs."** A target `Hiding(inner)` that removes certain facts before passing on. The same shape as `InBackground`: a decorator. And it should come **first**, before anything goes into the queue.
+
+**"The same error 50,000 times a second."** A target `Once(inner, seconds)`: let the first one through, count the rest, and then "repeated 49,999 times". With a [token bucket](/learn/apis/rate-limiting) for each text, if you like.
+
+**"Which request does this line belong to?"** The number of the request should appear in **every** line, without passing it on everywhere. Python has `contextvars` for this. The logger reads it when creating the record.
+
+<Note kind="trap" title="The logger that logs itself">
+What if writing fails, and the logger wants to log this error? It writes, fails, logs, fails … An endless circle, and a real cause of real outages. A logger must never fail loudly and never use itself. Our version counts silently in `dropped`.
+</Note>
+
+<Fold title="Practice: expensive texts">
+```python
+log.debug(f"The whole cart: {cart.describe()}")
+```
+
+The level is INFO. The line is thrown away. What has it cost anyway?
+
+`cart.describe()` was carried out in full, and the text was put together, **before** `debug` could say no. If `describe` takes 5 milliseconds, this harmless line costs the shop 5 milliseconds for each customer, for nothing.
+
+Two repairs:
+
+```python
+log.debug("The whole cart", cart=cart)                    # the object is only turned into text when writing
+log.debug("The whole cart", cart=lambda: cart.describe()) # calculated only if really needed
+```
+
+The first is simpler, but has its own trap: if writing happens **later, in the background**, the cart may have changed by then. The log then shows a cart that never existed at that time. With objects that change, therefore take a snapshot right away (after the level check), or pass a frozen value.
+
+That is the true price of "in the background": you no longer write down what **is**, but what **will be** when the writer gets there.
+</Fold>

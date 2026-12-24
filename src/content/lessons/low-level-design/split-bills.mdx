@@ -1,0 +1,112 @@
+---
+minutes: 12
+idea: "Three friends, ten euros, and one cent that belongs to nobody. Whoever solves the problem of this cent has understood the task."
+recap:
+  - "The way of splitting is a strategy: equally, exactly, or by weight."
+  - "The parts must always add up exactly to the whole. Share out the remaining cents deliberately."
+  - "Store the expenses and calculate the balances. Then nothing can drift apart."
+  - "The sum of all balances is always zero. That is the best test."
+quiz:
+  - q: "How do you split 10.00 among three people?"
+    options:
+      - "3.34, 3.33 and 3.33"
+      - "Three times 3.33"
+      - "Three times 3.333333"
+    why: "Three times 3.33 is only 9.99. The missing cent must go to somebody, or the books will never balance."
+  - q: "Ana owes Ben 20, and Ben owes Cleo 20. How many transfers are needed?"
+    options:
+      - "One: Ana pays Cleo"
+      - "Two: everybody pays their debt"
+      - "Three"
+    why: "Ben's balance is zero, so he is not needed at all. Only the balances count, not who originally paid for what."
+  - q: "Why is a stored field 'balance' risky here?"
+    options:
+      - "It can contradict the list of expenses, and nobody knows which is right"
+      - "Numbers need too much memory"
+      - "It cannot be negative"
+    why: "The expenses are the truth. What can be calculated from them, you can check at any time, or throw away and calculate anew."
+---
+
+A weekend in the mountains. Ana pays for the hut, Ben for dinner, Cleo for the petrol, but Cleo did not come to dinner. On Sunday evening, someone sits there with a napkin and a headache.
+
+There are apps for that, and the task is popular in interviews, because it has a hidden tooth: **rounding**.
+
+## 1. Ask first
+
+**It must:** record expenses, split them in different ways, show who owes how much, and suggest who pays whom.
+
+**Rules:** the parts add up exactly to the whole. Whoever did not take part pays nothing.
+
+**Not now:** real payments, currencies, friends lists.
+
+## 2. The parts
+
+<Classes d={`
+Group 0,0 "add(expense); balances(); settle()"
+Expense 1,0 "payer; cents; shares"
+Transfer 0,1 "giver; taker; cents"
+Split 1,1 "shares(cents)" interface
+Equally 0,2 "people"
+Exactly 1,2 "amounts"
+ByWeight 2,2 "weights"
+Group has Expense "many"
+Group uses Transfer
+Expense uses Split
+Equally is Split
+Exactly is Split
+ByWeight is Split
+`} caption="An expense stores the finished shares. How they came about is the task of the split." />
+
+## 3. Where does the cent go?
+
+<CodeFrom file="lld/split_bills.py" region="splits" />
+
+`divmod(1000, 3)` gives 333 and a remainder of 1. The first person gets the extra cent. Unfair? Yes, by one cent. But the sum is right, and that is what matters.
+
+With weights, it is a little more difficult. 1.00 in the ratio 2 : 1 is 66.67 and 33.33. If you round each one alone, the sum can be one too many or one too few. So first round **everybody down**, and then give the missing cents to those who lost the most by rounding. Parliaments use this method to share out seats after an election.
+
+`Exactly` does no arithmetic but **checks**. If the parts add up to 9.50 and the bill is 10.00, it refuses. A quiet "well, close enough" would come back months later as a mystery.
+
+## 4. Balances
+
+<CodeFrom file="lld/split_bills.py" region="group" />
+
+In `balances`, everybody who paid gets a plus, and everybody who took part a minus. Ana paid 300 for the hut, and her own share was 100. So she has 200 to come.
+
+Notice what is **not** there: no field `balance`, no table "Ben owes Ana". Only the expenses are stored, and everything else is **calculated**. If someone corrects a wrong bill, everything is right again at once. For a group with a few thousand entries, this takes milliseconds. Only when it gets slow do you store intermediate results.
+
+**The most beautiful sentence of the task:** the sum of all balances is zero. Always. Every cent that somebody is owed is owed by somebody else. The test invents 200 groups at random and checks exactly this.
+
+## 5. Few transfers
+
+You could let everyone pay each of their debts individually. With seven people, that is up to 21 transfers. But only the balances matter:
+
+> Whoever owes the most pays whoever is owed the most. As much as possible. Repeat.
+
+After each transfer, **at least one** person is finished. So with 7 people, at most **6** transfers are needed, because the last one makes two people even at once.
+
+Is that the smallest possible number? Not always. If Ana owes exactly what Ben gets, and Cleo exactly what Dan gets, two separate pairs are best, and greed may miss them. Finding the true minimum is a hard puzzle whose effort explodes with the number of people. For a weekend with friends, "at most n − 1" is quite enough. Say both in an interview: what you chose, and why the perfect solution is not worth it.
+
+## 6. Now something changes
+
+**"Split by nights: Ana stayed three, Ben one."** That is `ByWeight({"Ana": 3, "Ben": 1})`. Already there!
+
+**"Cleo pays Ana back."** A payment is just an expense too: Cleo pays, and only Ana has "consumed" it. `add("paid back", "Cleo", 5000, Exactly({"Ana": 5000}))`. No new class. If something new fits into the old shape, that is a sign that the shape is good.
+
+**"Euros and dollars."** Do not add them up. Keep balances for each currency. Whether to convert, and at which day's rate, is a question for people.
+
+**"Several people write at the same time, on their phones, without a network."** Expenses are only **added**, never overwritten. So two lists can simply be merged, if each has its own number. You are close to [CRDTs](/learn/distributed/crdts), without having planned it.
+
+<Note kind="trap" title="Decimal numbers">
+`10 / 3` gives `3.3333333333333335`. Three times that is 10.0, by luck. After a hundred bills, luck is over, and the app shows "you owe Ben 0.00". Count cents as whole numbers, from the first line to the last.
+</Note>
+
+<Fold title="Practice: who exactly gets the extra cent?">
+In our version, it is always the first in the list. If Ana always stands first, she pays an extra cent for 100 dinners. She notices, and she is right to complain. What do you suggest?
+
+- **By chance.** Fair on average. But if you calculate the same bill again, somebody else gets it, and the numbers jump. Unusable, unless you store the result (which we do in `shares`).
+- **Take turns.** Needs a memory of who was last. More state, more mistakes.
+- **From the number of the expense.** `start = expense_id % len(people)`. It looks like chance, is always the same for the same bill, and needs no memory.
+
+The third is the best: fair **and** repeatable. You have seen this trick on a large scale, where the hash of a key decides which [server](/learn/scaling-data/consistent-hashing) is responsible. If you need "random, but always the same", calculate it from something that does not change.
+</Fold>

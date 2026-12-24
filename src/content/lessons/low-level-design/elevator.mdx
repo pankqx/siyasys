@@ -1,0 +1,113 @@
+---
+minutes: 13
+idea: "A lift is polite: it finishes its direction before it turns round. The clever part is deciding which lift comes at all."
+recap:
+  - "Two tasks, two owners: the lift decides about its next move, and the dispatcher decides which lift comes."
+  - "A lift carries on in its direction as long as anybody is waiting there. Only then does it turn round."
+  - "A call from the corridor has a floor and a direction. A button inside only has a floor."
+  - "Choosing the lift is a strategy. The nearest one is often not the best one."
+quiz:
+  - q: "Why does a lift not simply always drive to the nearest stop?"
+    options:
+      - "If people keep getting in below, somebody at the top might wait for ever"
+      - "It would use more electricity"
+      - "The motor cannot do that"
+    why: "Always serving the nearest is unfair to the far ones. Finishing one direction guarantees everybody a turn."
+  - q: "You are on floor 4 and want to go up. One lift is on 6 going up, another on 1 going up. Which one?"
+    options:
+      - "The one on 1, because it passes by anyway"
+      - "The one on 6, because it is closer"
+      - "Both"
+    why: "The one on 6 moves away from you and first has to finish its trip. Distance alone does not decide."
+  - q: "How do you test a lift without waiting for it?"
+    options:
+      - "Each call of step() is one tick. The test calls it 30 times"
+      - "With time.sleep and patience"
+      - "You cannot test lifts"
+    why: "The program does not know real time. In real life, a clock calls step(), and in a test a loop does."
+---
+
+You press the button and wait. The display says a lift is one floor above you, but it goes up! Annoying? It is carrying somebody to the 9th floor. If it came to you first, that person would be going the wrong way.
+
+Lifts have been doing this for a hundred years, and hard disks later copied it. Computer science books call it the **elevator algorithm**.
+
+## 1. Ask first
+
+**It must:** answer calls from the corridor (floor and "up" or "down"), take people to the floor of their choice, and choose among several lifts.
+
+**Not now:** weight, fire, maintenance, doors in detail.
+
+Good question: "What should be small, the average waiting time or the longest one?" We take a mixture. Nobody waits for ever.
+
+## 2. Who decides what?
+
+The most important discovery in this task: there are **two** decisions, and they should not live in the same class.
+
+1. **Where do I go next?** A single lift can decide this alone.
+2. **Which lift takes this call?** Only somebody who sees all lifts can decide this.
+
+<Classes d={`
+Building 0,0 "call(floor, way); tick()"
+Lift 1,0 "floor; way; stops; step()"
+Dispatcher 0,1 "choose(lifts, call)" interface
+Nearest 0,2 "distance"
+OnTheWay 1,2 "distance and direction"
+Building has Lift "many"
+Building has Dispatcher
+Nearest is Dispatcher
+OnTheWay is Dispatcher
+`} caption="The lift knows how to drive. The dispatcher knows who should." />
+
+## 3. One lift
+
+<CodeFrom file="lld/elevator.py" region="lift" />
+
+The lift knows three things: where it is, which way it is going, and a **set** of stops. Why a set? If five people press "7", it still stops there only once.
+
+`step()` is one tick of the clock. Either the door opens, or the lift moves one floor. The rule for the direction is one single thought: **is anybody still waiting in my direction? Then carry on. Otherwise, turn round.**
+
+Try it in your head: it stands on 5, goes up, and has the stops 3, 7 and 9. It takes 7, 9, and then 3. Exactly this is in the tests. A second test starts from **every** floor, in **every** direction, with different stops, and checks that all are served and the lift never leaves the building.
+
+## 4. Which one comes?
+
+<CodeFrom file="lld/elevator.py" region="dispatch" />
+
+`Nearest` is obvious and often wrong. `OnTheWay` thinks a little more: a lift that is coming **towards** you, in the **right** direction, takes you along almost for free. One that has to turn round first pays a penalty.
+
+Do not believe it, watch it. Both rules get exactly the same passengers:
+
+<Sim name="lifts" />
+
+Try different amounts of people, too. In the quiet house and now and then in a busy one, the simple rule wins. There is no perfect formula. Real lift companies weigh up waiting time, travel time and electricity, and learn when people come to work. That is exactly why it is behind a contract.
+
+## 5. Now something changes
+
+**"In the morning, everyone starts at the bottom."** An empty lift should go back to the ground floor by itself. Where does this belong? The lift only knows itself, so in the building: if a lift stands still, ask a `Parking` rule where it should wait.
+
+**"Type in the floor in the corridor."** Many tall buildings do it like this. Then a call knows its **destination**, and you can put people with the same goal into the same lift. The contract stays, only `Call` gets another field. The dispatcher becomes far better, because it knows more.
+
+**"One lift only serves floors 20 to 40."** `choose` must first cross out all that cannot go there. A lift gets `serves(floor)`.
+
+**"A lift gets stuck."** It gets a state "out of service". The building takes its **corridor calls** and distributes them again. But for this, it must remember who was promised to which lift. The destinations of people inside remain, for obvious reasons.
+
+**"Threads?"** Buttons are pressed at any time, while the lift is driving. The simplest solution: buttons put their wish into a queue, and only the one thread that drives reads it. [Only one writes](/learn/low-level-design/threads-and-locks), so no lock is needed.
+
+<Note title="Simulated time">
+Notice that there is no `sleep` anywhere. The program does not know how long a floor takes. In real life, a clock calls `tick()` every two seconds, in a test a loop does it, and in the picture above the browser. Whoever separates **time** from **logic** gets tests, simulations and replays for free.
+</Note>
+
+<Fold title="Practice: the polite stop">
+Our lift opens on the way up to everybody, even to those who want to go down. They get in and ride up first. How do you repair that?
+
+The set `stops` mixes two things: wishes **inside** ("take me to 7") and calls **outside** ("I'm on 7 and want to go down"). So separate them:
+
+```python
+inside: set[int]              # stop here whatever the direction
+up: set[int]                  # stop here only on the way up
+down: set[int]                # stop here only on the way down
+```
+
+On the way up, it opens if the floor is in `inside` or in `up`. In `down` only if there is nothing more above, because then it turns round here anyway.
+
+It costs three sets instead of one, and the edge cases get trickier: what if it turns round on this very floor? If you have 45 minutes, build the simple version first, **say** that it is impolite, and offer this improvement. That is worth more than an unfinished perfect one.
+</Fold>

@@ -5,6 +5,8 @@ import { PARTS, ALL } from '../src/lib/syllabus.ts';
 import { MOCKS, MUST, PATTERNS, PLANS } from '../src/lib/interview.ts';
 import { EXAM, LEVELS, dueLessons, lessonsOf, reviewed } from '../src/lib/path.ts';
 import { TERMS } from '../src/lib/glossary.ts';
+import { describe as say, parseClasses } from '../src/lib/classes.ts';
+import { raceStep, freshRace, freshVend, vend, runLifts, LIFT_RULES, FLOORS, CLASS_PHASES, classPhaseAt } from '../src/lib/models.ts';
 import { parse, draw, route } from '../src/lib/scene.ts';
 
 const base = { rps: 500, servers: 1, dead: 0, cache: false, replicas: 0, dbDead: false };
@@ -187,3 +189,23 @@ test('finished lessons come back later and later, and sooner after a mistake', (
 test('scene roads are the same in both directions', () => { const a = { x: 0, y: 3 }, b = { x: 3, y: 0 }; assert.deepEqual(route(a, b), route(b, a).reverse()); });
 test('roads avoid other buildings', () => { const r = route({ x: 0, y: 0 }, { x: 3, y: 3 }, [{ x: 3, y: 0 }]); assert.deepEqual(r[1], [0, 3]); assert.throws(() => route({ x: 0, y: 0 }, { x: 6, y: 0 }, [{ x: 3, y: 0 }]), /run through/); });
 test('scene mistakes are reported', () => { assert.throws(() => parse('a: castle 0,0'), /unknown kind/); assert.throws(() => parse('a: db 0,0\na > b'), /no node/); });
+
+test('class diagrams place their boxes without overlap and name every connection', () => {
+  const g = parseClasses('Car 0,0 "drive()"\nEngine 0,1 "range_km()" interface\nDriver 1,0 "name"\nCar has Engine "1 or more"\nCar uses Driver');
+  for (const a of g.boxes) for (const b of g.boxes) assert.ok(a === b || a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
+  assert.match(say(g), /Car has Engine \(1 or more\)/); assert.throws(() => parseClasses('Car flies Moon'));
+});
+test('a lock saves the egg in every order of steps, and without one it can get lost', () => {
+  const ends = (locked: boolean) => { const out = new Set<number>(); const go = (r: ReturnType<typeof freshRace>) => { const n = locked ? 5 : 3; if (r.threads.every((x) => x.step === n)) return void out.add(r.value); for (const w of [0, 1] as const) { const x = raceStep(r, w, locked); if (x.threads[w].step !== r.threads[w].step) go(x); } }; go(freshRace()); return [...out].sort(); };
+  assert.deepEqual(ends(false), [7, 8]); assert.deepEqual(ends(true), [8]);
+});
+test('the drinks machine keeps the money right', () => {
+  let v = vend(freshVend(), 'water'); assert.equal(v.state, 'Waiting'); v = vend(v, 'coin 100'); v = vend(v, 'water'); assert.equal(v.credit, 100); assert.equal(v.count, 3);
+  v = vend(vend(v, 'coin 50'), 'water'); assert.deepEqual([v.state, v.credit, v.count], ['Waiting', 0, 2]); assert.match(v.says, /20 change/);
+  v = vend(vend(v, 'coin 50'), 'technician'); assert.equal(vend(v, 'coin 50').credit, 0); assert.equal(vend(v, 'technician').state, 'Waiting');
+});
+test('lifts stay in the house and meet the same people under both rules', () => {
+  const runs = LIFT_RULES.map((r) => runLifts(r, 45)); for (const f of runs.flat()) assert.ok(f.at.every((x) => x >= 0 && x < FLOORS));
+  const met = runs.map((r) => r[r.length - 1].served + r[r.length - 1].waiting.reduce((a, b) => a + b, 0)); assert.equal(met[0], met[1]);
+  assert.equal(classPhaseAt(50), CLASS_PHASES.length - 1);
+});

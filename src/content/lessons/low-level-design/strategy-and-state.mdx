@@ -1,0 +1,131 @@
+---
+minutes: 11
+idea: "Two patterns, one goal: no more endless if-chains. One exchanges how something is done. The other changes what is possible right now."
+recap:
+  - "Strategy: a rule that can be exchanged, chosen from outside."
+  - "State: the object behaves differently depending on its situation, and moves on by itself."
+  - "Draw the states and arrows before you write code. Forbidden arrows are the most important part."
+  - "In Python, a strategy is often simply a function."
+quiz:
+  - q: "A map app offers 'fastest', 'shortest' and 'without tolls'. Which pattern?"
+    options:
+      - "Strategy. The person chooses the rule from outside"
+      - "State. The app changes by itself"
+      - "Singleton. There is only one map"
+    why: "Three ways to answer the same question, chosen from outside. That is a strategy."
+  - q: "An order has the fields is_paid, is_sent and is_cancelled. What is the weakness?"
+    options:
+      - "Eight combinations are possible, and several make no sense, such as sent but not paid"
+      - "Three fields need too much memory"
+      - "Booleans are slow"
+    why: "One field with the state allows only what really exists. Impossible things should be impossible to write down."
+  - q: "What is the clearest sign that you need the state pattern?"
+    options:
+      - "The same question about the state stands at the beginning of almost every method"
+      - "The class has more than 100 lines"
+      - "There are two states"
+    why: "If every method begins with 'if waiting … elif paying …', then turn it round: one class for each state."
+---
+
+You drive to work. By car, bicycle or train? The goal is the same, only the way is different, and **you** choose in the morning. That is a **strategy**.
+
+A traffic light is red, green or yellow. What you may do depends on it, and it changes **by itself**. That is a **state**.
+
+In code, the two look almost identical. The difference is who changes them.
+
+## Strategy: exchange the rule
+
+A car park wants money. How much, changes constantly: by the hour, flat rate in the evening, free for residents. Everything else about the car park stays the same.
+
+So take the part that changes, and give it its own place:
+
+<CodeFrom file="lld/parking_lot.py" region="pricing" />
+
+The car park **has** a `Pricing` and asks it. It never knows which one it is. For the weekend, you write `Weekend` with the same method.
+
+<Classes d={`
+ParkingLot 0,0 "leave(ticket)"
+Pricing 1,0 "cents(size, seconds)" interface
+Hourly 0,1 "per_hour; per_day"
+Weekend 1,1 "flat"
+Free 2,1 "for residents"
+ParkingLot has Pricing
+Hourly is Pricing
+Weekend is Pricing
+Free is Pricing
+`} caption="The part that changes often is behind a contract. The part that stays knows only the contract." />
+
+How do you find strategies? Listen for "**it depends**" and "**at the moment we do it like this**". Prices, sorting, choosing a lift, choosing an opponent's move: all of these are rules somebody will want to change.
+
+**Python does it more simply.** If the strategy has only one method and no data, a function is enough:
+
+```python
+sorted(cars, key=lambda car: car.plate)       # key is a strategy. You have used it for years.
+```
+
+A class pays off when the strategy has its own settings, such as `per_hour`.
+
+## State: what is possible right now?
+
+A vending machine. Without coins, the buttons for drinks do nothing. With coins, they do. If it is broken, nothing works. The first attempt:
+
+```python
+def choose(self, code):
+    if self.broken: ...
+    elif self.paid == 0: ...
+    elif self.giving_change: ...
+def insert(self, coin):
+    if self.broken: ...          # the same questions again
+    elif self.giving_change: ...
+```
+
+Every method begins with the same questions. A new state means changing **every** method, and one gets forgotten.
+
+Turn it round. Not "for each button, all states", but "**for each state, its buttons**". First draw:
+
+<Sim name="vending" />
+
+Then write:
+
+<CodeFrom file="lld/vending_machine.py" region="states" />
+
+Look at the base class: **by default, everything is forbidden.** Each state opens only its own doors. So a forgotten method leads to a clear "not now", and not to a free drink. And `OutOfOrder` is a finished class without a single method.
+
+The machine itself becomes quite simple. It asks its state, and the state says which one comes next.
+
+## Do you always need classes for that?
+
+No. For many things, a table is better:
+
+```python
+MOVES = {
+    ("new", "pay"): "paid",
+    ("paid", "send"): "sent",
+    ("new", "cancel"): "cancelled",
+    ("paid", "cancel"): "refunding",
+}
+
+def move(state, event):
+    try:
+        return MOVES[state, event]
+    except KeyError:
+        raise ValueError(f"{event} is not possible in state {state}")
+```
+
+An order, a ticket or a job: take the **table** if the states differ only in where they lead. Take **classes** if a lot of different things happen in each state.
+
+Both beat the most common version, a handful of booleans. `is_paid`, `is_sent`, `is_cancelled` allow eight combinations, and half of them cannot exist. **One field for the state makes nonsense impossible.**
+
+<Note title="The missing arrows are the design">
+Everyone draws the arrows that exist. Go through the pairs **without** an arrow, and ask: "And if it happens anyway?" The payment arrives after the cancellation. The door is opened while the lift is moving. In these gaps live the mistakes that cost money, and in an interview, the questions that are remembered.
+</Note>
+
+<Fold title="Practice: the door">
+A shop door can be open, closed or locked. Draw the arrows. Then the manager wants: "In the evening, it should lock by itself, but only if it is closed."
+
+Arrows: `open → closed`, `closed → open`, `closed → locked`, `locked → closed`. There is deliberately none from `open` to `locked`: the bolt would stick out, and the door would hit it.
+
+The evening wish is an **event** like any other: "it is 20:00". In `closed`, it leads to `locked`. In `locked`, nothing happens. And in `open`? The manager has not said. Three possible answers: ignore it (then the door stays unlocked all night), ring an alarm, or remember it and lock as soon as it is closed.
+
+The third is a **new state**: `open, to be locked`. Somebody who draws finds this question at the table. Somebody who writes ifs finds it after a burglary.
+</Fold>

@@ -1,0 +1,140 @@
+---
+minutes: 12
+idea: "Any child can play it. The question is whether your program still looks good when the board becomes larger and the crosses become horses."
+recap:
+  - "The game keeps the rules: whose turn, which field, when it is over."
+  - "Instead of searching the whole board, count along each line. Then every move is checked in one step."
+  - "Whoever keeps the list of moves gets undo, replay and saving for free."
+  - "For chess, each piece knows how it moves, and the board knows what stands in the way."
+quiz:
+  - q: "How can you see after one move whether somebody has won, without searching the board?"
+    options:
+      - "Count each row, column and diagonal: X adds one, O takes one away. At n, X has won"
+      - "Compare with all possible final positions"
+      - "Ask the players"
+    why: "A move touches at most four lines. Only these can have become complete."
+  - q: "Why does undo set the winner back to None without checking?"
+    options:
+      - "Before the last move, nobody can have won, or that move would not have been allowed"
+      - "Because it saves time and rarely matters"
+      - "Because undo is allowed only in a draw"
+    why: "The rule 'nobody plays after the end' guarantees it. A good rule makes other places simpler."
+  - q: "In chess: who should decide whether a move is allowed?"
+    options:
+      - "The piece suggests its moves, and the board checks the way and whether the king is in danger"
+      - "Only the pawn"
+      - "One large function with all pieces"
+    why: "Each rule goes to whoever has the knowledge for it. The horse knows its jump, but not where the king stands."
+---
+
+Three in a row. You learned it before you could read. Precisely for this reason, the task shows quickly who only makes it **work** and who thinks ahead. For after ten minutes, the interviewer smiles and says: "Nice. And now on a board of 1,000 by 1,000."
+
+## 1. Ask first
+
+**It must:** let two play in turn, recognise a win or draw, refuse forbidden moves.
+
+**Open:** the size of the board. **Not now:** a computer opponent, the network, the display.
+
+The display is a good example of what you say aloud: "The game knows nothing about the screen. It can be asked, and somebody else draws it." Then the same game runs in a terminal, in a browser and in a test.
+
+## 2. The parts
+
+<Classes d={`
+Game 0,0 "play(row, column); undo(); over; winner"
+Mark 1,0 "X; O; other"
+Lines 0,1 "rows; columns; add(…)"
+Game has Mark "whose turn"
+Game has Lines
+`} caption="Three boxes. No class for Player, because the players do nothing that the game would have to know." />
+
+**No `Player`?** Many draw one at once. What would it do? If it only has a name, it is unnecessary. As soon as a computer is meant to play too, it becomes interesting: then it is a **strategy** with `choose(game)`.
+
+## 3. Has somebody won?
+
+The usual way: after each move, look through all rows, all columns, both diagonals. With 3 × 3, nobody notices. With 1,000 × 1,000, that is two million looks for each move.
+
+Think differently. A new cross can only complete lines **that it lies on**: its row, its column, perhaps two diagonals. So at most four. And for these, one number is enough:
+
+> X counts as +1, O as −1. If a row stands at +n, it is full of crosses.
+
+<CodeFrom file="lld/tic_tac_toe.py" region="game" />
+
+Four additions for each move, no matter how large the board is. The trick with plus and minus saves two separate counters. If X and O are mixed in one row, the sum can never reach n.
+
+To make sure the clever version is right, the test compares it with the stupid one: 300 random games, and after each move both have to give the same answer. **The slow, obvious version is the best test for the quick one.** Remember that. It works for almost every optimisation.
+
+## 4. Undo
+
+`moves` remembers every step. `undo` takes the last one and subtracts instead of adding. Four subtractions, done.
+
+With the list of moves, you also get for free: saving (write down the list), replaying (play the list again), and spectators (send the list). You know this as [event sourcing](/learn/architecture/event-sourcing).
+
+## 5. Now something changes
+
+**"Four in a row wins, on a 7 × 6 board, and pieces fall down."** Our counters no longer help, because it is no longer about complete lines. From the new piece, walk in both directions and count: at most three steps each way, in four directions. Still independent of the size of the board. The way of recognising a win becomes a **strategy**, and "falling down" is a rule about **where** a move lands.
+
+**"Three players."** Plus and minus are no longer enough. For each line, then: whose is it, and how many? As soon as a second mark appears, the line is dead.
+
+**"A computer opponent."** `choose(game)` tries out moves with `play` and `undo`. That is why undo was a good investment: the opponent can think on the same board, without copying it.
+
+## 6. The way to chess
+
+The great question behind the small one. What stays, what changes?
+
+| | Tic-tac-toe | Chess |
+|---|---|---|
+| Move | a field | from, to, perhaps a new piece |
+| Pieces | all the same | six kinds with their own rules |
+| Forbidden | field taken | many, for example the king in danger |
+| End | line full | checkmate, stalemate, repetition |
+
+**Here**, inheritance or a contract is right, because pieces really **behave** differently:
+
+```python
+class Piece(Protocol):
+    def targets(self, board, at) -> Iterator[Square]: ...
+
+class Sliding:                                     # rook, bishop and queen are the same thing
+    def __init__(self, *directions): self.directions = directions
+    def targets(self, board, at):
+        for step in self.directions:
+            square = at + step
+            while board.inside(square):
+                yield square
+                if board[square]: break            # somebody stands in the way
+                square += step
+
+ROOK   = Sliding(N, S, E, W)
+BISHOP = Sliding(NE, NW, SE, SW)
+QUEEN  = Sliding(*ROOK.directions, *BISHOP.directions)
+```
+
+A queen is a rook plus a bishop. Three pieces, one class. Whoever sees this has understood [composition](/learn/low-level-design/relationships).
+
+And "the king may not be left in danger"? No piece can know this alone. The **game** makes the move, looks whether anybody attacks the king, and otherwise takes it back. With `undo`!
+
+<Note kind="trap" title="Snakes and ladders, and other relatives">
+The same skeleton fits many tasks: a game with a turn, rules and an end. In snakes and ladders, a **dice** is added, and it is handed in from outside. With `Dice(random.Random(7))` the game is the same in every test. A program with `random.randint` in the middle can be neither tested nor replayed.
+</Note>
+
+<Fold title="Practice: the unbeatable opponent">
+Write an opponent that never loses. Hint: imagine that both sides play perfectly.
+
+```python
+def best(game) -> tuple[int, tuple | None]:
+    """+1: whoever is to move can force a win, 0: draw, -1: they lose."""
+    if game.over:
+        return (-1 if game.winner else 0), None          # the other one has just won
+    results = []
+    for field in free_fields(game):
+        game.play(*field)
+        score, _ = best(game)
+        game.undo()
+        results.append((-score, field))                  # good for them is bad for me
+    return max(results)
+```
+
+This is called **minimax**. The minus sign is the whole trick: what is best for the opponent is worst for me.
+
+For 3 × 3, there are about 550,000 ways through the game, and that takes some seconds in Python. If you remember positions already seen (there are only about 5,500), it is done at once. For chess, there are more positions than anybody could ever store. So you look only a few moves ahead and **estimate** the rest. From here on, it is no longer about the design but about the estimating. And the estimate is, you guessed it, a strategy.
+</Fold>

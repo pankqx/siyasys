@@ -1,0 +1,129 @@
+---
+minutes: 10
+idea: "A present stays the same present, whether it is wrapped once or three times. Many good programs are built out of wrapping paper."
+recap:
+  - "Decorator: same shape outside, something extra added. Can be stacked in any order."
+  - "Adapter: translates a foreign shape into yours."
+  - "Facade: one simple door in front of a complicated house."
+  - "Proxy: same shape, but it decides whether and when the real one is asked."
+quiz:
+  - q: "You want to add caching to a store, without changing the store or its users. What do you take?"
+    options:
+      - "A decorator that looks like a store and has a store inside"
+      - "An adapter"
+      - "A second store class with copied code"
+    why: "Same shape outside, something extra inside. The users notice nothing except the speed."
+  - q: "A payment company delivers a library with strange names and prices in texts. What do you do?"
+    options:
+      - "Write one adapter, and let the rest of the program know only your own contract"
+      - "Use its names everywhere, so that everything is uniform"
+      - "Change the code of the library"
+    why: "The strange shape stays in one file. If you change the company, you write one new adapter."
+  - q: "Counted(Cached(store)) or Cached(Counted(store)): does the order matter?"
+    options:
+      - "Yes. The first counts all questions, the second only those that the cache could not answer"
+      - "No, wrapping is always the same"
+      - "Only one of them would run"
+    why: "Each layer sees only what gets through from outside. So the order is a decision."
+---
+
+You travel to another country, and your plug does not fit into the wall. You do not rebuild the hotel, and you do not cut the cable. You buy a small piece in between: an **adapter**.
+
+A surprising number of problems are solved by a small piece in between. This lesson shows four of them. From outside they look alike, but they have different intentions.
+
+## Decorator: the same, with something extra
+
+<CodeFrom file="lld/basics.py" region="decorator" />
+
+`Cached` **is** a store for everyone outside: it can do `get`. Inside, it **has** a store and asks it if necessary. This double role is the trick.
+
+```python
+store = Counted(Cached(SlowStore()))
+```
+
+Like coffee with milk with sugar. Three small classes that each do one thing, instead of a `SlowStoreWithCacheAndCounter`.
+
+<Classes d={`
+Store 1,0 "get(key)" interface
+SlowStore 0,1 "the real one"
+Cached 1,1 "known; inner"
+Counted 2,1 "calls; inner"
+SlowStore is Store
+Cached is Store
+Counted is Store
+`} caption="Cached and Counted are stores and each contain another store. So they can be stacked as you like." />
+
+You have seen this on a large scale already: a [reverse proxy](/learn/scaling/reverse-proxy-and-gateway) in front of a server, or middleware in a web framework, where signing in, logging and compression lie around your handler like onion skins.
+
+**And the `@` in Python?** `@cache` above a function does the same for functions: it takes one and gives back a wrapped one. Same idea, same name.
+
+## Adapter: translating
+
+<CodeFrom file="lld/basics.py" region="adapter" />
+
+The old thermometer cannot be changed. Your program wants Celsius. The adapter stands in between and translates. Its value becomes clear in the second year, when the manufacturer changes: **one** file is different, not forty.
+
+So take this habit into every project: foreign libraries get an adapter as soon as they are used in more than two places. Your own code should speak **your** language.
+
+## Facade: one door
+
+A house has electricity, water, heating and an alarm system, each with its own switch. By the door is one button: "I'm leaving". A **facade** offers a simple way for the usual case.
+
+```python
+class Checkout:                                   # one door
+    def __init__(self, stock, payment, shipping, mail): ...
+
+    def buy(self, cart, card):                    # the usual case in one call
+        self.stock.hold(cart)
+        self.payment.charge(card, cart.total)
+        self.shipping.plan(cart)
+        self.mail.thanks(cart.customer)
+```
+
+The four systems still exist, and whoever needs something special may talk to them directly. The facade adds nothing new. It only takes the load off your head.
+
+## Proxy: the doorkeeper
+
+A **proxy** has the same shape as the real thing, but decides **whether and when** it is asked:
+
+- **Later:** the 40 MB picture is loaded only when somebody looks at it.
+- **Perhaps not:** first check whether this person may do that.
+- **Far away:** the object is on another computer. The proxy looks local and sends messages. (Think of the [lesson about gRPC](/learn/apis/graphql-and-grpc).)
+
+## Which one was it again?
+
+| | Shape outside | Purpose |
+|---|---|---|
+| Decorator | the same | adds something |
+| Proxy | the same | controls access |
+| Adapter | a different one | translates |
+| Facade | a new, simpler one | hides several things |
+
+Is a cache a decorator or a proxy? People like to argue about it. Both are fine. What matters is that the users do not notice it.
+
+<Note kind="trap" title="Onion skins make you cry">
+Five layers around an object, and an error comes from "somewhere in between". Each layer is a further step when debugging. And careful with order: whoever puts retries **outside** the cache repeats something quite different from inside. Write down the stack in one place, with a sentence about why it is in this order.
+</Note>
+
+<Fold title="Practice: retry, but properly">
+Write a decorator `Retrying` for `Store` that repeats a failed `get` up to three times. Where does it belong in `Counted(Cached(SlowStore()))`?
+
+```python
+class Retrying:
+    def __init__(self, inner: Store, times: int = 3, wait=time.sleep):
+        self.inner, self.times, self.wait = inner, times, wait
+
+    def get(self, key):
+        for attempt in range(self.times):
+            try:
+                return self.inner.get(key)
+            except ConnectionError:            # only errors where repeating makes sense
+                if attempt == self.times - 1:
+                    raise
+                self.wait(0.1 * 2 ** attempt)
+```
+
+It belongs **directly around the slow store**: `Counted(Cached(Retrying(SlowStore())))`. Only there does something fail. Outside, it would also work, but it would ask the cache again each time for no reason.
+
+Three details separate good from good enough. It catches **only** `ConnectionError`, not everything: a `KeyError` does not get better with repetition. `wait` is passed in, so the test does not sleep. And the pause doubles, for the reasons in [retries and backoff](/learn/reliability/timeouts-and-retries).
+</Fold>

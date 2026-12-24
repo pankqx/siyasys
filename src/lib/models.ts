@@ -367,7 +367,16 @@ export const PHASES = [
   { name: 'Go deep', to: 38, say: 'One or two difficult places. Two options, a decision, and its price.' },
   { name: 'Weaknesses', to: 45, say: 'What breaks first? How would you notice? What would you do next?' },
 ] as const;
+/** The same 45 minutes when the task is to design classes. */
+export const CLASS_PHASES = [
+  { name: 'Ask', to: 5, say: 'What must it do, and what do you leave out? Write down four sentences.' },
+  { name: 'Nouns and rules', to: 10, say: 'Which things have rules? Give each rule exactly one owner, and draw about five boxes.' },
+  { name: 'Main path', to: 30, say: 'First write how somebody uses it from outside. Then make this one path run.' },
+  { name: 'Change', to: 38, say: 'Open a follow-up question. How many places do you have to touch? What if two do it at once?' },
+  { name: 'Test', to: 45, say: 'Three tests: a rule, an edge, and the main path. What would you do next?' },
+] as const;
 export const phaseAt = (minute: number) => { const i = PHASES.findIndex((p) => minute < p.to); return i < 0 ? PHASES.length - 1 : i; };
+export const classPhaseAt = (minute: number) => { const i = CLASS_PHASES.findIndex((p) => minute < p.to); return i < 0 ? CLASS_PHASES.length - 1 : i; };
 
 /** Load for each month, growing by `growth` percent, and the month in which it reaches the limit. */
 export function forecast(now: number, growth: number, limit: number, months = 24) {
@@ -427,4 +436,72 @@ export function noShows(sold: number, rooms = 100, come = 0.92) {
   let p = (1 - come) ** sold, turned = 0, empty = 0;
   for (let k = 0; k <= sold; k++) { if (k > rooms) turned += p; else empty += p * (rooms - k); p *= ((sold - k) / (k + 1)) * (come / (1 - come)); }
   return { turned, empty };
+}
+
+/** Two threads that each read a number, add one and write it back. Each call lets one thread do one step. */
+export type Racer = { step: number; seen: number | null };
+export type Race = { value: number; threads: [Racer, Racer]; holder: 0 | 1 | null; log: string[] };
+export const freshRace = (): Race => ({ value: 6, threads: [{ step: 0, seen: null }, { step: 0, seen: null }], holder: null, log: [] });
+export const raceSteps = (locked: boolean) => (locked ? ['take the lock', 'read', 'add one', 'write', 'open the lock'] : ['read', 'add one', 'write']);
+export function raceStep(r: Race, who: 0 | 1, locked: boolean): Race {
+  const steps = raceSteps(locked), me = r.threads[who], todo = steps[me.step], name = who ? 'Ben' : 'Ana';
+  if (!todo) return r;
+  if (todo === 'take the lock' && r.holder !== null) return { ...r, log: [...r.log, `${name} waits at the lock`] };
+  const seen = todo === 'read' ? r.value : todo === 'add one' ? me.seen! + 1 : me.seen;
+  const said = todo === 'read' ? `reads ${seen}` : todo === 'add one' ? `works out ${seen}` : todo === 'write' ? `writes ${seen}` : todo === 'take the lock' ? 'takes the lock' : 'opens the lock';
+  const threads = r.threads.map((t, i) => (i === who ? { step: t.step + 1, seen } : t)) as Race['threads'];
+  return { value: todo === 'write' ? seen! : r.value, threads, holder: todo === 'take the lock' ? who : todo === 'open the lock' ? null : r.holder, log: [...r.log, `${name} ${said}`] };
+}
+
+/** The drinks machine from lld/vending_machine.py, made smaller: one drink for 130, and always enough change. */
+export type Vend = { state: 'Waiting' | 'Paying' | 'Out of order'; credit: number; says: string; count: number };
+export const VEND_PRICE = 130;
+export const freshVend = (): Vend => ({ state: 'Waiting', credit: 0, count: 3, says: 'Good day. Water costs 130.' });
+export function vend(v: Vend, button: 'coin 100' | 'coin 50' | 'water' | 'cancel' | 'technician'): Vend {
+  const no = (says: string) => ({ ...v, says });
+  if (button === 'technician') return v.state === 'Out of order' ? { ...freshVend(), says: 'Repaired and filled up.' } : { ...v, state: 'Out of order', credit: 0, says: v.credit ? `The technician gives back ${v.credit} and closes the machine.` : 'The technician closes the machine.' };
+  if (v.state === 'Out of order') return no('Not now. In this state, no button does anything.');
+  if (button.startsWith('coin')) { const credit = v.credit + +button.slice(5); return { ...v, state: 'Paying', credit, says: `Credit: ${credit}.` }; }
+  if (v.state === 'Waiting') return no(button === 'cancel' ? 'There is nothing to cancel.' : 'Please insert a coin first.');
+  if (button === 'cancel') return { ...v, state: 'Waiting', credit: 0, says: `Here are your ${v.credit} back.` };
+  if (!v.count) return no('Sold out. Your money is still here.');
+  if (v.credit < VEND_PRICE) return no(`${VEND_PRICE - v.credit} more, please.`);
+  return { state: 'Waiting', credit: 0, count: v.count - 1, says: `Here is your water${v.credit > VEND_PRICE ? `, and ${v.credit - VEND_PRICE} change` : ''}.` };
+}
+
+/** Dice that fall the same way every time. */
+const seeded = (a: number) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
+/** Three lifts in a house with ten floors, moved exactly like lld/elevator.py. Both rules get the same passengers. */
+export const LIFT_RULES = ['Nearest', 'On the way'] as const;
+export const FLOORS = 10;
+export type LiftFrame = { at: number[]; open: boolean[]; riding: number[]; waiting: number[]; served: number; wait: number };
+export function runLifts(rule: (typeof LIFT_RULES)[number], busy: number, ticks = 240): LiftFrame[] {
+  type Person = { from: number; to: number; born: number; lift: number; way: number };
+  const dice = seeded(11), lifts = [0, 4, 9].map((floor) => ({ floor, way: 0, stops: new Set<number>(), riders: [] as Person[] }));
+  let waiting: Person[] = [], served = 0, waited = 0;
+  const frames: LiftFrame[] = [];
+  for (let t = 0; t < ticks; t++) {
+    // The dice are thrown in every tick, so the passengers do not depend on the rule.
+    const comes = dice() < busy / 100, a = dice(), b = dice(), low = dice() < 0.35;
+    if (comes) {
+      const from = low ? 0 : Math.floor(a * FLOORS), to = (from + 1 + Math.floor(b * (FLOORS - 1))) % FLOORS, way = Math.sign(to - from);
+      const cost = lifts.map((l) => { const d = Math.abs(l.floor - from); return rule === 'Nearest' || !l.way ? d : (from - l.floor) * l.way >= 0 && l.way === way ? d + l.stops.size : d + FLOORS + l.stops.size; });
+      const lift = cost.indexOf(Math.min(...cost)); lifts[lift].stops.add(from); waiting.push({ from, to, born: t, lift, way });
+    }
+    const open = lifts.map((l, i) => {
+      if (l.stops.delete(l.floor)) {
+        l.riders = l.riders.filter((p) => p.to !== l.floor);
+        const inn = waiting.filter((p) => p.lift === i && p.from === l.floor); waiting = waiting.filter((p) => !inn.includes(p));
+        for (const p of inn) { l.riders.push(p); l.stops.add(p.to); served++; waited += t - p.born; }
+        return true;
+      }
+      if (!l.stops.size) { l.way = 0; return false; }
+      const above = [...l.stops].some((s) => s > l.floor), below = [...l.stops].some((s) => s < l.floor);
+      if (!(l.way > 0 ? above : l.way < 0 ? below : false)) l.way = above ? 1 : -1;
+      l.floor += l.way; return false;
+    });
+    frames.push({ at: lifts.map((l) => l.floor), open, riding: lifts.map((l) => l.riders.length), waiting: Array.from({ length: FLOORS }, (_, f) => waiting.filter((p) => p.from === f).length), served, wait: served ? waited / served : 0 });
+  }
+  return frames;
 }

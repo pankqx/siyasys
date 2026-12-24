@@ -1,0 +1,122 @@
+---
+minutes: 12
+idea: "A machine that takes your money must never do half a job. Either you get the drink and the right change, or everything stays as it was."
+recap:
+  - "Three states: waiting, paying, out of order. What a button does depends on the state."
+  - "First check everything that can go wrong. Then change everything together."
+  - "Giving change is a small puzzle: taking the largest coin first can fail, although there is a solution."
+  - "The coins just inserted may be used for change."
+quiz:
+  - q: "The box has one 50 and three 20s. You owe 60. What does 'always take the largest coin' do?"
+    options:
+      - "It takes the 50, still needs 10 and gets stuck, although 3 × 20 would work"
+      - "It finds 3 × 20"
+      - "It gives 50 and 20"
+    why: "Greed works with a full box and usual coins. With an empty box, you have to look at more possibilities."
+  - q: "In which order does the machine work when somebody chooses a drink?"
+    options:
+      - "Check drink, money and change first, and only then change anything"
+      - "Drop the drink, then look for change"
+      - "Take the money, then check whether the drink is there"
+    why: "If all checks come before the first change, no mistake can leave a half-finished purchase behind."
+  - q: "Why does the base class State forbid everything?"
+    options:
+      - "A forgotten case then means 'not now', and not a free drink"
+      - "Because base classes must be empty"
+      - "To save lines"
+    why: "Safe by default. Each state opens only what it really allows."
+---
+
+You put in a coin. The machine hums. Nothing comes. You press "cancel", and nothing comes either. You have just met a program in which somebody forgot a **state**.
+
+Vending machines are the classic for state machines, because everybody knows them, and because money is involved. Money forgives no half-finished steps.
+
+## 1. Ask first
+
+**It must:** take coins, give out drinks, give change, return money on "cancel".
+
+**Rules:** no drink without enough money. No sale if the change is not possible. Money and stock are always right.
+
+**Not now:** cards, temperature, notes.
+
+## 2. The states
+
+Draw **before** you write. Every circle a state, every arrow a button:
+
+<Sim name="vending" />
+
+Three states are enough. "Out of order" is set by the technician. Some draw a state "giving out the drink". You need it if the motor takes time and somebody could press a button in the meantime. We leave it out and say so.
+
+<Classes d={`
+Machine 0,0 "insert(coin); choose(code); cancel()"
+State 1,0 "insert; choose; cancel" interface
+Slot 0,1 "name; price; count"
+Waiting 1,1 "takes coins"
+Paying 1,2 "sells, returns"
+OutOfOrder 2,1 "nothing at all"
+Machine has State "one"
+Machine has Slot "many"
+Waiting is State
+OutOfOrder is State
+Paying is Waiting
+`} caption="Paying inherits from Waiting, because it takes coins in exactly the same way." />
+
+## 3. The machine
+
+<CodeFrom file="lld/vending_machine.py" region="machine" />
+
+It decides almost nothing. It keeps the things (slots, box, inserted money) and passes each button on to its state. The state answers with **the next state**.
+
+## 4. The states in code
+
+<CodeFrom file="lld/vending_machine.py" region="states" />
+
+Look at `Paying.choose`. It has two halves with a clear border:
+
+1. **Questions.** Is the drink there? Is there enough money? Is change possible? Each can end with an error, and **nothing has been touched yet**.
+2. **Changes.** From here on, nothing can go wrong. Stock, box and credit change together.
+
+Remember this shape. It is the small sister of a [transaction](/learn/databases/transactions): all or nothing, without a database.
+
+## 5. The puzzle with the change
+
+What is the best way to give 80 cents? The obvious method: always take the largest coin that fits. 50, 20, 10. Done.
+
+But the box is not endlessly full. If there are one 50 and three 20s and you owe **60**, greed takes the 50, needs another 10, and has none. "Sorry, no change." Yet 20 + 20 + 20 was there all along!
+
+<CodeFrom file="lld/vending_machine.py" region="cash" />
+
+`best[total]` means: the fewest coins with which I can give this total. For each coin in the box, you ask: does it make something new possible, or something known shorter? This is **dynamic programming**: solve the small sums first and build the large ones out of them.
+
+The loop runs from **above**. If it ran from below, a single coin could be used twice in the same round, and the machine would invent money.
+
+With a few hundred cents and a few hundred coins, this takes a moment that nobody notices. That is enough. Say so, and do not optimise further.
+
+And one more subtle thing: `together = machine.box + machine.paid`. The coins that you have **just** inserted may be used for the change. Without this, a machine with an empty box could never sell anything.
+
+## 6. Now something changes
+
+**"Card payment."** A new state `Charging`, because the bank takes seconds. Meanwhile, no coins and no choice. The answer comes as an event: accepted or declined. What if none comes? Then read about the [cash machine](/learn/low-level-design/cash-machine), which has exactly this problem.
+
+**"Water is cheaper on hot days."** Price as a strategy.
+
+**"Tell the driver when something runs out."** An observer on the stock.
+
+**"The drink gets stuck."** A sensor reports: nothing has fallen. So the sale is only finished **after** the sensor. Until then, the money belongs to the customer. Here you really need the state "giving out".
+
+<Note kind="real" title="States in real shops">
+An online order is also a vending machine: `new → paid → sent → delivered`, plus `cancelled`, `refunded`, `lost`. The arrows are drawn by whole teams, and the most expensive meetings are about those that are missing. "What happens if the parcel comes back after the refund?"
+</Note>
+
+<Fold title="Practice: power failure">
+The electricity fails exactly between `slot.count -= 1` and the dropping of the drink. What is wrong afterwards, and what can be done?
+
+Everything in memory is gone anyway, so a real machine writes to a small permanent store. Then there are two possible orders:
+
+- **Write first, then drop.** After the failure, the customer has no drink, although the machine believes so. The customer has lost.
+- **Drop first, then write.** The customer has a drink, and the machine still shows the credit. The operator has lost.
+
+With one **physical** action and one **written** note, you cannot make both happen at exactly the same time. This is the same truth as in the [lesson on delivery](/learn/async/delivery-guarantees). The way out is also the same: write "I'm about to drop A1", drop, write "done". After the restart, a note without "done" means: **unclear**. The machine then asks its sensor, or goes out of order and calls a person.
+
+What does this teach you? Even a drinks machine has the difficult questions of distributed systems. The world outside is always another computer.
+</Fold>

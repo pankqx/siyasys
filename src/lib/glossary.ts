@@ -1,6 +1,19 @@
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 /** Term, plain meaning, and the lesson that teaches it (if there is one). */
 export const TERMS: [string, string, string?][] = ([
+  ['Class diagram', 'A drawing of classes as boxes, with lines that show who has, uses or is a kind of whom.', 'low-level-design/relationships'],
+  ['Composition', 'Building an object out of parts that can be exchanged, instead of inheriting from an ancestor.', 'low-level-design/relationships'],
+  ['Deadlock', 'Two threads that each hold what the other one needs, so both wait for ever.', 'low-level-design/threads-and-locks'],
+  ['Decorator', 'An object that looks like another one, has it inside, and adds something.', 'low-level-design/wrapping-objects'],
+  ['Dependency injection', 'Handing an object the helpers it needs, instead of letting it create them.', 'low-level-design/testable-code'],
+  ['Encapsulation', 'Hiding the inside of an object, so that it can only be changed through methods that keep its rules.', 'low-level-design/classes-and-objects'],
+  ['Factory', 'The one place that knows which class belongs to which name.', 'low-level-design/creating-objects'],
+  ['Low-level design', 'Deciding which classes are inside one program and what each one is responsible for.', 'low-level-design/what-is-low-level-design'],
+  ['Observer', 'A pattern in which an object tells a list of listeners that something has happened.', 'low-level-design/observer-and-command'],
+  ['Race condition', 'A mistake that appears only when two things happen in an unlucky order.', 'low-level-design/threads-and-locks'],
+  ['SOLID', 'Five principles for classes that are easy to change.', 'low-level-design/solid'],
+  ['State machine', 'A thing that is always in exactly one state, with fixed arrows to the next ones.', 'low-level-design/strategy-and-state'],
+  ['Strategy', 'A rule behind a contract, so that it can be exchanged without touching the rest.', 'low-level-design/strategy-and-state'],
   ['ACID', 'Four promises a database transaction makes: all or nothing, rules kept, no interference from others, and saved for good.', 'databases/transactions'],
   ['API', 'The agreed way one program asks another for something.', 'apis/api-basics'],
   ['API gateway', 'A single front door for many services that handles sign-in, limits and routing.', 'scaling/reverse-proxy-and-gateway'],

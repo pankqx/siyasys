@@ -1,0 +1,124 @@
+---
+minutes: 11
+idea: "A class is a small office with a counter. You may ask for things there, but nobody climbs over the counter to rummage in the drawers."
+recap:
+  - "A class keeps data and the rules for this data together."
+  - "Nobody outside may change the inside directly. They ask, and the object says yes or no."
+  - "An object must be valid from its first moment to its last."
+  - "Use a frozen dataclass for values such as money, and an Enum for a fixed list of choices."
+quiz:
+  - q: "Why does Account have a method withdraw, and not simply a number that everyone may change?"
+    options:
+      - "So that the rule 'never below zero' is checked in one place, whoever is asking"
+      - "Because methods are faster"
+      - "Because Python does not allow numbers in a class"
+    why: "If ten places change the number, ten places must remember the rule. One will forget."
+  - q: "What is true about the underscore in self._cents?"
+    options:
+      - "It is a request to other programmers. Python does not lock anything"
+      - "Python throws an error if somebody reads it"
+      - "It makes the value encrypted"
+    why: "Python relies on agreement. The underscore says: this is inside, and it may change tomorrow without warning."
+  - q: "Two Money objects both contain 500 cents in EUR. Are they equal?"
+    options:
+      - "Yes, because Money is a value and only its content counts"
+      - "No, two objects are never equal"
+      - "Only if they were created at the same time"
+    why: "With a dataclass, equality compares the content. That suits values. Two bank accounts with the same balance, on the other hand, are still two accounts."
+---
+
+At the post office, there is a counter. You say: "I would like to send this parcel." The person behind it weighs it, looks up the price, puts a stamp on it. You never go behind the counter and take the stamps out of the drawer yourself.
+
+That is not unfriendliness. If everybody could reach into the drawer, the till would be wrong every evening, and nobody would know why. A good class works exactly like that.
+
+## Data without protection
+
+```python
+account = {"owner": "Ana", "cents": 500}
+
+account["cents"] -= 800        # minus 300. Nobody complains.
+account["cent"] = 100          # a typing mistake. Nobody complains.
+```
+
+A dictionary is a drawer in the open street. Every line in the program may do anything. When the balance is wrong one day, there are 80 possible places.
+
+## Data with a counter
+
+<CodeFrom file="lld/basics.py" region="account" />
+
+Three things have happened here.
+
+**The rule has a home.** "Never below zero" stands in one place. Whoever wants to take money out has to go past it.
+
+**The inside is hidden.** This is called **encapsulation**. The underscore in `_cents` says: please do not touch. Python does not enforce it, it is an agreement among adults. With `@property`, everybody can **read** the balance, but `account.cents = 7` fails.
+
+**There is no bad moment.** From the first line on, the account has a valid balance. You never need to call a second method such as `init_balance()`, which somebody will forget. This is the best question for every class: *can an object exist that breaks the rules?* If so, close the gap in the constructor.
+
+## Tell, don't ask
+
+Look at the difference:
+
+```python
+# asks, and then decides outside
+if account.cents >= 800:
+    account.take(800)
+
+# tells, and the account decides
+account.withdraw(800)
+```
+
+In the first version, the rule lives with the caller. The next caller will write it a little differently. In the second, the object that has the data also makes the decision. This simple sentence, "**tell, don't ask**", leads to better classes than any thick book.
+
+## Things and values
+
+There are two very different kinds of objects.
+
+- **Things** have an identity. Two accounts with 5.00 each are two accounts. They change over time.
+- **Values** are only their content. One 5 euro amount is as good as another. They never change. "5 euros" does not become 6 euros. You take a different value.
+
+For values, Python has a wonderful tool:
+
+<CodeFrom file="lld/basics.py" region="values" />
+
+`@dataclass` writes the constructor and the comparison for you, and `frozen=True` forbids changes. So you can hand a `Money` to anybody without fear that it comes back different.
+
+`Enum` is for a fixed list. `Size.SMALL` instead of `"small"`. Whoever writes `Size.SMAL` gets an error at once. With the text `"smal"`, the mistake would sit there quietly for months.
+
+<Note kind="trap" title="Money as a decimal number">
+In Python, `0.1 + 0.2` gives `0.30000000000000004`. Computers store such numbers in base two, and one tenth has no exact form there. So count money in whole **cents**, or use the `Decimal` type. In an interview, this small choice shows that you have worked with real money.
+</Note>
+
+## When you do not need a class
+
+Python is not Java. A function may simply stand in a file. You need a class if there is **data that lives longer than one call, together with rules for it**. If your class has only one method besides `__init__`, it probably wants to be a function.
+
+```python
+class TaxCalculator:            # too much ceremony
+    def calculate(self, cents): return cents * 19 // 100
+
+def tax(cents): return cents * 19 // 100      # enough
+```
+
+<Fold title="Practice: a thermostat">
+Write a class for a heating thermostat. The wanted temperature must lie between 5 and 30 degrees. If the window is open, the heating is always off. Which rule belongs where?
+
+```python
+class Thermostat:
+    def __init__(self, wanted: float = 20):
+        self._window_open = False
+        self.set(wanted)                 # the same check from the first moment
+
+    def set(self, wanted: float) -> None:
+        if not 5 <= wanted <= 30:
+            raise ValueError("between 5 and 30, please")
+        self._wanted = wanted
+
+    def window(self, is_open: bool) -> None:
+        self._window_open = is_open
+
+    def heats(self, room: float) -> bool:
+        return not self._window_open and room < self._wanted
+```
+
+Two details are worth noting. The constructor calls `set`, so the check exists only once and there is no way around it. And `heats` is **asked** each time instead of being stored in a field `self._on`. Everything you can calculate, you do not need to store, and what is not stored cannot be out of date.
+</Fold>

@@ -1,0 +1,137 @@
+---
+minutes: 11
+idea: "They do not want to see all your classes. They want to watch how you think, name things, and stay calm when a new wish arrives."
+recap:
+  - "Five minutes for questions, five for classes and rules, twenty-five for code, ten for a change and tests."
+  - "Write the main path first and let it run. Everything else hangs on it."
+  - "Say your decisions aloud: one sentence on what you chose, and one on what it costs."
+  - "Leave the place open where change is likely, and nothing else."
+quiz:
+  - q: "The task is 'Design a parking lot'. What is a good first sentence?"
+    options:
+      - "Are there different sizes of vehicles, and how is the price calculated?"
+      - "I'll begin with an abstract VehicleFactory"
+      - "Which database do we use?"
+    why: "The task is vague on purpose. Two or three questions decide which classes you need at all."
+  - q: "After 20 minutes you have eleven classes, and nothing runs yet. What do you do?"
+    options:
+      - "Say it, set aside the extras, and make one car drive in and out"
+      - "Write on faster, it will come together at the end"
+      - "Add comments that explain the plan"
+    why: "One path that runs can be shown, tested and extended. Eleven empty classes cannot."
+  - q: "The interviewer asks: 'And if there are two entrances?' What is this usually about?"
+    options:
+      - "Threads: two cars must not get the same spot"
+      - "The price"
+      - "The user interface"
+    why: "'Several at the same time' is the classic follow-up question. Look and take have to be one step."
+---
+
+A driving test does not check whether you know all the roads. It checks whether you look in the mirror, keep calm, and say "oh, a cyclist" **before** something happens.
+
+A low-level design interview is similar. There are two common forms:
+
+- **At the board, 45 minutes.** Classes, connections, important methods. Some of it in code.
+- **Machine coding, 60 to 90 minutes.** Alone at the computer. At the end, it must **run**. Then you talk about it.
+
+The method is the same for both.
+
+## What is really judged
+
+1. **Do you clarify** what is to be built, before you build it?
+2. **Do the classes fit** the task? Does each rule have one home?
+3. **Is it readable?** Names, short methods, no tricks.
+4. **Can it be changed?** They will ask for something new, and watch how much you have to touch.
+5. **Do you think of trouble?** Full, empty, twice, at the same time.
+
+You can see what is **not** on the list: the number of patterns.
+
+## The 45 minutes
+
+| Time | What you do |
+|---|---|
+| 0 to 5 | **Ask.** What must it do? What is left out? Write down four sentences. |
+| 5 to 10 | **Nouns and rules.** Say aloud who owns which rule. Draw five boxes. |
+| 10 to 30 | **Main path in code.** From outside to inside: first the method that somebody calls. |
+| 30 to 38 | **Change and trouble.** The new wish, edges, two at once. |
+| 38 to 45 | **Tests and looking back.** Three tests, and one sentence on what you would do next. |
+
+For 90 minutes of machine coding, multiply by two, but let the first path run after 30 minutes.
+
+## Begin from outside
+
+Write first how somebody **uses** your program:
+
+```python
+lot = ParkingLot(spots, Hourly(…), clock)
+ticket = lot.enter(Vehicle("AB 123", Size.CAR))
+price  = lot.leave(ticket.id)
+```
+
+Three lines, and you know which classes and methods you need. Show this to the interviewer. If you have misunderstood something, you learn it now, and not after 40 minutes.
+
+## Sentences that help
+
+- "I'll assume one building with several floors. Is that all right?"
+- "The rule 'one car for each spot' lives here, because this class knows all the spots."
+- "Prices change often, so I'm putting them behind a contract. For the sizes, an enum is enough."
+- "I'm leaving out payment and will only return an amount."
+- "This is not safe with two threads yet. I'll come back to it." (And then do.)
+
+## Where do you leave the door open?
+
+A good design is **not** flexible everywhere. It is flexible in one or two places, where change is likely, and simple everywhere else. For most tasks, it is the same few:
+
+| Task | Place where change will come |
+|---|---|
+| Parking lot | price, choice of spot |
+| Lift | which lift comes |
+| Vending machine, cash machine | states |
+| Bill splitting | kind of split |
+| Board game | rules for moves |
+| Logger | targets and formats |
+
+If you recognise this place in the first ten minutes, the follow-up question will only make you smile.
+
+<Note kind="trap" title="Five typical ways to fail">
+**Silence** for ten minutes. **`Vehicle`, `Car`, `Bus`, `Truck`, `Motorbike`** as five classes, all of them empty: if they do not behave differently, one field is enough. **A `Manager`** that does everything. **Memorised code** that breaks with the first question. And **getters and setters** for every field, so that in the end everyone can change everything after all.
+</Note>
+
+## Practise like this
+
+For each of the ten designs that follow:
+
+1. Read only the **title** and "Ask first".
+2. Take 45 minutes and write it yourself, so that one path runs.
+3. Then read on, and compare. Not "is it the same?", but "**where is mine better or worse if something changes?**"
+4. A week later, once again without looking.
+
+The code is in the repository, and `python -m unittest test_lld` runs all tests. Break something on purpose, and see which test notices.
+
+On the [interview page](/interview), there are also mock interviews for low-level design, with a clock, answers to your questions, and the follow-up questions that really come.
+
+<Fold title="Practice: the first ten minutes">
+"Design a library." Set a timer to ten minutes, and write down questions, classes and rules. Then compare.
+
+**Questions.** One branch or several? Several copies of a book? For how long is it lent? Can you reserve? Fines?
+
+**Left out, said aloud:** purchase of new books, staff rights, sending emails.
+
+**Use from outside:**
+
+```python
+loan = library.borrow(member_id, isbn)
+fine = library.give_back(copy_id)
+library.reserve(member_id, isbn)
+```
+
+**Rules and owners:**
+
+- At most five loans for each member, none if there are debts: `Library`, in `borrow`.
+- A copy is lent to only one person: `Library`, because it has the table of open loans.
+- Whoever reserved first gets it first: a queue for each book. Not for each copy!
+
+**Open place:** the fine. Tomorrow, children pay nothing. So `Fine` as a strategy, like the prices of the car park.
+
+**The question that will come:** "A copy is returned, and two people have reserved it." The first in the queue gets it for three days, and after that the next one. So a returned copy is not simply free. It is `held for Ana until Friday`. A **state** you would not have noticed without the question.
+</Fold>

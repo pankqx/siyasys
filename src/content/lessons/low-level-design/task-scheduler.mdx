@@ -1,0 +1,131 @@
+---
+minutes: 12
+idea: "An alarm clock for thousands of alarms. The trick: you only need to watch the next one."
+recap:
+  - "A heap keeps the task that is due next on top."
+  - "A worker sleeps exactly until the next task is due, or until somebody wakes it because an earlier one has arrived."
+  - "Tasks run outside the lock. Otherwise one slow task holds up everybody."
+  - "One task's error must not end the thread."
+quiz:
+  - q: "A worker sleeps until 12:00. At 11:00, a task for 11:05 arrives. What has to happen?"
+    options:
+      - "The worker is woken, looks again, and now sleeps until 11:05"
+      - "The new task waits until 12:00"
+      - "A new thread is started for each task"
+    why: "That is why it does not wait with sleep but at a condition that others can use to wake it."
+  - q: "Why does cancel only set a mark instead of removing the task?"
+    options:
+      - "Searching in the middle of a heap is slow. When it reaches the top, it is simply thrown away"
+      - "Because tasks cannot be removed in Python"
+      - "So that it still runs once"
+    why: "Marking takes one step. This is called lazy deletion and works well with every heap."
+  - q: "Why does task.work() run outside the lock?"
+    options:
+      - "Inside it, nobody could add tasks or start others for as long as it runs"
+      - "Because functions are not allowed in locks"
+      - "So that it runs twice"
+    why: "The lock protects the heap and not the work. The work belongs to one thread alone anyway."
+---
+
+A nurse on the night shift has 40 patients with medicine at different times. They do not check all 40 every minute. They have a sorted pile of cards. On top is the next one: "2:15, room 7". Until then, they can drink tea. Unless somebody brings a new card with "1:50".
+
+This is the last design in this part, and it needs everything: a good data structure, threads, waiting properly, and errors.
+
+## 1. Ask first
+
+**It must:** run something once in x seconds, or again and again every x seconds, and cancel it.
+
+**How well?** As punctual as possible. A slow task should not hold up the others. An error must not bring anything else down.
+
+**Not now:** surviving a restart, several machines. (For that, there is the [large version](/learn/building-blocks/job-scheduler).)
+
+## 2. The parts
+
+<Classes d={`
+Scheduler 0,0 "after(seconds, work, every); cancel(task); stop()"
+Task 1,0 "due; work; every; cancelled"
+Worker 0,1 "a thread; sleeps, takes, runs"
+Scheduler has Task "a heap"
+Scheduler has Worker "a few"
+`} caption="Two classes and a few threads. The difficulty is not in the number of boxes but in the waiting." />
+
+A task is a [command](/learn/low-level-design/observer-and-command): an action on a piece of paper that somebody carries out later.
+
+## 3. The code
+
+<CodeFrom file="lld/scheduler.py" region="scheduler" />
+
+Go through it slowly. Nearly every line has a reason.
+
+**The heap.** `heapq` keeps the smallest on top. Adding and taking away costs about 20 steps with a million tasks. `Task` is sorted by `due`, and if two are due at the same time, by `number`: first come, first served. Without the number, Python would try to compare two functions, and fail.
+
+**Sleeping properly.** This is the heart. The worker looks at the top card:
+
+- Nothing there? Wait until somebody calls.
+- Due in 40 seconds? Wait **at most** 40 seconds, or until somebody calls.
+- Due now? Take it.
+
+With `time.sleep(40)` instead, nobody could wake it, and an earlier task would come too late. And with a short sleep in a loop ("look every 10 milliseconds"), the computer would never rest. `Condition.wait(seconds)` is exactly right: wake me at the latest then.
+
+**Every time it wakes, it looks from the beginning.** That is why the `while` is there. In the meantime, another worker may have taken the card.
+
+**`task.work()` outside the lock.** If a backup runs for an hour, only **one** worker is busy. Everything else carries on.
+
+**The `except`.** Without it, the first error ends the thread, and silently! With two workers, after two errors, nothing would run any more, and nobody would know why. So: report the error, and carry on.
+
+## 4. Again and again
+
+"Every 10 seconds" has two meanings. Ask!
+
+- **Fixed rhythm.** 12:00:00, 12:00:10, 12:00:20. Our version: `task.due + task.every`.
+- **Fixed pause.** 10 seconds after the **end** of the last run: `now + every`.
+
+With the rhythm: what if a run takes 35 seconds? Three dates have been missed. If you make up for all of them, they come in a rush, just when the system is under strain anyway. With `max(…, now)`, it runs once immediately and then goes on from there.
+
+A repeated task also returns to the heap only **after** its run. So it never runs twice at the same time. Whether that is wanted is another good question.
+
+<Note kind="trap" title="Which clock?">
+The code uses `time.monotonic()` and not `time.time()`. The ordinary clock can jump: the computer adjusts it, or somebody changes it. If it jumps back an hour, nothing runs for an hour. The monotonic clock only knows forwards. More about this in the lesson on [time and clocks](/learn/distributed/time-and-clocks). (For "every day at 3 in the morning", you need the ordinary one after all, along with time zones and the night when 2:30 comes twice.)
+</Note>
+
+## 5. Now something changes
+
+**"Important tasks first."** Sorting by `(due, priority, number)` helps only if both are due at the same moment. If all workers are busy and 500 tasks are due, you need a second heap: first by time (what is due?), then by importance (which of these first?).
+
+**"At most three downloads at the same time."** Do not solve this in the scheduler. The task takes a semaphore, or downloads get a scheduler with three workers. Keep the common part simple.
+
+**"B only after A."** Now it is a graph and no longer a list. Each task counts how many it is still waiting for. When A is finished, B's counter goes down, and at zero B goes into the heap. That is how build tools and [data pipelines](/learn/ai-and-data/data-pipelines) work.
+
+**"It must survive a restart."** Then the tasks go into a database, and `due` becomes an index. "Take the next" becomes `SELECT … FOR UPDATE SKIP LOCKED`. And if a worker dies in the middle of it, somebody has to notice. You have arrived at high-level design again.
+
+## Looking back at this part
+
+Ten designs, and always the same few ideas:
+
+- **Each rule has one owner,** and it is the one with the knowledge.
+- **First check, then change.** All or nothing.
+- **What changes often stands behind a contract.** Everything else is simple.
+- **Time, chance and foreign systems come from outside.**
+- **Look and take are one step.**
+
+If you have these five in your fingers, you can also design things that are in no list. And you will notice something: they are the same five that held up the large systems. A good house and a good city are not so different.
+
+<Fold title="Practice: 'cancel' in the middle of running">
+Somebody calls `cancel(task)` while it is running. What happens in our version, and what would you want?
+
+It runs to the end. If it repeats, it does not come again, because after the run the mark is checked. In Python, you cannot stop a thread from outside, and that is **good**: it might be in the middle of writing a file or holding a lock.
+
+If a long task should be stoppable, it has to **cooperate**. It gets a flag and looks at it now and then:
+
+```python
+def backup(stop: threading.Event):
+    for file in files:
+        if stop.is_set():
+            return                      # here, nothing is half finished
+        copy(file)
+```
+
+The task itself knows best where a stop does no harm. This is called **cooperative cancelling**, and you will find it everywhere: `asyncio`, Go's `context`, and also `stop()` in our scheduler, which waits politely with `join()` until the last one has finished.
+
+There is still a small gap: `stop()` waits **without limit**. If a task hangs, the program never ends. A `stop(seconds)` that gives up and says how many are still running would be honest. Add it, with a test. Then you have improved a program that you did not write, and that is what most of your professional life will consist of.
+</Fold>

@@ -6,6 +6,8 @@ import Scene from '../../../components/Scene.astro';
 import Sim from '../../../components/Sim.astro';
 import Note from '../../../components/Note.astro';
 import Fold from '../../../components/Fold.astro';
+import CodeFrom from '../../../components/CodeFrom.astro';
+import Classes from '../../../components/Classes.astro';
 import Table from '../../../components/Table.astro';
 import Quiz, { type Item } from '../../../components/Quiz.tsx';
 import { ALL } from '../../../lib/syllabus.ts';
@@ -50,7 +52,7 @@ const pal = PALETTES[l.pi];
         </details>
       </nav>
       <div class="prose">
-        <Content components={{ Scene, Sim, Note, Fold, table: Table }} />
+        <Content components={{ CodeFrom, Classes, Scene, Sim, Note, Fold, table: Table }} />
         <section class="recap"><h2>Remember this</h2><ul>{d.recap.map((r) => <li>{r}</li>)}</ul></section>
         {ask && <section class="asked" id="asked"><h2>If you are asked in an interview</h2><p class="q">“{ask.ask}”</p><p>Answer it aloud first. Then compare.</p><Fold title="One strong answer"><p>{ask.say}</p></Fold><p><a href="/interview">More questions, plans and mock interviews</a></p></section>}
         <Quiz client:visible id={l.id} items={items} />
