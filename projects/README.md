@@ -1,13 +1,13 @@
 # The SIYASYS projects
 
-Four small systems in Python. Build them, break them, and repair them. The guide to each one is on the website under **Projects**, and its text is in `src/content/projects`.
+Four small systems in Python. Build them, break them, and repair them. The guide to each one is on the website under [Projects](https://siyasys.vercel.app/projects/), and its text is in `src/content/projects`.
 
 | Folder | What it is | Attacks |
 |---|---|---|
-| `url_shortener` | Short links with click counts | `hot-link`, `slow-cache`, `crash` |
-| `chat` | Chat over several servers | `two-servers`, `crash`, `slow-phone` |
-| `news_feed` | A home feed with stars | `star`, `read`, `scroll`, `crash` |
-| `ticket_booking` | Seats, payments, a waiting room | `race`, `pairs`, `bank`, `rush` |
+| [`url_shortener`](https://siyasys.vercel.app/projects/url-shortener/) | Short links with click counts | `hot-link`, `slow-cache`, `crash` |
+| [`chat`](https://siyasys.vercel.app/projects/chat/) | Chat over several servers | `two-servers`, `crash`, `slow-phone` |
+| [`news_feed`](https://siyasys.vercel.app/projects/news-feed/) | A home feed with stars | `star`, `read`, `scroll`, `crash` |
+| [`ticket_booking`](https://siyasys.vercel.app/projects/ticket-booking/) | Seats, payments, a waiting room | `race`, `pairs`, `bank`, `rush` |
 
 ```bash
 docker compose up -d
