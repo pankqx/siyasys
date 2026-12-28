@@ -1,0 +1,82 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:02.254
+What do you do when your data no
+
+2
+00:00:02.254 --> 00:00:04.030
+longer fits on one machine?
+
+3
+00:00:05.180 --> 00:00:06.567
+This is Siya Sys.
+
+4
+00:00:06.947 --> 00:00:09.841
+Learn system design from zero, for free.
+
+5
+00:00:10.891 --> 00:00:12.355
+You split the rows.
+
+6
+00:00:12.735 --> 00:00:14.667
+Each piece, called a shard,
+
+7
+00:00:14.667 --> 00:00:16.456
+lives on its own machine.
+
+8
+00:00:17.306 --> 00:00:19.744
+A rule picks the shard for each user.
+
+9
+00:00:20.124 --> 00:00:22.791
+A common one: hash the user's I D,
+
+10
+00:00:22.791 --> 00:00:24.752
+and take it modulo three.
+
+11
+00:00:25.602 --> 00:00:27.362
+Now three machines share the
+
+12
+00:00:27.362 --> 00:00:28.809
+storage and the writes.
+
+13
+00:00:29.189 --> 00:00:30.410
+Need more room?
+
+14
+00:00:30.790 --> 00:00:32.085
+Add more shards.
+
+15
+00:00:32.935 --> 00:00:34.701
+Copies protect your data.
+
+16
+00:00:35.081 --> 00:00:36.285
+Shards split it.
+
+17
+00:00:38.035 --> 00:00:39.370
+Thanks for watching!
+
+18
+00:00:39.750 --> 00:00:42.175
+Learn system design from zero,
+
+19
+00:00:42.175 --> 00:00:43.954
+for free, on Siya Sys.
+
+20
+00:00:44.334 --> 00:00:46.295
+The link is in the description.
+

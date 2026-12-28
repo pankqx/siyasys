@@ -1,0 +1,19 @@
+Sharding, explained | System design explained simply
+
+Your database is full. You have bought the biggest machine there is, and it still can't keep up with all the writes. Copies won't help, because every copy holds everything. You need to split the data itself.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "Partitioning and sharding": https://siyasys.vercel.app/learn/scaling-data/partitioning/
+
+Chapters
+0:00 Intro
+0:47 1 · Too big for one
+1:07 2 · Split the rows
+1:26 3 · Range sharding
+2:02 4 · Hash sharding
+2:34 5 · The shard key
+3:06 6 · What gets harder
+3:40 Recap
+4:03 Quick check
+
+#systemdesign #sharding #database #softwareengineering #programming

@@ -14,3 +14,5 @@ To watch on GitHub: open a video file, then use the download button (or "View ra
 | 01 | Load balancers | [long](01-load-balancers/load-balancers-long.mp4) | [short](01-load-balancers/load-balancers-short.mp4) | [thumbnail](01-load-balancers/load-balancers-thumbnail.jpg) |
 | 02 | Caching, explained | [long](02-caching/caching-long.mp4) | [short](02-caching/caching-short.mp4) | [thumbnail](02-caching/caching-thumbnail.jpg) |
 | 03 | CDNs, explained | [long](03-cdn/cdn-long.mp4) | [short](03-cdn/cdn-short.mp4) | [thumbnail](03-cdn/cdn-thumbnail.jpg) |
+| 04 | Database replication | [long](04-replication/replication-long.mp4) | [short](04-replication/replication-short.mp4) | [thumbnail](04-replication/replication-thumbnail.jpg) |
+| 05 | Sharding, explained | [long](05-sharding/sharding-long.mp4) | [short](05-sharding/sharding-short.mp4) | [thumbnail](05-sharding/sharding-thumbnail.jpg) |

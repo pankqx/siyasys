@@ -1,0 +1,346 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:01.618
+Your database is full.
+
+2
+00:00:01.998 --> 00:00:04.614
+You have bought the biggest machine there is, and it
+
+3
+00:00:04.614 --> 00:00:06.627
+still can't keep up with all the writes.
+
+4
+00:00:07.006 --> 00:00:10.312
+Copies won't help, because every copy holds everything.
+
+5
+00:00:10.692 --> 00:00:12.513
+You need to split the data itself.
+
+6
+00:00:13.663 --> 00:00:17.235
+Welcome to Siya Sys, where you learn system design, from
+
+7
+00:00:17.235 --> 00:00:20.233
+your first server to a billion users, for free.
+
+8
+00:00:20.613 --> 00:00:22.401
+The link is in the description.
+
+9
+00:00:23.651 --> 00:00:27.837
+Every lesson has a picture that moves, and a simulator you can break,
+
+10
+00:00:27.837 --> 00:00:31.053
+so you see each idea working, not just read about it.
+
+11
+00:00:32.403 --> 00:00:34.685
+In this video: Sharding, explained.
+
+12
+00:00:35.065 --> 00:00:36.583
+Here is what you will learn.
+
+13
+00:00:37.433 --> 00:00:38.570
+What sharding is.
+
+14
+00:00:38.950 --> 00:00:41.055
+Range sharding, and hash sharding.
+
+15
+00:00:41.435 --> 00:00:43.078
+How to pick a good shard key.
+
+16
+00:00:43.458 --> 00:00:45.333
+And what gets harder once you shard.
+
+17
+00:00:46.783 --> 00:00:49.731
+Here is a database with a hundred million users.
+
+18
+00:00:50.111 --> 00:00:52.360
+Every row lives on this one machine.
+
+19
+00:00:52.740 --> 00:00:56.198
+It is running out of disk, and every write has to queue for it.
+
+20
+00:00:57.048 --> 00:00:59.634
+The table no longer fits on one machine.
+
+21
+00:01:00.014 --> 00:01:01.225
+How would you split it?
+
+22
+00:01:07.075 --> 00:01:10.615
+Sharding means splitting one big table into pieces, called
+
+23
+00:01:10.615 --> 00:01:13.667
+shards, and putting each piece on its own machine.
+
+24
+00:01:14.047 --> 00:01:16.312
+Each shard holds only some of the rows.
+
+25
+00:01:17.162 --> 00:01:20.053
+Now three machines share the storage, and the writes.
+
+26
+00:01:20.433 --> 00:01:22.841
+And you can add more machines, as you grow.
+
+27
+00:01:26.691 --> 00:01:29.216
+But how does the app know which shard holds a user?
+
+28
+00:01:29.596 --> 00:01:30.639
+You need a rule.
+
+29
+00:01:31.019 --> 00:01:33.027
+The first rule is range sharding.
+
+30
+00:01:33.407 --> 00:01:36.856
+Names starting with A to H go to shard one, I to P
+
+31
+00:01:36.856 --> 00:01:39.615
+to shard two, and Q to Z to shard three.
+
+32
+00:01:40.465 --> 00:01:42.051
+Asha goes to shard one.
+
+33
+00:01:42.431 --> 00:01:44.016
+Ravi goes to shard three.
+
+34
+00:01:44.396 --> 00:01:50.362
+Ranges are easy to understand, and great for asking: give me every name from M to N.
+
+35
+00:01:51.212 --> 00:01:52.897
+But ranges can be uneven.
+
+36
+00:01:53.277 --> 00:01:56.220
+Far more names start with S than with Q or X.
+
+37
+00:01:56.600 --> 00:01:59.651
+Shard three gets crowded, while the others sit quiet.
+
+38
+00:02:00.031 --> 00:02:01.554
+That is called a hot spot.
+
+39
+00:02:02.404 --> 00:02:04.280
+The second rule is hash sharding.
+
+40
+00:02:04.660 --> 00:02:07.641
+We put the user's I D through a hash function, which
+
+41
+00:02:07.641 --> 00:02:09.991
+turns it into a number that looks random.
+
+42
+00:02:10.371 --> 00:02:12.809
+Then we take that number, modulo three.
+
+43
+00:02:13.189 --> 00:02:16.172
+The answer, zero, one or two, picks the shard.
+
+44
+00:02:17.022 --> 00:02:21.843
+Users that are next to each other by name end up scattered across all the shards.
+
+45
+00:02:22.223 --> 00:02:23.870
+So the load is spread evenly.
+
+46
+00:02:24.720 --> 00:02:27.242
+The price is that range questions get hard.
+
+47
+00:02:27.622 --> 00:02:30.826
+Every name from M to N is now on every shard.
+
+48
+00:02:34.676 --> 00:02:37.810
+The field you split by is called the shard key, and
+
+49
+00:02:37.810 --> 00:02:40.329
+it is the most important choice you make.
+
+50
+00:02:40.709 --> 00:02:43.790
+A good key spreads data evenly, and keeps the data
+
+51
+00:02:43.790 --> 00:02:46.255
+that is used together on the same shard.
+
+52
+00:02:47.105 --> 00:02:50.437
+For a chat app, sharding by conversation means one
+
+53
+00:02:50.437 --> 00:02:52.968
+conversation's messages live together.
+
+54
+00:02:53.348 --> 00:02:55.616
+Showing a chat needs only one shard.
+
+55
+00:02:56.466 --> 00:03:00.747
+But a bad key, like the date, sends all of today's writes to the same shard.
+
+56
+00:03:01.127 --> 00:03:04.909
+One machine does all the work, and the rest just hold old data.
+
+57
+00:03:05.759 --> 00:03:08.772
+Sharding is powerful, but it makes some things harder.
+
+58
+00:03:09.152 --> 00:03:13.050
+A question that needs every shard, like: count all users in
+
+59
+00:03:13.050 --> 00:03:16.618
+India, must ask all of them, and wait for the slowest.
+
+60
+00:03:16.998 --> 00:03:18.615
+This is called scatter gather.
+
+61
+00:03:19.465 --> 00:03:23.007
+Joins across shards are slow, and a transaction across
+
+62
+00:03:23.007 --> 00:03:25.566
+two shards is much harder to make safe.
+
+63
+00:03:25.946 --> 00:03:28.911
+Adding a fourth shard means moving data around.
+
+64
+00:03:29.291 --> 00:03:33.045
+So the usual advice is: don't shard until you truly must.
+
+65
+00:03:33.425 --> 00:03:36.838
+A bigger machine, read copies and caching come first.
+
+66
+00:03:40.688 --> 00:03:41.716
+Let's recap.
+
+67
+00:03:42.566 --> 00:03:47.537
+Sharding splits one big table across machines, so each holds only some rows.
+
+68
+00:03:47.917 --> 00:03:51.736
+Range sharding keeps neighbours together, but can make hot spots.
+
+69
+00:03:52.116 --> 00:03:54.116
+Hash sharding spreads load evenly.
+
+70
+00:03:54.496 --> 00:03:56.619
+The shard key is the big decision.
+
+71
+00:03:56.999 --> 00:04:01.542
+And questions across all shards get slower, so shard only when you must.
+
+72
+00:04:03.392 --> 00:04:04.241
+Quick check.
+
+73
+00:04:04.621 --> 00:04:07.050
+You shard an orders table by order date.
+
+74
+00:04:07.430 --> 00:04:09.859
+What problem will you see on a busy sale day?
+
+75
+00:04:15.709 --> 00:04:16.758
+A hot spot.
+
+76
+00:04:17.138 --> 00:04:21.160
+All of the day's new orders have today's date, so they all land on
+
+77
+00:04:21.160 --> 00:04:24.084
+the same shard, while the other shards sit idle.
+
+78
+00:04:25.934 --> 00:04:27.300
+Now try it yourself.
+
+79
+00:04:27.680 --> 00:04:30.885
+Open the lesson called Partitioning and sharding, on
+
+80
+00:04:30.885 --> 00:04:33.226
+Siya Sys, and play with the simulator.
+
+81
+00:04:33.606 --> 00:04:35.670
+Breaking it yourself is how it sticks.
+
+82
+00:04:37.120 --> 00:04:40.584
+Then practise with forty seven simulators, seventeen
+
+83
+00:04:40.584 --> 00:04:43.648
+mock interviews, and broken systems to repair.
+
+84
+00:04:44.998 --> 00:04:46.278
+Thanks for watching!
+
+85
+00:04:46.658 --> 00:04:50.498
+Learn system design from zero, for free, on Siya Sys.
+
+86
+00:04:50.878 --> 00:04:52.666
+The link is in the description.
+

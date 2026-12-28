@@ -1,0 +1,18 @@
+Database replication | System design explained simply
+
+Your whole app runs on one database. If that one machine dies tonight, every user loses everything until it comes back. And if the disk is lost, the data is gone for good. Here is how real systems avoid that.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "Replication": https://siyasys.vercel.app/learn/scaling-data/replication/
+
+Chapters
+0:00 Intro
+0:51 1 · One copy
+1:23 2 · Leader and followers
+1:43 3 · Spreading reads
+2:03 4 · Replication lag
+2:54 5 · Failover
+3:41 Recap
+4:01 Quick check
+
+#systemdesign #database #replication #softwareengineering #programming

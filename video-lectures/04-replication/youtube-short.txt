@@ -1,0 +1,8 @@
+Database replication #shorts
+
+What happens to your data when the database server dies?
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/scaling-data/replication/
+
+#systemdesign #database #replication #coding #shorts
