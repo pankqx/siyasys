@@ -1,0 +1,20 @@
+Load balancers | System design explained simply
+
+Your app goes viral overnight. Ten thousand people open it at once, your only server falls over, and everyone sees an error. Big apps survive this every day. Here is how.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "Load balancers": https://siyasys.vercel.app/learn/scaling/load-balancers/
+
+Chapters
+0:00 Intro
+0:46 1 · One server
+1:14 2 · More servers
+1:25 3 · The load balancer
+2:04 4 · Smarter rules
+2:32 5 · Health checks
+3:12 6 · Layer 4 and layer 7
+3:45 7 · Who balances the balancer?
+4:07 Recap
+4:25 Quick check
+
+#systemdesign #loadbalancer #scalability #softwareengineering #programming

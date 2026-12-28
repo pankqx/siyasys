@@ -1,0 +1,78 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:02.309
+Why doesn't a big app crash when a
+
+2
+00:00:02.309 --> 00:00:04.278
+million people open it at once?
+
+3
+00:00:05.428 --> 00:00:06.815
+This is Siya Sys.
+
+4
+00:00:07.195 --> 00:00:10.089
+Learn system design from zero, for free.
+
+5
+00:00:11.139 --> 00:00:14.265
+One server can only answer so many people.
+
+6
+00:00:14.645 --> 00:00:16.372
+Past that, it falls over.
+
+7
+00:00:17.222 --> 00:00:19.498
+So you add more servers, and put
+
+8
+00:00:19.498 --> 00:00:21.275
+a load balancer in front.
+
+9
+00:00:21.655 --> 00:00:23.319
+It hands each request to a
+
+10
+00:00:23.319 --> 00:00:24.599
+server that is free.
+
+11
+00:00:25.449 --> 00:00:28.306
+Every few seconds, it checks on each server.
+
+12
+00:00:28.686 --> 00:00:30.604
+If one dies, it simply stops
+
+13
+00:00:30.604 --> 00:00:32.112
+sending traffic there.
+
+14
+00:00:32.962 --> 00:00:34.237
+One front door.
+
+15
+00:00:34.617 --> 00:00:36.229
+Many servers behind it.
+
+16
+00:00:37.979 --> 00:00:39.314
+Thanks for watching!
+
+17
+00:00:39.694 --> 00:00:42.119
+Learn system design from zero,
+
+18
+00:00:42.119 --> 00:00:43.898
+for free, on Siya Sys.
+
+19
+00:00:44.278 --> 00:00:46.239
+The link is in the description.
+

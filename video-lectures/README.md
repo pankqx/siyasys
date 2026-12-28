@@ -1,0 +1,14 @@
+# SIYASYS video lectures
+
+Explainer videos for the SIYASYS course, in the poster style: clear structure, simple explanation first, real code
+explained line by line, arrows and zooms on the part being explained, pauses to think, and captions burned into every video.
+
+- **long**: 16:9, female voice, chapters in `youtube-long.txt`.
+- **short**: 9:16, male voice, for YouTube Shorts and the 1-minute recap in each lesson.
+- Each folder also has a `.vtt` captions file and a ready YouTube title and description.
+
+To watch on GitHub: open a video file, then use the download button (or "View raw").
+
+| # | Topic | Long | Short | Thumbnail |
+|---|---|---|---|---|
+| 01 | Load balancers | [long](01-load-balancers/load-balancers-long.mp4) | [short](01-load-balancers/load-balancers-short.mp4) | [thumbnail](01-load-balancers/load-balancers-thumbnail.jpg) |
