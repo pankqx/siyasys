@@ -1,0 +1,326 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:03.325
+You add one cache server to handle more traffic, and
+
+2
+00:00:03.325 --> 00:00:05.889
+suddenly almost every cache lookup misses.
+
+3
+00:00:06.269 --> 00:00:07.851
+Your database is flooded.
+
+4
+00:00:08.231 --> 00:00:11.390
+The way you spread keys across servers was the problem.
+
+5
+00:00:12.540 --> 00:00:16.112
+Welcome to Siya Sys, where you learn system design, from
+
+6
+00:00:16.112 --> 00:00:19.110
+your first server to a billion users, for free.
+
+7
+00:00:19.491 --> 00:00:21.278
+The link is in the description.
+
+8
+00:00:22.528 --> 00:00:26.715
+Every lesson has a picture that moves, and a simulator you can break,
+
+9
+00:00:26.715 --> 00:00:29.930
+so you see each idea working, not just read about it.
+
+10
+00:00:31.280 --> 00:00:33.565
+In this video: Consistent hashing.
+
+11
+00:00:33.945 --> 00:00:35.463
+Here is what you will learn.
+
+12
+00:00:36.313 --> 00:00:39.140
+Why hash modulo N breaks when N changes.
+
+13
+00:00:39.520 --> 00:00:40.869
+How the hash ring works.
+
+14
+00:00:41.249 --> 00:00:43.582
+Why adding a server moves so few keys.
+
+15
+00:00:43.962 --> 00:00:46.474
+And how virtual nodes make the shares even.
+
+16
+00:00:47.924 --> 00:00:50.718
+Say you have three cache servers, and twelve keys.
+
+17
+00:00:51.098 --> 00:00:55.768
+The simple rule is: hash the key into a number, and take it modulo three.
+
+18
+00:00:56.148 --> 00:00:57.807
+The remainder picks the server.
+
+19
+00:00:58.657 --> 00:01:04.012
+It spreads keys evenly, and it works, as long as you never add or remove a server.
+
+20
+00:01:04.862 --> 00:01:06.242
+Now add a fourth server.
+
+21
+00:01:06.622 --> 00:01:09.846
+The rule becomes modulo four, and look what happens.
+
+22
+00:01:10.225 --> 00:01:13.225
+Almost every key now belongs to a different server.
+
+23
+00:01:14.075 --> 00:01:18.821
+Only three of the twelve keys stayed where they were: twelve, thirteen and fourteen.
+
+24
+00:01:19.201 --> 00:01:20.169
+Nine moved.
+
+25
+00:01:20.549 --> 00:01:25.797
+In general, going from three servers to four moves about three quarters of all keys.
+
+26
+00:01:26.647 --> 00:01:28.823
+For a cache, a moved key is a miss.
+
+27
+00:01:29.203 --> 00:01:32.385
+So right after you scale up, most lookups miss, and
+
+28
+00:01:32.385 --> 00:01:35.006
+the whole crowd hits the database at once.
+
+29
+00:01:35.856 --> 00:01:38.799
+You add one server, and almost every key moves.
+
+30
+00:01:39.179 --> 00:01:41.100
+Is there a way to move only a few?
+
+31
+00:01:46.950 --> 00:01:49.681
+Consistent hashing fixes this with a ring.
+
+32
+00:01:50.061 --> 00:01:53.507
+Imagine every possible hash number laid out around a
+
+33
+00:01:53.507 --> 00:01:56.888
+circle, from zero, all the way round, back to zero.
+
+34
+00:01:57.738 --> 00:02:00.596
+Each server is hashed too, and placed on the ring.
+
+35
+00:02:00.976 --> 00:02:03.610
+Server A here, server B, and server C.
+
+36
+00:02:04.460 --> 00:02:06.449
+Keys are hashed onto the same ring.
+
+37
+00:02:06.829 --> 00:02:11.713
+And here is the one rule: each key belongs to the next server, going clockwise.
+
+38
+00:02:12.563 --> 00:02:17.530
+These three keys, walking clockwise, meet server B first, so they live on B.
+
+39
+00:02:17.910 --> 00:02:18.975
+These meet C.
+
+40
+00:02:19.355 --> 00:02:21.895
+And these wrap around, past zero, to A.
+
+41
+00:02:22.745 --> 00:02:24.049
+Now add server D.
+
+42
+00:02:24.429 --> 00:02:27.064
+It lands on the ring, here, between C and A.
+
+43
+00:02:27.914 --> 00:02:29.062
+Which keys move?
+
+44
+00:02:29.442 --> 00:02:31.390
+Only the ones between C and D.
+
+45
+00:02:31.770 --> 00:02:34.249
+They now meet D first, going clockwise.
+
+46
+00:02:34.629 --> 00:02:37.402
+Every other key stays exactly where it was.
+
+47
+00:02:38.252 --> 00:02:41.025
+Two keys out of nine moved, not three quarters.
+
+48
+00:02:41.405 --> 00:02:45.326
+In general, adding a fifth server to four moves only about one
+
+49
+00:02:45.326 --> 00:02:48.424
+key in five, the slice the new server takes over.
+
+50
+00:02:48.804 --> 00:02:51.792
+For a cache, that means a few misses, not a flood.
+
+51
+00:02:55.642 --> 00:02:57.826
+Removing a server works the same way.
+
+52
+00:02:58.206 --> 00:03:02.387
+If C dies, only C's keys move, to the next server clockwise.
+
+53
+00:03:03.237 --> 00:03:04.667
+One problem remains.
+
+54
+00:03:05.047 --> 00:03:09.260
+With only a few points on the ring, the gaps between servers are uneven.
+
+55
+00:03:09.640 --> 00:03:12.392
+One server might own half the ring by bad luck.
+
+56
+00:03:13.242 --> 00:03:14.899
+The fix is virtual nodes.
+
+57
+00:03:15.279 --> 00:03:18.884
+Each server is placed on the ring many times, at many points.
+
+58
+00:03:19.264 --> 00:03:22.635
+Small points for A, for B, and for C, all mixed up.
+
+59
+00:03:23.015 --> 00:03:27.473
+Now each server owns lots of small slices, and the shares even out.
+
+60
+00:03:28.323 --> 00:03:32.458
+Real systems give each server a hundred or more virtual nodes.
+
+61
+00:03:32.838 --> 00:03:36.550
+Bigger machines can get more points, so they take a bigger share.
+
+62
+00:03:36.930 --> 00:03:40.282
+Systems like Cassandra and Dynamo use this idea.
+
+63
+00:03:44.132 --> 00:03:45.161
+Let's recap.
+
+64
+00:03:46.011 --> 00:03:49.808
+Hash modulo N moves almost every key when N changes.
+
+65
+00:03:50.188 --> 00:03:53.409
+Consistent hashing puts servers and keys on a ring.
+
+66
+00:03:53.789 --> 00:03:56.541
+Each key belongs to the next server, clockwise.
+
+67
+00:03:56.921 --> 00:04:00.676
+Adding or removing a server moves only its neighbour's keys.
+
+68
+00:04:01.056 --> 00:04:03.343
+And virtual nodes make the shares even.
+
+69
+00:04:05.193 --> 00:04:06.042
+Quick check.
+
+70
+00:04:06.422 --> 00:04:09.947
+You have four cache servers on a hash ring, and you add a fifth.
+
+71
+00:04:10.327 --> 00:04:12.141
+Roughly what share of keys moves?
+
+72
+00:04:17.991 --> 00:04:21.190
+About one fifth, the slice the new server takes over.
+
+73
+00:04:21.570 --> 00:04:24.834
+With hash modulo N, about four fifths would move.
+
+74
+00:04:26.684 --> 00:04:28.050
+Now try it yourself.
+
+75
+00:04:28.430 --> 00:04:33.699
+Open the lesson called Consistent hashing, on Siya Sys, and play with the simulator.
+
+76
+00:04:34.079 --> 00:04:36.143
+Breaking it yourself is how it sticks.
+
+77
+00:04:37.593 --> 00:04:41.057
+Then practise with forty seven simulators, seventeen
+
+78
+00:04:41.057 --> 00:04:44.121
+mock interviews, and broken systems to repair.
+
+79
+00:04:45.471 --> 00:04:46.751
+Thanks for watching!
+
+80
+00:04:47.131 --> 00:04:50.971
+Learn system design from zero, for free, on Siya Sys.
+
+81
+00:04:51.351 --> 00:04:53.138
+The link is in the description.
+

@@ -1,0 +1,74 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:02.635
+Why does adding one server to a cache
+
+2
+00:00:02.635 --> 00:00:04.650
+make almost every lookup miss?
+
+3
+00:00:05.800 --> 00:00:07.188
+This is Siya Sys.
+
+4
+00:00:07.568 --> 00:00:10.461
+Learn system design from zero, for free.
+
+5
+00:00:11.511 --> 00:00:14.089
+Because hash modulo N changes for
+
+6
+00:00:14.089 --> 00:00:16.589
+nearly every key when N changes.
+
+7
+00:00:16.969 --> 00:00:19.932
+Consistent hashing uses a ring instead.
+
+8
+00:00:20.782 --> 00:00:22.356
+Servers sit on the ring.
+
+9
+00:00:22.736 --> 00:00:24.611
+Each key belongs to the next
+
+10
+00:00:24.611 --> 00:00:26.219
+server, going clockwise.
+
+11
+00:00:27.069 --> 00:00:29.288
+Add a new server, and only the
+
+12
+00:00:29.288 --> 00:00:31.137
+keys just before it move.
+
+13
+00:00:31.517 --> 00:00:33.115
+Everything else stays put.
+
+14
+00:00:33.965 --> 00:00:36.836
+A few keys move, not almost all of them.
+
+15
+00:00:38.586 --> 00:00:39.920
+Thanks for watching!
+
+16
+00:00:40.300 --> 00:00:42.726
+Learn system design from zero,
+
+17
+00:00:42.726 --> 00:00:44.505
+for free, on Siya Sys.
+
+18
+00:00:44.885 --> 00:00:46.846
+The link is in the description.
+

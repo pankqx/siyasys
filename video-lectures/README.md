@@ -16,3 +16,5 @@ To watch on GitHub: open a video file, then use the download button (or "View ra
 | 03 | CDNs, explained | [long](03-cdn/cdn-long.mp4) | [short](03-cdn/cdn-short.mp4) | [thumbnail](03-cdn/cdn-thumbnail.jpg) |
 | 04 | Database replication | [long](04-replication/replication-long.mp4) | [short](04-replication/replication-short.mp4) | [thumbnail](04-replication/replication-thumbnail.jpg) |
 | 05 | Sharding, explained | [long](05-sharding/sharding-long.mp4) | [short](05-sharding/sharding-short.mp4) | [thumbnail](05-sharding/sharding-thumbnail.jpg) |
+| 06 | Consistent hashing | [long](06-consistent-hashing/consistent-hashing-long.mp4) | [short](06-consistent-hashing/consistent-hashing-short.mp4) | [thumbnail](06-consistent-hashing/consistent-hashing-thumbnail.jpg) |
+| 07 | The CAP theorem | [long](07-cap-theorem/cap-theorem-long.mp4) | [short](07-cap-theorem/cap-theorem-short.mp4) | [thumbnail](07-cap-theorem/cap-theorem-thumbnail.jpg) |

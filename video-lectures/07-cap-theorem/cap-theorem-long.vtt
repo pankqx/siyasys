@@ -1,0 +1,366 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:03.316
+You've heard it in every system design interview:
+
+2
+00:00:03.316 --> 00:00:06.998
+consistency, availability, partition tolerance, pick two.
+
+3
+00:00:07.378 --> 00:00:10.279
+That sentence is famous, and it is misleading.
+
+4
+00:00:10.659 --> 00:00:12.335
+Here is what CAP really says.
+
+5
+00:00:13.485 --> 00:00:17.058
+Welcome to Siya Sys, where you learn system design, from
+
+6
+00:00:17.058 --> 00:00:20.056
+your first server to a billion users, for free.
+
+7
+00:00:20.436 --> 00:00:22.223
+The link is in the description.
+
+8
+00:00:23.473 --> 00:00:27.660
+Every lesson has a picture that moves, and a simulator you can break,
+
+9
+00:00:27.660 --> 00:00:30.876
+so you see each idea working, not just read about it.
+
+10
+00:00:32.226 --> 00:00:34.141
+In this video: The CAP theorem.
+
+11
+00:00:34.521 --> 00:00:36.039
+Here is what you will learn.
+
+12
+00:00:36.889 --> 00:00:39.255
+What the three letters mean, in plain words.
+
+13
+00:00:39.635 --> 00:00:41.289
+What a network partition is.
+
+14
+00:00:41.669 --> 00:00:45.028
+The real choice: refuse, or answer with old data.
+
+15
+00:00:45.408 --> 00:00:48.298
+And PACELC, the choice you make on a normal day.
+
+16
+00:00:49.748 --> 00:00:54.337
+Here is a bank balance, stored on two machines, one in Mumbai, one in Delhi.
+
+17
+00:00:54.717 --> 00:00:58.090
+Every change on one is copied to the other, so they agree.
+
+18
+00:00:58.470 --> 00:01:00.646
+Both say: one thousand rupees.
+
+19
+00:01:01.496 --> 00:01:04.925
+C, consistency, means every read sees the latest
+
+20
+00:01:04.925 --> 00:01:07.640
+write, as if there were only one copy.
+
+21
+00:01:08.020 --> 00:01:11.561
+A, availability, means every request gets an answer.
+
+22
+00:01:11.941 --> 00:01:15.167
+P, partition tolerance, means the system keeps working
+
+23
+00:01:15.167 --> 00:01:17.616
+when the network between machines breaks.
+
+24
+00:01:18.466 --> 00:01:20.620
+The network between two copies breaks.
+
+25
+00:01:21.000 --> 00:01:22.929
+Should they keep answering, or wait?
+
+26
+00:01:28.779 --> 00:01:31.567
+Now the cable between Mumbai and Delhi is cut.
+
+27
+00:01:31.947 --> 00:01:33.487
+Both machines are fine.
+
+28
+00:01:33.867 --> 00:01:35.575
+They just can't talk to each other.
+
+29
+00:01:35.955 --> 00:01:37.964
+This is called a network partition.
+
+30
+00:01:38.814 --> 00:01:40.319
+Partitions are not rare.
+
+31
+00:01:40.699 --> 00:01:44.848
+Cables get cut, routers fail, a cloud zone has a bad hour.
+
+32
+00:01:45.228 --> 00:01:47.986
+On a real network you can't choose to avoid them.
+
+33
+00:01:48.367 --> 00:01:49.898
+So P is not optional.
+
+34
+00:01:50.278 --> 00:01:54.243
+What CAP really asks is: when a partition happens, what do you do?
+
+35
+00:01:58.093 --> 00:02:01.464
+A customer in Mumbai withdraws six hundred rupees.
+
+36
+00:02:01.844 --> 00:02:03.607
+Mumbai now says four hundred.
+
+37
+00:02:03.987 --> 00:02:07.038
+Delhi still says one thousand, and can't find out.
+
+38
+00:02:07.888 --> 00:02:10.144
+Then someone reads the balance in Delhi.
+
+39
+00:02:10.524 --> 00:02:12.861
+Delhi has two choices, and only two.
+
+40
+00:02:13.711 --> 00:02:17.849
+Choice one: refuse to answer, until it can talk to Mumbai again.
+
+41
+00:02:18.229 --> 00:02:21.454
+The answer is never wrong, but the user gets an error.
+
+42
+00:02:21.834 --> 00:02:25.013
+That keeps consistency, and gives up availability.
+
+43
+00:02:25.393 --> 00:02:26.683
+We call it C P.
+
+44
+00:02:27.533 --> 00:02:29.773
+Choice two: answer with what it has.
+
+45
+00:02:30.153 --> 00:02:31.561
+One thousand rupees.
+
+46
+00:02:31.941 --> 00:02:34.866
+The user gets an answer, but it is out of date.
+
+47
+00:02:35.246 --> 00:02:38.424
+That keeps availability, and gives up consistency.
+
+48
+00:02:38.804 --> 00:02:39.975
+We call it A P.
+
+49
+00:02:40.825 --> 00:02:41.936
+Neither is wrong.
+
+50
+00:02:42.316 --> 00:02:44.101
+It depends on what you are building.
+
+51
+00:02:44.481 --> 00:02:47.749
+For a bank balance or a seat booking, a wrong answer
+
+52
+00:02:47.749 --> 00:02:50.390
+is worse than an error, so you choose C P.
+
+53
+00:02:50.770 --> 00:02:55.209
+For a like count or a news feed, an old answer is fine, so you choose A P.
+
+54
+00:02:56.059 --> 00:02:58.553
+When the network heals, the copies catch up.
+
+55
+00:02:58.933 --> 00:03:03.072
+An A P system must then settle any conflicts between the two sides.
+
+56
+00:03:03.922 --> 00:03:05.360
+But partitions are rare.
+
+57
+00:03:05.740 --> 00:03:07.171
+What about a normal day?
+
+58
+00:03:07.551 --> 00:03:09.232
+That is what PACELC adds.
+
+59
+00:03:09.612 --> 00:03:13.474
+If there is a Partition, choose Availability or Consistency.
+
+60
+00:03:13.854 --> 00:03:16.875
+Else, choose between Latency and Consistency.
+
+61
+00:03:17.725 --> 00:03:21.522
+Even with a healthy network, keeping copies in step costs time.
+
+62
+00:03:21.902 --> 00:03:24.997
+To make every read perfectly up to date, a write
+
+63
+00:03:24.997 --> 00:03:27.641
+must wait until the far copy confirms it.
+
+64
+00:03:28.021 --> 00:03:29.471
+That makes writes slower.
+
+65
+00:03:29.851 --> 00:03:32.591
+If you answer before the copy confirms, you are
+
+66
+00:03:32.591 --> 00:03:34.864
+fast, but a read might be a little old.
+
+67
+00:03:35.714 --> 00:03:38.416
+So the full honest sentence is: during a
+
+68
+00:03:38.416 --> 00:03:41.388
+partition, pick consistency or availability.
+
+69
+00:03:41.768 --> 00:03:45.134
+And all the rest of the time, pick consistency or speed.
+
+70
+00:03:48.984 --> 00:03:50.012
+Let's recap.
+
+71
+00:03:50.862 --> 00:03:54.212
+Consistency means every read sees the latest write.
+
+72
+00:03:54.592 --> 00:03:57.622
+Availability means every request gets an answer.
+
+73
+00:03:58.002 --> 00:04:00.677
+Partitions happen, so P is not a choice.
+
+74
+00:04:01.057 --> 00:04:04.826
+During a partition, you either refuse, which is C P, or
+
+75
+00:04:04.826 --> 00:04:07.841
+answer with possibly old data, which is A P.
+
+76
+00:04:08.221 --> 00:04:12.677
+And PACELC adds: on a normal day, you trade consistency for speed.
+
+77
+00:04:14.527 --> 00:04:15.376
+Quick check.
+
+78
+00:04:15.756 --> 00:04:19.273
+During a partition, a seat booking system shows an error
+
+79
+00:04:19.273 --> 00:04:22.476
+instead of selling a seat that may already be sold.
+
+80
+00:04:22.856 --> 00:04:24.898
+Is it choosing C P, or A P?
+
+81
+00:04:30.748 --> 00:04:31.604
+C P.
+
+82
+00:04:31.984 --> 00:04:34.858
+It gives up availability, and shows an error, so
+
+83
+00:04:34.858 --> 00:04:37.254
+that it never sells the same seat twice.
+
+84
+00:04:39.104 --> 00:04:40.469
+Now try it yourself.
+
+85
+00:04:40.849 --> 00:04:46.097
+Open the lesson called CAP and PACELC, on Siya Sys, and play with the simulator.
+
+86
+00:04:46.477 --> 00:04:48.540
+Breaking it yourself is how it sticks.
+
+87
+00:04:49.990 --> 00:04:53.454
+Then practise with forty seven simulators, seventeen
+
+88
+00:04:53.454 --> 00:04:56.518
+mock interviews, and broken systems to repair.
+
+89
+00:04:57.868 --> 00:04:59.149
+Thanks for watching!
+
+90
+00:04:59.529 --> 00:05:03.369
+Learn system design from zero, for free, on Siya Sys.
+
+91
+00:05:03.749 --> 00:05:05.536
+The link is in the description.
+

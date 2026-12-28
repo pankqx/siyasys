@@ -1,0 +1,8 @@
+The CAP theorem #shorts
+
+Pick two of three? That is not really what the CAP theorem says.
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/distributed/cap-and-pacelc/
+
+#systemdesign #captheorem #distributedsystems #coding #shorts

@@ -1,0 +1,17 @@
+Consistent hashing | System design explained simply
+
+You add one cache server to handle more traffic, and suddenly almost every cache lookup misses. Your database is flooded. The way you spread keys across servers was the problem.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "Consistent hashing": https://siyasys.vercel.app/learn/scaling-data/consistent-hashing/
+
+Chapters
+0:00 Intro
+0:48 1 · Hash modulo N
+1:47 2 · The ring
+2:23 3 · Adding a server
+3:03 4 · Virtual nodes
+3:44 Recap
+4:05 Quick check
+
+#systemdesign #consistenthashing #distributedsystems #softwareengineering #programming

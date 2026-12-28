@@ -1,0 +1,8 @@
+Consistent hashing #shorts
+
+Why does adding one server to a cache make almost every lookup miss?
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/scaling-data/consistent-hashing/
+
+#systemdesign #consistenthashing #distributedsystems #coding #shorts

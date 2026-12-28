@@ -1,0 +1,17 @@
+The CAP theorem | System design explained simply
+
+You've heard it in every system design interview: consistency, availability, partition tolerance, pick two. That sentence is famous, and it is misleading. Here is what CAP really says.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "CAP and PACELC": https://siyasys.vercel.app/learn/distributed/cap-and-pacelc/
+
+Chapters
+0:00 Intro
+0:50 1 · Two copies
+1:29 2 · The partition
+1:58 3 · The real choice
+3:04 4 · PACELC
+3:49 Recap
+4:14 Quick check
+
+#systemdesign #captheorem #distributedsystems #softwareengineering #programming
