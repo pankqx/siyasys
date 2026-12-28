@@ -1,0 +1,74 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:02.965
+Why do big apps answer you instantly, even
+
+2
+00:00:02.965 --> 00:00:05.177
+when the real work takes minutes?
+
+3
+00:00:06.327 --> 00:00:07.715
+This is Siya Sys.
+
+4
+00:00:08.095 --> 00:00:10.988
+Learn system design from zero, for free.
+
+5
+00:00:12.038 --> 00:00:14.015
+The app doesn't do the slow work.
+
+6
+00:00:14.395 --> 00:00:16.560
+It drops a message in a queue, and
+
+7
+00:00:16.560 --> 00:00:18.216
+answers you straight away.
+
+8
+00:00:19.066 --> 00:00:21.739
+Workers take messages from the queue, and
+
+9
+00:00:21.739 --> 00:00:23.696
+do the work in the background.
+
+10
+00:00:24.546 --> 00:00:26.534
+A thousand uploads at once?
+
+11
+00:00:26.914 --> 00:00:29.355
+The queue just grows, and the workers
+
+12
+00:00:29.355 --> 00:00:31.135
+catch up at their own pace.
+
+13
+00:00:31.985 --> 00:00:33.011
+Answer now.
+
+14
+00:00:33.391 --> 00:00:34.946
+Do the slow work later.
+
+15
+00:00:36.696 --> 00:00:38.031
+Thanks for watching!
+
+16
+00:00:38.411 --> 00:00:40.836
+Learn system design from zero,
+
+17
+00:00:40.836 --> 00:00:42.615
+for free, on Siya Sys.
+
+18
+00:00:42.995 --> 00:00:44.956
+The link is in the description.
+

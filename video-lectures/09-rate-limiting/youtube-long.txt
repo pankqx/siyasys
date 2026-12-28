@@ -1,0 +1,18 @@
+Rate limiting | System design explained simply
+
+One buggy script, or one angry bot, sends your A P I ten thousand requests a second. Your servers slow down for everyone, and real users can't log in. You need a bouncer at the door.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "Rate limiting": https://siyasys.vercel.app/learn/apis/rate-limiting/
+
+Chapters
+0:00 Intro
+0:48 1 · One noisy client
+1:15 2 · The rule
+1:26 3 · The token bucket
+1:46 4 · A burst
+2:42 5 · Where, and by what
+3:16 Recap
+3:40 Quick check
+
+#systemdesign #ratelimiting #api #softwareengineering #programming

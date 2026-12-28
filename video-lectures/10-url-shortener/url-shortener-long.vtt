@@ -1,0 +1,358 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:02.001
+Design a U R L shortener.
+
+2
+00:00:02.381 --> 00:00:07.493
+It is one of the most common system design interview questions, and it looks easy,
+
+3
+00:00:07.493 --> 00:00:11.233
+until the interviewer asks: what happens at a billion links?
+
+4
+00:00:12.383 --> 00:00:15.956
+Welcome to Siya Sys, where you learn system design, from
+
+5
+00:00:15.956 --> 00:00:18.954
+your first server to a billion users, for free.
+
+6
+00:00:19.334 --> 00:00:21.121
+The link is in the description.
+
+7
+00:00:22.371 --> 00:00:26.558
+Every lesson has a picture that moves, and a simulator you can break,
+
+8
+00:00:26.558 --> 00:00:29.774
+so you see each idea working, not just read about it.
+
+9
+00:00:31.124 --> 00:00:34.004
+In this video: Design a URL shortener.
+
+10
+00:00:34.384 --> 00:00:35.902
+Here is what you will learn.
+
+11
+00:00:36.752 --> 00:00:38.896
+The requirements, and a quick estimate.
+
+12
+00:00:39.276 --> 00:00:40.788
+How a redirect works.
+
+13
+00:00:41.168 --> 00:00:43.383
+How to make short codes that never clash.
+
+14
+00:00:43.763 --> 00:00:45.789
+And how to scale the reads with a cache.
+
+15
+00:00:47.239 --> 00:00:48.774
+Start with what it must do.
+
+16
+00:00:49.154 --> 00:00:51.052
+Turn a long link into a short one.
+
+17
+00:00:51.432 --> 00:00:55.029
+And when someone opens the short link, send them to the long one.
+
+18
+00:00:55.409 --> 00:00:56.921
+Fast, and always up.
+
+19
+00:00:57.771 --> 00:00:59.123
+Now a quick estimate.
+
+20
+00:00:59.503 --> 00:01:01.721
+Say a hundred million new links a month.
+
+21
+00:01:02.101 --> 00:01:04.317
+That is about forty new links a second.
+
+22
+00:01:04.697 --> 00:01:06.991
+But each link is opened many times.
+
+23
+00:01:07.371 --> 00:01:10.352
+If reads are a hundred times more common, that is
+
+24
+00:01:10.352 --> 00:01:12.725
+about four thousand redirects a second.
+
+25
+00:01:13.575 --> 00:01:15.529
+So this is a read heavy system.
+
+26
+00:01:15.909 --> 00:01:18.746
+Remember that, because it shapes the whole design.
+
+27
+00:01:19.996 --> 00:01:23.293
+A billion links, and each code must be short and unique.
+
+28
+00:01:23.673 --> 00:01:24.882
+How would you make them?
+
+29
+00:01:30.732 --> 00:01:32.491
+Here is the simple design.
+
+30
+00:01:32.871 --> 00:01:37.202
+An app server, and a database that maps each short code to its long link.
+
+31
+00:01:38.052 --> 00:01:41.299
+To create a link, the user sends the long U R L.
+
+32
+00:01:41.679 --> 00:01:45.237
+The server makes a short code, like a b c one two three,
+
+33
+00:01:45.237 --> 00:01:48.160
+saves the pair, and sends back the short link.
+
+34
+00:01:49.010 --> 00:01:52.038
+When someone opens the short link, the server looks
+
+35
+00:01:52.038 --> 00:01:54.471
+up the code, and answers with a redirect.
+
+36
+00:01:54.851 --> 00:01:57.756
+The browser then goes to the long link by itself.
+
+37
+00:01:58.606 --> 00:01:59.678
+Which redirect?
+
+38
+00:02:00.058 --> 00:02:02.652
+A three oh one says: moved forever, so the
+
+39
+00:02:02.652 --> 00:02:05.306
+browser remembers, and skips you next time.
+
+40
+00:02:05.686 --> 00:02:08.296
+That is less load, but you can't count clicks.
+
+41
+00:02:08.676 --> 00:02:11.033
+A three oh two says: moved for now.
+
+42
+00:02:11.413 --> 00:02:14.192
+Every click comes back to you, so you can count it.
+
+43
+00:02:15.042 --> 00:02:16.729
+Now the heart of the problem.
+
+44
+00:02:17.109 --> 00:02:18.645
+How do you make short codes?
+
+45
+00:02:19.025 --> 00:02:22.334
+Use the ten digits, the letters a to z, and A to Z.
+
+46
+00:02:22.714 --> 00:02:25.807
+That is sixty two characters, called base sixty two.
+
+47
+00:02:26.657 --> 00:02:31.607
+With seven characters, there are sixty two to the power of seven possible codes.
+
+48
+00:02:31.987 --> 00:02:34.024
+That is about three and a half trillion.
+
+49
+00:02:34.404 --> 00:02:36.681
+Enough for a very, very long time.
+
+50
+00:02:37.531 --> 00:02:41.926
+One idea is to hash the long link, and keep the first seven characters.
+
+51
+00:02:42.306 --> 00:02:45.933
+But two different links can end up with the same seven characters.
+
+52
+00:02:46.313 --> 00:02:49.460
+That is a collision, and you must check for it every time.
+
+53
+00:02:50.310 --> 00:02:52.211
+A cleaner idea is a counter.
+
+54
+00:02:52.591 --> 00:02:57.259
+Every new link gets the next number: one, two, three, all the way to millions.
+
+55
+00:02:57.639 --> 00:02:59.938
+Then you write that number in base sixty two.
+
+56
+00:03:00.318 --> 00:03:03.880
+Unique numbers give unique codes, so there are no collisions.
+
+57
+00:03:04.730 --> 00:03:09.024
+One catch: a counter on a single machine is a single point of failure.
+
+58
+00:03:09.404 --> 00:03:12.828
+So each app server takes a block of numbers at a time, say
+
+59
+00:03:12.828 --> 00:03:15.308
+a thousand, and hands them out on its own.
+
+60
+00:03:15.688 --> 00:03:20.145
+And if you don't want codes to be guessable, shuffle the numbers before encoding.
+
+61
+00:03:20.995 --> 00:03:23.259
+Back to the big lesson: reads win.
+
+62
+00:03:23.639 --> 00:03:28.012
+Four thousand redirects a second, and a few links are wildly popular.
+
+63
+00:03:28.392 --> 00:03:30.674
+So we put a cache in front of the database.
+
+64
+00:03:31.524 --> 00:03:34.942
+Most redirects are now answered from memory, in about a
+
+65
+00:03:34.942 --> 00:03:38.671
+millisecond, and the database only sees the rare cache miss.
+
+66
+00:03:39.521 --> 00:03:43.873
+Add more app servers behind a load balancer, since they hold no state.
+
+67
+00:03:44.253 --> 00:03:47.316
+Use a key value database that can be split across
+
+68
+00:03:47.316 --> 00:03:50.503
+machines, because a lookup by code is all it needs.
+
+69
+00:03:50.883 --> 00:03:55.065
+And send click counts to a queue, so counting never slows the redirect.
+
+70
+00:03:55.915 --> 00:03:56.943
+Let's recap.
+
+71
+00:03:57.793 --> 00:04:01.996
+Start with requirements and an estimate: this system is read heavy.
+
+72
+00:04:02.376 --> 00:04:05.876
+A redirect is a lookup, and a three oh one or three oh two.
+
+73
+00:04:06.256 --> 00:04:09.798
+Seven base sixty two characters give trillions of codes.
+
+74
+00:04:10.178 --> 00:04:11.916
+A counter avoids collisions.
+
+75
+00:04:12.296 --> 00:04:15.946
+And a cache in front of the database handles the flood of reads.
+
+76
+00:04:17.796 --> 00:04:18.645
+Quick check.
+
+77
+00:04:19.025 --> 00:04:22.362
+Marketing wants to count every click on every short link.
+
+78
+00:04:22.742 --> 00:04:25.646
+Should the redirect be a three oh one, or a three oh two?
+
+79
+00:04:31.496 --> 00:04:32.542
+A three oh two.
+
+80
+00:04:32.922 --> 00:04:36.864
+With a three oh one, browsers remember the redirect, and skip your
+
+81
+00:04:36.864 --> 00:04:39.970
+server next time, so those clicks are never counted.
+
+82
+00:04:41.820 --> 00:04:43.185
+Now try it yourself.
+
+83
+00:04:43.565 --> 00:04:48.877
+Open the lesson called URL shortener, on Siya Sys, and play with the simulator.
+
+84
+00:04:49.257 --> 00:04:51.321
+Breaking it yourself is how it sticks.
+
+85
+00:04:52.771 --> 00:04:56.234
+Then practise with forty seven simulators, seventeen
+
+86
+00:04:56.234 --> 00:04:59.299
+mock interviews, and broken systems to repair.
+
+87
+00:05:00.649 --> 00:05:01.929
+Thanks for watching!
+
+88
+00:05:02.309 --> 00:05:06.149
+Learn system design from zero, for free, on Siya Sys.
+
+89
+00:05:06.529 --> 00:05:08.316
+The link is in the description.
+

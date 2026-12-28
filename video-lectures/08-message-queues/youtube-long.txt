@@ -1,0 +1,18 @@
+Message queues | System design explained simply
+
+A user uploads a video, and your app makes them stare at a spinner for two minutes while it processes. If anything fails halfway, the upload is lost. There is a much better way.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "Message queues": https://siyasys.vercel.app/learn/async/message-queues/
+
+Chapters
+0:00 Intro
+0:49 1 · Doing it all now
+1:21 2 · Hand it over
+1:50 3 · Acknowledgements
+2:20 4 · Spikes and scaling
+2:41 5 · Twice is possible
+3:17 Recap
+3:40 Quick check
+
+#systemdesign #messagequeue #kafka #softwareengineering #programming

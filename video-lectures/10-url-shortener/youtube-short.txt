@@ -1,0 +1,8 @@
+Design a URL shortener #shorts
+
+How does a tiny link like this send you to the right page, billions of times?
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/case-studies/url-shortener/
+
+#systemdesign #systemdesigninterview #urlshortener #coding #shorts

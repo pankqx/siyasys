@@ -1,0 +1,17 @@
+Design a URL shortener | System design explained simply
+
+Design a U R L shortener. It is one of the most common system design interview questions, and it looks easy, until the interviewer asks: what happens at a billion links?
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "URL shortener": https://siyasys.vercel.app/learn/case-studies/url-shortener/
+
+Chapters
+0:00 Intro
+0:47 1 · Requirements
+1:31 2 · Create and redirect
+2:15 3 · Short codes
+3:21 4 · Scale the reads
+3:56 Recap
+4:18 Quick check
+
+#systemdesign #systemdesigninterview #urlshortener #softwareengineering #programming

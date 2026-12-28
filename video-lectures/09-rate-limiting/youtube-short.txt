@@ -1,0 +1,8 @@
+Rate limiting #shorts
+
+How does an A P I stop one bot from flooding it?
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/apis/rate-limiting/
+
+#systemdesign #ratelimiting #api #coding #shorts

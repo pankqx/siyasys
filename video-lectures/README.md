@@ -18,3 +18,6 @@ To watch on GitHub: open a video file, then use the download button (or "View ra
 | 05 | Sharding, explained | [long](05-sharding/sharding-long.mp4) | [short](05-sharding/sharding-short.mp4) | [thumbnail](05-sharding/sharding-thumbnail.jpg) |
 | 06 | Consistent hashing | [long](06-consistent-hashing/consistent-hashing-long.mp4) | [short](06-consistent-hashing/consistent-hashing-short.mp4) | [thumbnail](06-consistent-hashing/consistent-hashing-thumbnail.jpg) |
 | 07 | The CAP theorem | [long](07-cap-theorem/cap-theorem-long.mp4) | [short](07-cap-theorem/cap-theorem-short.mp4) | [thumbnail](07-cap-theorem/cap-theorem-thumbnail.jpg) |
+| 08 | Message queues | [long](08-message-queues/message-queues-long.mp4) | [short](08-message-queues/message-queues-short.mp4) | [thumbnail](08-message-queues/message-queues-thumbnail.jpg) |
+| 09 | Rate limiting | [long](09-rate-limiting/rate-limiting-long.mp4) | [short](09-rate-limiting/rate-limiting-short.mp4) | [thumbnail](09-rate-limiting/rate-limiting-thumbnail.jpg) |
+| 10 | Design a URL shortener | [long](10-url-shortener/url-shortener-long.mp4) | [short](10-url-shortener/url-shortener-short.mp4) | [thumbnail](10-url-shortener/url-shortener-thumbnail.jpg) |

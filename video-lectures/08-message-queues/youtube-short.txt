@@ -1,0 +1,8 @@
+Message queues #shorts
+
+Why do big apps answer you instantly, even when the real work takes minutes?
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/async/message-queues/
+
+#systemdesign #messagequeue #kafka #coding #shorts

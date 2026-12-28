@@ -1,0 +1,306 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:05.953
+One buggy script, or one angry bot, sends your A P I ten thousand requests a second.
+
+2
+00:00:06.333 --> 00:00:10.470
+Your servers slow down for everyone, and real users can't log in.
+
+3
+00:00:10.850 --> 00:00:12.393
+You need a bouncer at the door.
+
+4
+00:00:13.543 --> 00:00:17.116
+Welcome to Siya Sys, where you learn system design, from
+
+5
+00:00:17.116 --> 00:00:20.114
+your first server to a billion users, for free.
+
+6
+00:00:20.494 --> 00:00:22.281
+The link is in the description.
+
+7
+00:00:23.531 --> 00:00:27.718
+Every lesson has a picture that moves, and a simulator you can break,
+
+8
+00:00:27.718 --> 00:00:30.934
+so you see each idea working, not just read about it.
+
+9
+00:00:32.284 --> 00:00:34.239
+In this video: Rate limiting.
+
+10
+00:00:34.619 --> 00:00:36.137
+Here is what you will learn.
+
+11
+00:00:36.987 --> 00:00:38.363
+What rate limiting is.
+
+12
+00:00:38.743 --> 00:00:41.353
+How the token bucket works, step by step.
+
+13
+00:00:41.733 --> 00:00:43.721
+Bursts, versus the steady rate.
+
+14
+00:00:44.101 --> 00:00:46.788
+And where the limiter lives, and what to limit by.
+
+15
+00:00:48.238 --> 00:00:53.251
+Here is your A P I, with many normal users, and one client that has gone wild.
+
+16
+00:00:53.631 --> 00:00:56.974
+It sends request after request, as fast as it can.
+
+17
+00:00:57.824 --> 00:01:00.590
+The server spends all its time on that one client.
+
+18
+00:01:00.970 --> 00:01:03.658
+Everyone else gets slow answers, or errors.
+
+19
+00:01:04.508 --> 00:01:07.367
+One client sends a thousand requests a second.
+
+20
+00:01:07.746 --> 00:01:09.125
+What should the server do?
+
+21
+00:01:14.975 --> 00:01:18.249
+Rate limiting means setting a rule, like: each client
+
+22
+00:01:18.249 --> 00:01:20.658
+may send at most ten requests a second.
+
+23
+00:01:21.038 --> 00:01:25.062
+Anything beyond that is turned away, before it costs you real work.
+
+24
+00:01:25.912 --> 00:01:29.064
+The most popular way to do it is the token bucket.
+
+25
+00:01:29.444 --> 00:01:32.260
+Picture a bucket that holds up to eight tokens.
+
+26
+00:01:33.110 --> 00:01:35.398
+Every request must take one token.
+
+27
+00:01:35.778 --> 00:01:38.338
+If there is a token, the request goes through.
+
+28
+00:01:39.188 --> 00:01:42.899
+Tokens drip back in at a steady pace, here, two every second.
+
+29
+00:01:43.279 --> 00:01:45.751
+That is the steady rate the client is allowed.
+
+30
+00:01:46.601 --> 00:01:50.356
+Now the wild client sends a burst of ten requests at once.
+
+31
+00:01:50.736 --> 00:01:53.503
+The first eight each take a token, and go through.
+
+32
+00:01:53.883 --> 00:01:55.514
+The bucket is now empty.
+
+33
+00:01:56.364 --> 00:01:58.839
+Requests nine and ten find no token.
+
+34
+00:01:59.219 --> 00:02:03.187
+They are rejected with status four twenty nine, too many requests.
+
+35
+00:02:03.567 --> 00:02:05.658
+The server never even sees them.
+
+36
+00:02:06.508 --> 00:02:10.800
+A good server also says when to try again, with a Retry After header.
+
+37
+00:02:11.180 --> 00:02:14.144
+Here, half a second, the time for the next token.
+
+38
+00:02:14.994 --> 00:02:17.426
+This is why the token bucket is so loved.
+
+39
+00:02:17.806 --> 00:02:21.875
+The bucket size allows short bursts, which real apps make all
+
+40
+00:02:21.875 --> 00:02:25.209
+the time, like a page loading many things at once.
+
+41
+00:02:25.589 --> 00:02:28.389
+The drip rate keeps the long run average fair.
+
+42
+00:02:29.239 --> 00:02:30.930
+There are other algorithms too.
+
+43
+00:02:31.310 --> 00:02:34.560
+A fixed window counts requests in each minute, but lets a
+
+44
+00:02:34.560 --> 00:02:37.582
+double burst through at the edge between two minutes.
+
+45
+00:02:37.962 --> 00:02:41.257
+A sliding window fixes that, for a little more memory.
+
+46
+00:02:42.107 --> 00:02:43.611
+Where does the limiter live?
+
+47
+00:02:43.991 --> 00:02:48.096
+Usually at the front door, in the A P I gateway, or the load
+
+48
+00:02:48.096 --> 00:02:51.586
+balancer, so rejected requests cost almost nothing.
+
+49
+00:02:52.436 --> 00:02:53.802
+And what do you count by?
+
+50
+00:02:54.182 --> 00:02:58.897
+By A P I key, by user, or by I P address when nobody is logged in.
+
+51
+00:02:59.277 --> 00:03:01.035
+Each one gets its own bucket.
+
+52
+00:03:01.885 --> 00:03:05.537
+With many gateway machines, the buckets must be shared, so
+
+53
+00:03:05.537 --> 00:03:08.371
+they usually live in a fast store like Redis.
+
+54
+00:03:08.751 --> 00:03:12.329
+That way, a client can't get extra by hitting a different machine.
+
+55
+00:03:16.179 --> 00:03:17.207
+Let's recap.
+
+56
+00:03:18.057 --> 00:03:21.132
+Rate limiting stops one client from hurting everyone.
+
+57
+00:03:21.512 --> 00:03:24.579
+In a token bucket, every request takes a token,
+
+58
+00:03:24.579 --> 00:03:27.058
+and tokens drip back at a steady rate.
+
+59
+00:03:27.438 --> 00:03:29.670
+The bucket size allows short bursts.
+
+60
+00:03:30.050 --> 00:03:33.991
+When it is empty, answer four twenty nine, with a time to retry.
+
+61
+00:03:34.371 --> 00:03:38.173
+And limit at the front door, per key, per user, or per address.
+
+62
+00:03:40.023 --> 00:03:40.872
+Quick check.
+
+63
+00:03:41.252 --> 00:03:45.241
+Your bucket holds ten tokens, and refills one token a second.
+
+64
+00:03:45.621 --> 00:03:47.994
+A client sends fifteen requests at once.
+
+65
+00:03:48.374 --> 00:03:49.560
+How many get through?
+
+66
+00:03:55.410 --> 00:03:56.017
+Ten.
+
+67
+00:03:56.397 --> 00:04:00.851
+The full bucket covers the first ten, and the other five get four twenty nine.
+
+68
+00:04:01.231 --> 00:04:04.718
+After that, the client can send about one request a second.
+
+69
+00:04:06.568 --> 00:04:07.933
+Now try it yourself.
+
+70
+00:04:08.313 --> 00:04:13.240
+Open the lesson called Rate limiting, on Siya Sys, and play with the simulator.
+
+71
+00:04:13.620 --> 00:04:15.684
+Breaking it yourself is how it sticks.
+
+72
+00:04:17.134 --> 00:04:20.598
+Then practise with forty seven simulators, seventeen
+
+73
+00:04:20.598 --> 00:04:23.662
+mock interviews, and broken systems to repair.
+
+74
+00:04:25.012 --> 00:04:26.292
+Thanks for watching!
+
+75
+00:04:26.672 --> 00:04:30.512
+Learn system design from zero, for free, on Siya Sys.
+
+76
+00:04:30.892 --> 00:04:32.679
+The link is in the description.
+

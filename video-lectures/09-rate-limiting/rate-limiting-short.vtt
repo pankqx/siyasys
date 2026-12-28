@@ -1,0 +1,74 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:01.848
+How does an A P I stop one
+
+2
+00:00:01.848 --> 00:00:03.219
+bot from flooding it?
+
+3
+00:00:04.369 --> 00:00:05.757
+This is Siya Sys.
+
+4
+00:00:06.137 --> 00:00:09.030
+Learn system design from zero, for free.
+
+5
+00:00:10.080 --> 00:00:12.950
+Every request must take a token from a bucket.
+
+6
+00:00:13.330 --> 00:00:15.566
+Tokens drip back in at a steady rate.
+
+7
+00:00:16.416 --> 00:00:18.631
+A sudden flood empties the bucket.
+
+8
+00:00:19.011 --> 00:00:21.343
+Every request after that is turned
+
+9
+00:00:21.343 --> 00:00:23.674
+away, with error four twenty nine.
+
+10
+00:00:24.524 --> 00:00:26.098
+Short bursts are fine.
+
+11
+00:00:26.478 --> 00:00:27.751
+Floods are not.
+
+12
+00:00:28.131 --> 00:00:30.633
+Your server stays fast for everyone else.
+
+13
+00:00:31.483 --> 00:00:33.065
+A token per request.
+
+14
+00:00:33.445 --> 00:00:34.640
+A steady drip.
+
+15
+00:00:36.390 --> 00:00:37.725
+Thanks for watching!
+
+16
+00:00:38.105 --> 00:00:40.530
+Learn system design from zero,
+
+17
+00:00:40.530 --> 00:00:42.309
+for free, on Siya Sys.
+
+18
+00:00:42.689 --> 00:00:44.650
+The link is in the description.
+
