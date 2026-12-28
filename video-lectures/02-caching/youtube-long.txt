@@ -1,0 +1,19 @@
+Caching, explained | System design explained simply
+
+Your page is slow, because every single visitor makes the database do the same slow work, again and again. One small idea fixes this, and almost every big app uses it.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "Why caching works": https://siyasys.vercel.app/learn/caching/why-caching/
+
+Chapters
+0:00 Intro
+0:48 1 · Slow every time
+1:25 2 · The cache
+1:37 3 · Miss, then hit
+2:18 4 · The hit rate
+2:51 5 · Stale data
+3:29 6 · What to forget
+3:54 Recap
+4:16 Quick check
+
+#systemdesign #caching #redis #softwareengineering #programming

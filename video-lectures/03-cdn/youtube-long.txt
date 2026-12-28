@@ -1,0 +1,18 @@
+CDNs, explained | System design explained simply
+
+Your server is in Mumbai. A visitor in New York opens your site, and waits, and waits, for every picture. Faster code won't help, because the problem is the distance itself.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "Content delivery networks": https://siyasys.vercel.app/learn/caching/cdn/
+
+Chapters
+0:00 Intro
+0:48 1 · Distance
+1:32 2 · The CDN
+1:50 3 · Miss, then hit
+2:15 4 · What goes on it
+2:37 5 · Changing a file
+3:16 Recap
+3:41 Quick check
+
+#systemdesign #cdn #webperformance #softwareengineering #programming

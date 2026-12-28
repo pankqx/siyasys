@@ -1,0 +1,8 @@
+Caching, explained #shorts
+
+How do apps answer millions of people without melting their database?
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/caching/why-caching/
+
+#systemdesign #caching #redis #coding #shorts

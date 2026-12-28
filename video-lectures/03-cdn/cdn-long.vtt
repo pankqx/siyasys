@@ -1,0 +1,302 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:01.704
+Your server is in Mumbai.
+
+2
+00:00:02.084 --> 00:00:07.062
+A visitor in New York opens your site, and waits, and waits, for every picture.
+
+3
+00:00:07.442 --> 00:00:11.501
+Faster code won't help, because the problem is the distance itself.
+
+4
+00:00:12.651 --> 00:00:16.223
+Welcome to Siya Sys, where you learn system design, from
+
+5
+00:00:16.223 --> 00:00:19.222
+your first server to a billion users, for free.
+
+6
+00:00:19.602 --> 00:00:21.389
+The link is in the description.
+
+7
+00:00:22.639 --> 00:00:26.826
+Every lesson has a picture that moves, and a simulator you can break,
+
+8
+00:00:26.826 --> 00:00:30.042
+so you see each idea working, not just read about it.
+
+9
+00:00:31.392 --> 00:00:34.005
+In this video: CDNs, explained.
+
+10
+00:00:34.385 --> 00:00:35.903
+Here is what you will learn.
+
+11
+00:00:36.753 --> 00:00:38.644
+Why distance makes a site slow.
+
+12
+00:00:39.024 --> 00:00:41.940
+What a C D N is, and how an edge server works.
+
+13
+00:00:42.320 --> 00:00:43.827
+What to put on a C D N.
+
+14
+00:00:44.207 --> 00:00:47.006
+And how to change a file without stale copies.
+
+15
+00:00:48.456 --> 00:00:50.228
+Here is your server, in Mumbai.
+
+16
+00:00:50.608 --> 00:00:53.933
+We call it the origin, because every file starts there.
+
+17
+00:00:54.313 --> 00:00:57.155
+A visitor in New York asks for your home page.
+
+18
+00:00:58.005 --> 00:01:00.903
+Nothing travels faster than light, and in glass
+
+19
+00:01:00.903 --> 00:01:03.616
+fibre, light needs time to cross the planet.
+
+20
+00:01:03.996 --> 00:01:07.324
+One trip there and back takes around two hundred milliseconds.
+
+21
+00:01:11.174 --> 00:01:14.992
+And one page can need many trips: to connect, to secure the
+
+22
+00:01:14.992 --> 00:01:19.005
+connection, and then for every picture, script and style file.
+
+23
+00:01:19.385 --> 00:01:21.020
+So the visitor waits seconds.
+
+24
+00:01:21.870 --> 00:01:23.424
+Your server is in Mumbai.
+
+25
+00:01:23.804 --> 00:01:26.097
+Why would a visitor in New York wait longer?
+
+26
+00:01:31.947 --> 00:01:35.424
+The fix is to put copies of your files close to the visitor.
+
+27
+00:01:35.804 --> 00:01:39.164
+A content delivery network, or C D N, is a set of
+
+28
+00:01:39.164 --> 00:01:41.906
+servers in many cities around the world.
+
+29
+00:01:42.286 --> 00:01:43.758
+Each one is called an edge.
+
+30
+00:01:44.608 --> 00:01:49.408
+The visitor's request now goes to the nearest edge, just a few milliseconds away.
+
+31
+00:01:50.258 --> 00:01:52.948
+The first time, the edge doesn't have the file.
+
+32
+00:01:53.328 --> 00:01:54.326
+That is a miss.
+
+33
+00:01:54.706 --> 00:01:58.397
+So the edge fetches it from the origin once, and keeps a copy.
+
+34
+00:01:59.247 --> 00:02:03.001
+Now every visitor near New York gets the copy from the edge.
+
+35
+00:02:03.381 --> 00:02:06.709
+It is fast for them, and your origin barely notices.
+
+36
+00:02:07.559 --> 00:02:10.156
+The same happens in London and Singapore.
+
+37
+00:02:10.536 --> 00:02:14.312
+Each city fills its own edge, the first time someone there asks.
+
+38
+00:02:15.162 --> 00:02:16.913
+So what should go on a C D N?
+
+39
+00:02:17.293 --> 00:02:19.414
+Files that are the same for everyone.
+
+40
+00:02:19.794 --> 00:02:22.908
+Pictures, videos, fonts, scripts and style sheets.
+
+41
+00:02:23.758 --> 00:02:26.816
+Your private pages, like a shopping cart or a bank
+
+42
+00:02:26.816 --> 00:02:29.262
+balance, are different for every person.
+
+43
+00:02:29.642 --> 00:02:31.479
+Those still come from your servers.
+
+44
+00:02:31.859 --> 00:02:36.815
+The edge can still help, though, by keeping a warm, fast connection to your origin.
+
+45
+00:02:37.665 --> 00:02:38.889
+Now a hard part.
+
+46
+00:02:39.269 --> 00:02:40.593
+You change your logo.
+
+47
+00:02:40.973 --> 00:02:44.314
+But the edges still hold the old one, maybe for a day.
+
+48
+00:02:44.694 --> 00:02:46.484
+Visitors see the old logo.
+
+49
+00:02:47.334 --> 00:02:52.065
+You can ask the C D N to purge the file everywhere, and most can do it quickly.
+
+50
+00:02:52.445 --> 00:02:55.667
+But the cleanest trick is to put a version in the file name.
+
+51
+00:02:56.047 --> 00:03:02.292
+logo dot v two dot png is a brand new file, so no edge has an old copy of it.
+
+52
+00:03:06.142 --> 00:03:07.751
+Build tools do this for you.
+
+53
+00:03:08.131 --> 00:03:12.032
+They add a short fingerprint to each file name, so the old copy
+
+54
+00:03:12.032 --> 00:03:15.251
+can stay cached for a year, and nobody ever sees it.
+
+55
+00:03:16.101 --> 00:03:17.129
+Let's recap.
+
+56
+00:03:17.979 --> 00:03:21.691
+Distance costs time, and no code can beat the speed of light.
+
+57
+00:03:22.071 --> 00:03:27.042
+A C D N keeps copies of your files on edge servers near your visitors.
+
+58
+00:03:27.422 --> 00:03:32.242
+The first request in a city fills the edge, and everyone after that is fast.
+
+59
+00:03:32.622 --> 00:03:35.941
+Put shared files on it, keep personal pages on your
+
+60
+00:03:35.941 --> 00:03:39.129
+servers, and change file names when files change.
+
+61
+00:03:40.979 --> 00:03:41.828
+Quick check.
+
+62
+00:03:42.208 --> 00:03:46.944
+You update your app's main script, but visitors keep getting the old one for hours.
+
+63
+00:03:47.324 --> 00:03:48.786
+What is the cleanest fix?
+
+64
+00:03:54.636 --> 00:03:57.330
+Give the new script a new name, like a version
+
+65
+00:03:57.330 --> 00:03:59.731
+number or a fingerprint in the file name.
+
+66
+00:04:00.111 --> 00:04:04.399
+No edge has a copy of the new name, so every visitor gets the new file.
+
+67
+00:04:06.249 --> 00:04:07.615
+Now try it yourself.
+
+68
+00:04:07.995 --> 00:04:11.224
+Open the lesson called Content delivery networks, on
+
+69
+00:04:11.224 --> 00:04:13.584
+Siya Sys, and play with the simulator.
+
+70
+00:04:13.964 --> 00:04:16.028
+Breaking it yourself is how it sticks.
+
+71
+00:04:17.478 --> 00:04:20.942
+Then practise with forty seven simulators, seventeen
+
+72
+00:04:20.942 --> 00:04:24.006
+mock interviews, and broken systems to repair.
+
+73
+00:04:25.356 --> 00:04:26.636
+Thanks for watching!
+
+74
+00:04:27.016 --> 00:04:30.856
+Learn system design from zero, for free, on Siya Sys.
+
+75
+00:04:31.236 --> 00:04:33.023
+The link is in the description.
+

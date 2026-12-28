@@ -1,0 +1,78 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:02.998
+Why does a site in another country feel
+
+2
+00:00:02.998 --> 00:00:05.262
+so slow, even on fast internet?
+
+3
+00:00:06.412 --> 00:00:07.800
+This is Siya Sys.
+
+4
+00:00:08.180 --> 00:00:11.073
+Learn system design from zero, for free.
+
+5
+00:00:12.123 --> 00:00:13.914
+Your server is in Mumbai.
+
+6
+00:00:14.294 --> 00:00:16.899
+A visitor in New York waits for every
+
+7
+00:00:16.899 --> 00:00:19.364
+file to cross the planet, and back.
+
+8
+00:00:20.214 --> 00:00:22.927
+A C D N keeps copies of your files
+
+9
+00:00:22.927 --> 00:00:25.002
+on servers in many cities.
+
+10
+00:00:25.382 --> 00:00:27.579
+The visitor gets the copy from the
+
+11
+00:00:27.579 --> 00:00:29.841
+nearest one, in a few milliseconds.
+
+12
+00:00:30.691 --> 00:00:33.781
+The origin sends each file to an edge once.
+
+13
+00:00:34.161 --> 00:00:36.954
+After that, the edge serves everyone nearby.
+
+14
+00:00:37.804 --> 00:00:39.357
+Copies close to people.
+
+15
+00:00:39.737 --> 00:00:41.207
+That is a C D N.
+
+16
+00:00:42.957 --> 00:00:44.291
+Thanks for watching!
+
+17
+00:00:44.671 --> 00:00:47.097
+Learn system design from zero,
+
+18
+00:00:47.097 --> 00:00:48.875
+for free, on Siya Sys.
+
+19
+00:00:49.255 --> 00:00:51.217
+The link is in the description.
+
