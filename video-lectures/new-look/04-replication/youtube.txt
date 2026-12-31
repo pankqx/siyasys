@@ -1,0 +1,41 @@
+LONG VIDEO
+Title: Database Replication | System design explained simply
+
+Description:
+Your whole app runs on one database. If it dies tonight, everything stops, and if the disk is lost, the data is gone. See how leaders and followers work, like a head clerk with the master ledger and two copy clerks in an old bank. We set up a real MariaDB leader and follower, run a read-your-own-writes router in Python, measure semi sync, do a failover and fence the old leader, then solve two interview questions.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "Replication": https://siyasys.vercel.app/learn/scaling-data/replication/
+
+Chapters
+0:00 Intro
+0:36 One database
+1:08 Leader and followers
+1:28 Sharing the reads
+1:48 Replication lag
+2:27 Real MariaDB, step by step
+4:02 Synchronous replication
+4:14 Failover and split brain
+4:46 A copy is not a backup
+5:00 Deeper: logs, semi sync, fencing
+5:56 Interview questions
+7:17 Recap
+7:38 Quick check
+
+Voice made with AI.
+
+Tags: database replication, system design, mariadb, leader follower, replication lag, failover, split brain, read your own writes, backend, siyasys
+
+
+SHORT
+Title: Database replication in 40 seconds #shorts
+
+Description:
+What happens to your data when the database server dies? Keep the same data on several machines.
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/scaling-data/replication/
+
+Voice made with AI.
+
+#shorts #systemdesign #database #coding

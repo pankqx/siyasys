@@ -1,0 +1,39 @@
+LONG VIDEO
+Title: Design a URL Shortener | System design interview explained
+
+Description:
+Design a URL shortener: easy, until the interviewer asks about a billion links. See it as a temple shoe stand, where a brass token is the short code and each pigeonhole holds a long link. We build it for real with base 62 codes from a counter, a web server that answers 302, SQLite and a Redis cache, measure hash collisions and a 98% cache hit rate, and solve two interview questions: storage for five years, and custom links.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "URL shortener": https://siyasys.vercel.app/learn/case-studies/url-shortener/
+
+Chapters
+0:00 Intro
+0:32 Needs and a quick estimate
+1:16 The simple design
+1:44 301 or 302?
+2:00 Making short codes
+3:06 The code, line by line
+4:21 Scaling the reads
+4:56 Deeper: measured
+6:04 Interview questions
+7:20 Recap
+7:42 Quick check
+
+Voice made with AI.
+
+Tags: url shortener, system design interview, base62, redirect 301 302, redis cache, system design, tinyurl design, backend, scalability, siyasys
+
+
+SHORT
+Title: How a URL shortener works #shorts
+
+Description:
+How does a tiny link send you to the right page, billions of times?
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/case-studies/url-shortener/
+
+Voice made with AI.
+
+#shorts #systemdesign #interview #coding

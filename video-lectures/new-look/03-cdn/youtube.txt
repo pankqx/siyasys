@@ -1,0 +1,38 @@
+LONG VIDEO
+Title: CDNs | System design explained simply
+
+Description:
+Your server is in Mumbai, and a visitor in New York waits for every picture. No code can beat the speed of light, so put copies of your files close to people. We follow one request through a real nginx edge (MISS, then HIT), count the round trips (600 ms down to 30 ms), and solve two interview questions: an IPL final for 1 crore viewers, and old prices stuck in London.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "Content delivery networks": https://siyasys.vercel.app/learn/caching/cdn/
+
+Chapters
+0:00 Intro
+0:33 Why distance is slow
+1:17 Edges near the visitor
+2:00 What goes on a CDN
+2:23 Changing a file
+3:01 A real edge, step by step
+4:19 Recap
+4:43 Deeper: counting round trips
+5:22 Interview questions
+6:47 Quick check
+
+Voice made with AI.
+
+Tags: cdn, content delivery network, system design, nginx, edge server, cache control, latency, backend, software engineering, siyasys
+
+
+SHORT
+Title: CDNs in 40 seconds #shorts
+
+Description:
+Why does a site in another country feel so slow, even on fast internet? Copies close to people.
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/caching/cdn/
+
+Voice made with AI.
+
+#shorts #systemdesign #cdn #coding

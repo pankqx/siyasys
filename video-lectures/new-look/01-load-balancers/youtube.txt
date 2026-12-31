@@ -1,0 +1,42 @@
+LONG VIDEO
+Title: Load Balancers | System design explained simply
+
+Description:
+Your app goes viral overnight, and your only server falls over. See how a load balancer works, like the helper at an airport check-in hall who sends you to a free desk. Then we go deeper: a real nginx setup, one request followed through it step by step, draining a server, the hashing trap, and two interview questions: users logged out at random, and the 10 AM Tatkal rush.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "Load balancers": https://siyasys.vercel.app/learn/scaling/load-balancers/
+
+Chapters
+0:00 Intro
+0:31 One server
+0:59 More servers
+1:09 The load balancer
+1:35 Round robin and least connections
+2:20 Health checks
+3:02 Layer 4 and layer 7
+3:35 Who balances the balancer?
+3:56 Deeper: a real nginx setup
+4:28 One request, step by step
+5:36 Active checks, draining, hashing
+6:22 Interview questions
+7:54 Recap
+8:12 Quick check
+
+Voice made with AI.
+
+Tags: load balancer, system design, nginx, round robin, least connections, health checks, scalability, backend, software engineering, siyasys
+
+
+SHORT
+Title: Load balancers in 40 seconds #shorts
+
+Description:
+Why does a big app not crash when 10,00,000 people open it at once? One front door, many servers behind it.
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/scaling/load-balancers/
+
+Voice made with AI.
+
+#shorts #systemdesign #loadbalancer #coding

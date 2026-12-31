@@ -1,0 +1,39 @@
+LONG VIDEO
+Title: Message Queues | System design explained simply
+
+Description:
+Why should a user wait two minutes for your server? See how message queues work in a red-lit film lab: the app pins an order slip on a wire, and technicians take one at a time. We run a real Redis stream: a worker crashes, the message comes back, and another worker finishes it. Then we measure spikes and duplicates, and solve two interview questions: 50,000 sale orders in a minute, and a customer who got the same message twice.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "Message queues": https://siyasys.vercel.app/learn/async/message-queues/
+
+Chapters
+0:00 Intro
+0:34 Why make the user wait?
+1:06 Producer, queue, consumer
+1:35 Acks and redelivery
+2:05 The code, line by line
+3:17 Spikes and scaling
+3:39 Duplicates and dead letters
+4:14 Deeper: measured
+4:58 Interview questions
+6:17 Recap
+6:40 Quick check
+
+Voice made with AI.
+
+Tags: message queue, redis streams, system design, producer consumer, at least once delivery, idempotency, dead letter queue, backend, async processing, siyasys
+
+
+SHORT
+Title: Message queues in 40 seconds #shorts
+
+Description:
+Why do big apps answer you instantly, even when the real work takes minutes?
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/async/message-queues/
+
+Voice made with AI.
+
+#shorts #systemdesign #backend #coding

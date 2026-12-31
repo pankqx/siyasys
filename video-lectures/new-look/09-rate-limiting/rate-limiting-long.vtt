@@ -1,0 +1,578 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:05.953
+One buggy script, or one angry bot, sends your A P I ten thousand requests a second.
+
+2
+00:00:06.333 --> 00:00:10.470
+Your servers slow down for everyone, and real users can't log in.
+
+3
+00:00:10.850 --> 00:00:12.393
+You need a bouncer at the door.
+
+4
+00:00:17.684 --> 00:00:19.639
+In this video: Rate limiting.
+
+5
+00:00:20.019 --> 00:00:21.537
+Here is what you will learn.
+
+6
+00:00:22.387 --> 00:00:23.763
+What rate limiting is.
+
+7
+00:00:24.143 --> 00:00:26.753
+How the token bucket works, step by step.
+
+8
+00:00:27.133 --> 00:00:29.121
+Bursts, versus the steady rate.
+
+9
+00:00:29.501 --> 00:00:32.188
+And where the limiter lives, and what to limit by.
+
+10
+00:00:33.638 --> 00:00:38.651
+Here is your A P I, with many normal users, and one client that has gone wild.
+
+11
+00:00:39.031 --> 00:00:42.374
+It sends request after request, as fast as it can.
+
+12
+00:00:43.224 --> 00:00:45.990
+The server spends all its time on that one client.
+
+13
+00:00:46.370 --> 00:00:49.058
+Everyone else gets slow answers, or errors.
+
+14
+00:00:49.908 --> 00:00:52.767
+One client sends a thousand requests a second.
+
+15
+00:00:53.146 --> 00:00:54.525
+What should the server do?
+
+16
+00:01:00.375 --> 00:01:03.649
+Rate limiting means setting a rule, like: each client
+
+17
+00:01:03.649 --> 00:01:06.058
+may send at most ten requests a second.
+
+18
+00:01:06.438 --> 00:01:10.462
+Anything beyond that is turned away, before it costs you real work.
+
+19
+00:01:11.312 --> 00:01:14.464
+The most popular way to do it is the token bucket.
+
+20
+00:01:14.844 --> 00:01:17.660
+Picture a bucket that holds up to eight tokens.
+
+21
+00:01:18.510 --> 00:01:20.798
+Every request must take one token.
+
+22
+00:01:21.178 --> 00:01:23.738
+If there is a token, the request goes through.
+
+23
+00:01:24.588 --> 00:01:28.299
+Tokens drip back in at a steady pace, here, two every second.
+
+24
+00:01:28.679 --> 00:01:31.151
+That is the steady rate the client is allowed.
+
+25
+00:01:32.001 --> 00:01:35.756
+Now the wild client sends a burst of ten requests at once.
+
+26
+00:01:36.136 --> 00:01:38.903
+The first eight each take a token, and go through.
+
+27
+00:01:39.283 --> 00:01:40.914
+The bucket is now empty.
+
+28
+00:01:41.764 --> 00:01:44.239
+Requests nine and ten find no token.
+
+29
+00:01:44.619 --> 00:01:48.587
+They are rejected with status four twenty nine, too many requests.
+
+30
+00:01:48.967 --> 00:01:51.058
+The server never even sees them.
+
+31
+00:01:51.908 --> 00:01:56.200
+A good server also says when to try again, with a Retry After header.
+
+32
+00:01:56.580 --> 00:01:59.544
+Here, half a second, the time for the next token.
+
+33
+00:02:00.394 --> 00:02:02.826
+This is why the token bucket is so loved.
+
+34
+00:02:03.206 --> 00:02:07.275
+The bucket size allows short bursts, which real apps make all
+
+35
+00:02:07.275 --> 00:02:10.609
+the time, like a page loading many things at once.
+
+36
+00:02:10.989 --> 00:02:13.789
+The drip rate keeps the long run average fair.
+
+37
+00:02:14.550 --> 00:02:16.645
+Here is the whole token bucket,
+
+38
+00:02:16.645 --> 00:02:19.591
+in eight lines of Python. We ran every line.
+
+39
+00:02:20.491 --> 00:02:22.754
+A bucket has four numbers. Its size,
+
+40
+00:02:22.754 --> 00:02:25.018
+its drip rate, the tokens in it now,
+
+41
+00:02:25.018 --> 00:02:26.791
+and the last time we looked.
+
+42
+00:02:27.691 --> 00:02:29.977
+allow is called on every request.
+
+43
+00:02:29.977 --> 00:02:33.205
+First, the drip. We add the time since the last
+
+44
+00:02:33.205 --> 00:02:36.297
+look, times the rate. But never more than the
+
+45
+00:02:36.297 --> 00:02:36.701
+size.
+
+46
+00:02:37.601 --> 00:02:39.677
+Then we save the time, for next time.
+
+47
+00:02:40.377 --> 00:02:42.151
+If there is at least one token,
+
+48
+00:02:42.151 --> 00:02:44.479
+we take it, and the request goes through.
+
+49
+00:02:45.379 --> 00:02:48.273
+If not, we reject it, and work out the wait.
+
+50
+00:02:48.273 --> 00:02:51.359
+One minus the tokens left, divided by the rate.
+
+51
+00:02:52.259 --> 00:02:55.243
+We sent a burst of ten into a bucket of eight,
+
+52
+00:02:55.243 --> 00:02:57.592
+dripping two a second. Eight passed.
+
+53
+00:02:57.592 --> 00:03:00.639
+Two got four twenty nine, with a retry after of
+
+54
+00:03:00.639 --> 00:03:01.909
+point five seconds.
+
+55
+00:03:03.009 --> 00:03:05.423
+Pause and think. Half a second later,
+
+56
+00:03:05.423 --> 00:03:08.028
+one request arrives. Does it go through?
+
+57
+00:03:08.028 --> 00:03:10.951
+And one more, a tenth of a second after that?
+
+58
+00:03:15.051 --> 00:03:18.256
+The first one passes. Half a second dripped in
+
+59
+00:03:18.256 --> 00:03:21.188
+exactly one token. The second is rejected.
+
+60
+00:03:21.188 --> 00:03:23.847
+Only a fifth of a token has come back.
+
+61
+00:03:25.436 --> 00:03:27.127
+There are other algorithms too.
+
+62
+00:03:27.507 --> 00:03:30.757
+A fixed window counts requests in each minute, but lets a
+
+63
+00:03:30.757 --> 00:03:33.779
+double burst through at the edge between two minutes.
+
+64
+00:03:34.159 --> 00:03:37.454
+A sliding window fixes that, for a little more memory.
+
+65
+00:03:38.304 --> 00:03:39.808
+Where does the limiter live?
+
+66
+00:03:40.188 --> 00:03:44.293
+Usually at the front door, in the A P I gateway, or the load
+
+67
+00:03:44.293 --> 00:03:47.783
+balancer, so rejected requests cost almost nothing.
+
+68
+00:03:48.633 --> 00:03:49.999
+And what do you count by?
+
+69
+00:03:50.379 --> 00:03:55.094
+By A P I key, by user, or by I P address when nobody is logged in.
+
+70
+00:03:55.474 --> 00:03:57.232
+Each one gets its own bucket.
+
+71
+00:03:58.082 --> 00:04:01.734
+With many gateway machines, the buckets must be shared, so
+
+72
+00:04:01.734 --> 00:04:04.568
+they usually live in a fast store like Redis.
+
+73
+00:04:04.948 --> 00:04:08.526
+That way, a client can't get extra by hitting a different machine.
+
+74
+00:04:12.247 --> 00:04:14.323
+Now, let's go one level deeper.
+
+75
+00:04:15.223 --> 00:04:17.397
+First, the fixed window problem,
+
+76
+00:04:17.397 --> 00:04:19.835
+measured. The limit is ten a minute.
+
+77
+00:04:19.835 --> 00:04:22.601
+A client sends ten at fifty nine seconds,
+
+78
+00:04:22.601 --> 00:04:24.446
+and ten more at one minute.
+
+79
+00:04:25.346 --> 00:04:27.831
+The fixed window lets all twenty through,
+
+80
+00:04:27.831 --> 00:04:30.494
+in two seconds. The sliding window lets ten.
+
+81
+00:04:31.594 --> 00:04:33.449
+Next, two gateway machines,
+
+82
+00:04:33.449 --> 00:04:36.098
+each keeping buckets in its own memory.
+
+83
+00:04:36.098 --> 00:04:38.548
+Twenty requests, spread across both.
+
+84
+00:04:38.548 --> 00:04:40.668
+Sixteen got through, not eight.
+
+85
+00:04:40.668 --> 00:04:43.185
+Each machine had its own full bucket.
+
+86
+00:04:44.085 --> 00:04:46.111
+With one shared bucket in Redis,
+
+87
+00:04:46.111 --> 00:04:49.303
+the same twenty requests let exactly eight through.
+
+88
+00:04:49.303 --> 00:04:52.189
+And each check took about four hundredths of a
+
+89
+00:04:52.189 --> 00:04:52.987
+millisecond.
+
+90
+00:04:54.087 --> 00:04:56.192
+But the check must be atomic.
+
+91
+00:04:56.192 --> 00:04:58.436
+We sent fifty requests at once,
+
+92
+00:04:58.436 --> 00:05:01.242
+with a limit of ten. Reading the count,
+
+93
+00:05:01.242 --> 00:05:04.608
+then writing it back, let twenty seven through.
+
+94
+00:05:04.608 --> 00:05:07.835
+Redis INCR, which reads and adds in one step,
+
+95
+00:05:07.835 --> 00:05:09.027
+let exactly ten.
+
+96
+00:05:10.527 --> 00:05:13.265
+Now, two questions that interviewers really ask.
+
+97
+00:05:14.165 --> 00:05:17.283
+Question one. Your limit is a hundred requests
+
+98
+00:05:17.283 --> 00:05:20.667
+a minute per user. But your dashboard loads thirty
+
+99
+00:05:20.667 --> 00:05:23.388
+things at once, the moment a page opens.
+
+100
+00:05:23.388 --> 00:05:25.777
+Which algorithm, and which numbers?
+
+101
+00:05:28.877 --> 00:05:31.354
+A token bucket, with a size of thirty,
+
+102
+00:05:31.354 --> 00:05:33.641
+so the page load fits in one burst.
+
+103
+00:05:34.541 --> 00:05:37.154
+And a drip rate of a hundred per minute,
+
+104
+00:05:37.154 --> 00:05:39.194
+about one point seven a second,
+
+105
+00:05:39.194 --> 00:05:41.489
+so the long run stays at the limit.
+
+106
+00:05:41.489 --> 00:05:43.593
+We tested it. All thirty passed.
+
+107
+00:05:45.093 --> 00:05:48.360
+Question two. Your limiter runs on four gateway
+
+108
+00:05:48.360 --> 00:05:51.492
+machines. One user gets four times the limit.
+
+109
+00:05:51.492 --> 00:05:53.398
+Why, and how do you fix it?
+
+110
+00:05:56.498 --> 00:05:58.420
+Each machine counts on its own,
+
+111
+00:05:58.420 --> 00:06:00.942
+so each one gives the user a full bucket.
+
+112
+00:06:01.842 --> 00:06:05.079
+Keep the buckets in Redis, shared by all four,
+
+113
+00:06:05.079 --> 00:06:07.558
+and update them in one atomic step,
+
+114
+00:06:07.558 --> 00:06:09.486
+with a Lua script, or INCR.
+
+115
+00:06:10.986 --> 00:06:14.096
+Pause and think. Five hundred people in one office
+
+116
+00:06:14.096 --> 00:06:17.329
+share one I P address. Should they share one bucket?
+
+117
+00:06:21.429 --> 00:06:24.278
+Not if they are logged in. Limit by user,
+
+118
+00:06:24.278 --> 00:06:27.400
+or by A P I key. Use the I P address only for
+
+119
+00:06:27.400 --> 00:06:29.435
+people who are not logged in.
+
+120
+00:06:31.064 --> 00:06:32.092
+Let's recap.
+
+121
+00:06:32.942 --> 00:06:36.017
+Rate limiting stops one client from hurting everyone.
+
+122
+00:06:36.397 --> 00:06:39.464
+In a token bucket, every request takes a token,
+
+123
+00:06:39.464 --> 00:06:41.943
+and tokens drip back at a steady rate.
+
+124
+00:06:42.323 --> 00:06:44.555
+The bucket size allows short bursts.
+
+125
+00:06:44.935 --> 00:06:48.876
+When it is empty, answer four twenty nine, with a time to retry.
+
+126
+00:06:49.256 --> 00:06:53.058
+And limit at the front door, per key, per user, or per address.
+
+127
+00:06:54.908 --> 00:06:55.757
+Quick check.
+
+128
+00:06:56.137 --> 00:07:00.126
+Your bucket holds ten tokens, and refills one token a second.
+
+129
+00:07:00.506 --> 00:07:02.879
+A client sends fifteen requests at once.
+
+130
+00:07:03.259 --> 00:07:04.445
+How many get through?
+
+131
+00:07:10.295 --> 00:07:10.902
+Ten.
+
+132
+00:07:11.282 --> 00:07:15.736
+The full bucket covers the first ten, and the other five get four twenty nine.
+
+133
+00:07:16.116 --> 00:07:19.603
+After that, the client can send about one request a second.
+
+134
+00:07:21.335 --> 00:07:22.835
+Remember just one thing.
+
+135
+00:07:23.535 --> 00:07:25.370
+Every request takes a token.
+
+136
+00:07:25.370 --> 00:07:28.534
+The bucket allows bursts. The drip keeps it fair.
+
+137
+00:07:30.152 --> 00:07:31.517
+Now try it yourself.
+
+138
+00:07:31.897 --> 00:07:36.824
+Open the lesson called Rate limiting, on Siya Sys, and play with the simulator.
+
+139
+00:07:37.204 --> 00:07:39.268
+Breaking it yourself is how it sticks.
+
+140
+00:07:40.718 --> 00:07:44.182
+Then practise with forty seven simulators, seventeen
+
+141
+00:07:44.182 --> 00:07:47.246
+mock interviews, and broken systems to repair.
+
+142
+00:07:48.596 --> 00:07:49.876
+Thanks for watching!
+
+143
+00:07:50.256 --> 00:07:54.096
+Learn system design from zero, for free, on Siya Sys.
+
+144
+00:07:54.476 --> 00:07:56.263
+The link is in the description.
+

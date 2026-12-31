@@ -1,0 +1,554 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:03.421
+A user uploads a video, and your app makes them stare at a
+
+2
+00:00:03.421 --> 00:00:05.846
+spinner for two minutes while it processes.
+
+3
+00:00:06.226 --> 00:00:09.149
+If anything fails halfway, the upload is lost.
+
+4
+00:00:09.529 --> 00:00:10.928
+There is a much better way.
+
+5
+00:00:16.319 --> 00:00:18.318
+In this video: Message queues.
+
+6
+00:00:18.698 --> 00:00:20.216
+Here is what you will learn.
+
+7
+00:00:21.066 --> 00:00:23.195
+Why some work should not happen right away.
+
+8
+00:00:23.575 --> 00:00:26.263
+How producers, queues and consumers work.
+
+9
+00:00:26.643 --> 00:00:29.413
+How acknowledgements and retries keep work safe.
+
+10
+00:00:29.793 --> 00:00:33.150
+And how queues handle spikes, scaling, and duplicates.
+
+11
+00:00:34.600 --> 00:00:37.309
+Here, the app does everything while the user waits.
+
+12
+00:00:37.689 --> 00:00:42.766
+Save the video, make three smaller sizes, create a thumbnail, and send an email.
+
+13
+00:00:43.146 --> 00:00:45.501
+Only then does the user get an answer.
+
+14
+00:00:46.351 --> 00:00:48.025
+That is slow, and fragile.
+
+15
+00:00:48.405 --> 00:00:51.776
+If the email service is down, the whole upload fails.
+
+16
+00:00:52.156 --> 00:00:55.539
+And when a hundred people upload at once, the server drowns.
+
+17
+00:00:56.389 --> 00:00:58.497
+Sending the email takes three seconds.
+
+18
+00:00:58.877 --> 00:01:00.401
+Must the user wait for it?
+
+19
+00:01:06.251 --> 00:01:08.645
+The fix is to hand the slow work over.
+
+20
+00:01:09.025 --> 00:01:12.835
+The app saves the video, writes a small note saying: process
+
+21
+00:01:12.835 --> 00:01:16.137
+video forty two, and answers the user straight away.
+
+22
+00:01:16.987 --> 00:01:20.138
+That note is called a message, and it waits in a queue.
+
+23
+00:01:20.518 --> 00:01:23.241
+The app that writes messages is the producer.
+
+24
+00:01:24.091 --> 00:01:28.480
+Separate machines, called workers or consumers, take messages from the
+
+25
+00:01:28.480 --> 00:01:32.304
+queue, one at a time, and do the slow work in the background.
+
+26
+00:01:32.684 --> 00:01:34.538
+The user never waits for them.
+
+27
+00:01:35.388 --> 00:01:37.241
+Here is what keeps the work safe.
+
+28
+00:01:37.621 --> 00:01:40.992
+When a worker takes a message, the queue doesn't delete it yet.
+
+29
+00:01:41.371 --> 00:01:43.987
+It hides it for a while, say thirty seconds.
+
+30
+00:01:44.837 --> 00:01:48.454
+When the worker finishes, it sends an acknowledgement, an ack.
+
+31
+00:01:48.834 --> 00:01:51.038
+Only then is the message deleted.
+
+32
+00:01:51.888 --> 00:01:55.224
+But if the worker crashes in the middle, no ack ever comes.
+
+33
+00:01:55.604 --> 00:01:59.889
+After thirty seconds the message reappears, and another worker picks it up.
+
+34
+00:02:00.269 --> 00:02:01.692
+No job is lost.
+
+35
+00:02:05.450 --> 00:02:08.046
+Let's run this on a real Redis stream.
+
+36
+00:02:08.046 --> 00:02:10.109
+The producer adds one message,
+
+37
+00:02:10.109 --> 00:02:13.969
+video forty two, and answers in under half a millisecond.
+
+38
+00:02:14.869 --> 00:02:17.386
+work_once reads one message for this worker,
+
+39
+00:02:17.386 --> 00:02:19.121
+from the group called workers.
+
+40
+00:02:19.821 --> 00:02:22.078
+It calls process, the slow work.
+
+41
+00:02:22.078 --> 00:02:25.566
+Only after that, xack tells Redis the job is done.
+
+42
+00:02:26.466 --> 00:02:29.680
+Now we made worker A crash right after reading.
+
+43
+00:02:29.680 --> 00:02:32.692
+No ack was sent. The message stayed pending.
+
+44
+00:02:32.692 --> 00:02:34.366
+Redis did not delete it.
+
+45
+00:02:35.466 --> 00:02:38.838
+rescue uses xautoclaim. It takes back any message
+
+46
+00:02:38.838 --> 00:02:41.940
+that has been idle for longer than the limit.
+
+47
+00:02:41.940 --> 00:02:43.963
+Right away, it found nothing.
+
+48
+00:02:44.863 --> 00:02:48.023
+In production the limit would be thirty seconds.
+
+49
+00:02:48.023 --> 00:02:51.117
+In our test we used three hundred milliseconds,
+
+50
+00:02:51.117 --> 00:02:53.632
+so we didn't have to wait. After that,
+
+51
+00:02:53.632 --> 00:02:55.566
+worker B got video forty two,
+
+52
+00:02:55.566 --> 00:02:57.371
+processed it, and acked it.
+
+53
+00:02:58.471 --> 00:03:01.789
+Pause and think. What if worker A was only slow,
+
+54
+00:03:01.789 --> 00:03:04.835
+not dead, and finished after B took the job?
+
+55
+00:03:08.935 --> 00:03:11.205
+Then the video is processed twice.
+
+56
+00:03:11.205 --> 00:03:13.279
+That is at least once delivery,
+
+57
+00:03:13.279 --> 00:03:16.067
+and it is why jobs must be safe to repeat.
+
+58
+00:03:17.659 --> 00:03:19.426
+Queues also absorb spikes.
+
+59
+00:03:19.806 --> 00:03:22.345
+Imagine a thousand uploads in one minute.
+
+60
+00:03:22.725 --> 00:03:25.086
+The app just adds a thousand messages.
+
+61
+00:03:25.466 --> 00:03:29.429
+The queue grows, and the workers chew through it at their own steady pace.
+
+62
+00:03:30.279 --> 00:03:33.648
+And if the queue keeps growing, you simply add more workers.
+
+63
+00:03:34.028 --> 00:03:35.996
+The producer doesn't change at all.
+
+64
+00:03:36.376 --> 00:03:38.386
+The two sides can grow on their own.
+
+65
+00:03:39.236 --> 00:03:40.156
+One warning.
+
+66
+00:03:40.536 --> 00:03:44.717
+Because a message can come back, a job can sometimes run twice.
+
+67
+00:03:45.097 --> 00:03:49.214
+A worker might finish the work, and crash just before it sends the ack.
+
+68
+00:03:50.064 --> 00:03:52.131
+This is called at least once delivery.
+
+69
+00:03:52.511 --> 00:03:54.348
+So make jobs safe to repeat.
+
+70
+00:03:54.728 --> 00:03:57.862
+For example, before sending an email, check whether
+
+71
+00:03:57.862 --> 00:04:00.381
+email number seven has already been sent.
+
+72
+00:04:04.231 --> 00:04:09.478
+Messages that fail again and again are moved to a separate dead letter queue, so one
+
+73
+00:04:09.478 --> 00:04:13.725
+bad message can't block the rest, and a person can look at it later.
+
+74
+00:04:14.467 --> 00:04:16.543
+Now, let's go one level deeper.
+
+75
+00:04:17.443 --> 00:04:20.004
+We sent a spike of one thousand jobs,
+
+76
+00:04:20.004 --> 00:04:22.094
+each taking five milliseconds.
+
+77
+00:04:22.094 --> 00:04:24.857
+Two workers took two point nine seconds.
+
+78
+00:04:24.857 --> 00:04:28.159
+Four took one point five. Eight took point nine.
+
+79
+00:04:29.259 --> 00:04:31.124
+The producer didn't change at all.
+
+80
+00:04:31.124 --> 00:04:32.829
+Only the number of workers did.
+
+81
+00:04:33.729 --> 00:04:36.299
+And duplicates. A plain send_email,
+
+82
+00:04:36.299 --> 00:04:38.726
+delivered twice, sent two emails.
+
+83
+00:04:38.726 --> 00:04:40.867
+With one Redis SET, using NX,
+
+84
+00:04:40.867 --> 00:04:43.009
+the second try found the key,
+
+85
+00:04:43.009 --> 00:04:44.722
+and skipped. One email.
+
+86
+00:04:45.822 --> 00:04:49.120
+Dead letters, measured. A bad message failed again
+
+87
+00:04:49.120 --> 00:04:51.578
+and again. After its fourth delivery,
+
+88
+00:04:51.578 --> 00:04:54.100
+we moved it to the dead letter stream,
+
+89
+00:04:54.100 --> 00:04:56.687
+and acked it. Nothing was left pending.
+
+90
+00:04:58.187 --> 00:05:00.925
+Now, two questions that interviewers really ask.
+
+91
+00:05:01.825 --> 00:05:03.920
+Question one. On a big sale day,
+
+92
+00:05:03.920 --> 00:05:06.713
+fifty thousand orders arrive in one minute.
+
+93
+00:05:06.713 --> 00:05:09.887
+The invoice service can make two hundred invoices
+
+94
+00:05:09.887 --> 00:05:11.538
+a second. What do you do?
+
+95
+00:05:14.638 --> 00:05:17.497
+Put the orders in a queue, and tell each buyer:
+
+96
+00:05:17.497 --> 00:05:19.701
+order received. The invoices follow.
+
+97
+00:05:20.601 --> 00:05:24.074
+At two hundred a second, a backlog of fifty thousand
+
+98
+00:05:24.074 --> 00:05:26.040
+clears in about four minutes.
+
+99
+00:05:26.040 --> 00:05:28.202
+If that's too slow, add workers.
+
+100
+00:05:29.702 --> 00:05:32.742
+Question two. Customers complain that they got
+
+101
+00:05:32.742 --> 00:05:34.682
+the same order message twice.
+
+102
+00:05:34.682 --> 00:05:36.493
+Why, and how do you fix it?
+
+103
+00:05:39.593 --> 00:05:41.401
+The worker sent the message,
+
+104
+00:05:41.401 --> 00:05:43.209
+then crashed before the ack,
+
+105
+00:05:43.209 --> 00:05:46.575
+so the job ran again. That is at least once delivery.
+
+106
+00:05:47.475 --> 00:05:49.596
+The fix is an idempotency key.
+
+107
+00:05:49.596 --> 00:05:52.469
+Before sending, set a key for this order,
+
+108
+00:05:52.469 --> 00:05:54.521
+only if it doesn't exist yet.
+
+109
+00:05:54.521 --> 00:05:56.436
+A second try finds the key,
+
+110
+00:05:56.436 --> 00:05:57.189
+and skips.
+
+111
+00:05:58.689 --> 00:06:01.757
+Pause and think. A message has failed five times
+
+112
+00:06:01.757 --> 00:06:04.638
+in a row. Should the workers keep retrying it
+
+113
+00:06:04.638 --> 00:06:05.202
+forever?
+
+114
+00:06:09.302 --> 00:06:11.465
+No. Move it to a dead letter queue,
+
+115
+00:06:11.465 --> 00:06:13.328
+so it stops blocking the rest,
+
+116
+00:06:13.328 --> 00:06:15.431
+and a person can look at it later.
+
+117
+00:06:17.039 --> 00:06:18.067
+Let's recap.
+
+118
+00:06:18.917 --> 00:06:23.248
+A queue lets the app answer straight away, and hand slow work to workers.
+
+119
+00:06:23.628 --> 00:06:26.657
+Producers add messages, consumers take them.
+
+120
+00:06:27.037 --> 00:06:31.453
+A message is deleted only after an ack, so crashed jobs come back.
+
+121
+00:06:31.833 --> 00:06:35.090
+Queues absorb spikes, and you scale workers on their own.
+
+122
+00:06:35.470 --> 00:06:38.819
+And since a job can run twice, make it safe to repeat.
+
+123
+00:06:40.669 --> 00:06:41.518
+Quick check.
+
+124
+00:06:41.898 --> 00:06:45.418
+A worker takes a message, then its machine loses power.
+
+125
+00:06:45.798 --> 00:06:47.373
+What happens to the message?
+
+126
+00:06:53.223 --> 00:06:57.493
+No ack arrives, so after the hidden time runs out, the message appears
+
+127
+00:06:57.493 --> 00:07:00.604
+in the queue again, and another worker picks it up.
+
+128
+00:07:02.331 --> 00:07:03.831
+Remember just one thing.
+
+129
+00:07:04.531 --> 00:07:07.404
+Answer the user now, and let workers do the slow
+
+130
+00:07:07.404 --> 00:07:09.338
+work, safely, in the background.
+
+131
+00:07:10.961 --> 00:07:12.327
+Now try it yourself.
+
+132
+00:07:12.707 --> 00:07:17.549
+Open the lesson called Message queues, on Siya Sys, and play with the simulator.
+
+133
+00:07:17.929 --> 00:07:19.993
+Breaking it yourself is how it sticks.
+
+134
+00:07:21.443 --> 00:07:24.907
+Then practise with forty seven simulators, seventeen
+
+135
+00:07:24.907 --> 00:07:27.971
+mock interviews, and broken systems to repair.
+
+136
+00:07:29.321 --> 00:07:30.601
+Thanks for watching!
+
+137
+00:07:30.981 --> 00:07:34.821
+Learn system design from zero, for free, on Siya Sys.
+
+138
+00:07:35.201 --> 00:07:36.988
+The link is in the description.
+

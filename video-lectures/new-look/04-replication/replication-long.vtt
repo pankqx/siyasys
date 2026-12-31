@@ -1,0 +1,674 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:02.374
+Your whole app runs on one database.
+
+2
+00:00:02.754 --> 00:00:07.874
+If that one machine dies tonight, every user loses everything until it comes back.
+
+3
+00:00:08.254 --> 00:00:11.292
+And if the disk is lost, the data is gone for good.
+
+4
+00:00:11.672 --> 00:00:14.039
+Here is how real systems avoid that.
+
+5
+00:00:19.329 --> 00:00:21.996
+In this video: Database replication.
+
+6
+00:00:22.376 --> 00:00:23.894
+Here is what you will learn.
+
+7
+00:00:24.744 --> 00:00:26.949
+How a leader and its followers work.
+
+8
+00:00:27.329 --> 00:00:29.110
+How copies spread the reading work.
+
+9
+00:00:29.490 --> 00:00:33.053
+What replication lag is, and why it surprises users.
+
+10
+00:00:33.433 --> 00:00:35.343
+And what happens when the leader dies.
+
+11
+00:00:36.793 --> 00:00:38.776
+Here is an app with one database.
+
+12
+00:00:39.156 --> 00:00:41.456
+Every read and every write goes to it.
+
+13
+00:00:41.836 --> 00:00:45.185
+It is simple, and it works, until that one machine fails.
+
+14
+00:00:46.035 --> 00:00:50.275
+Replication means keeping the same data on more than one machine.
+
+15
+00:00:50.655 --> 00:00:53.611
+Then one machine can fail, and the data still lives.
+
+16
+00:00:57.461 --> 00:00:59.512
+Your only database dies tonight.
+
+17
+00:00:59.892 --> 00:01:02.465
+What happens to every write since your last backup?
+
+18
+00:01:08.315 --> 00:01:11.771
+The most common design has one leader, and some followers.
+
+19
+00:01:12.151 --> 00:01:13.656
+All writes go to the leader.
+
+20
+00:01:14.036 --> 00:01:17.516
+It saves the change, and then sends it on to every follower.
+
+21
+00:01:18.366 --> 00:01:20.879
+The followers never take writes from the app.
+
+22
+00:01:21.259 --> 00:01:23.614
+They only copy what the leader tells them.
+
+23
+00:01:23.994 --> 00:01:27.808
+So there is always one clear answer to: what is the latest data?
+
+24
+00:01:28.658 --> 00:01:29.856
+Here is the bonus.
+
+25
+00:01:30.236 --> 00:01:32.227
+Most apps read far more than they write.
+
+26
+00:01:32.607 --> 00:01:36.997
+Think of how often you look at a profile, compared to how often you change it.
+
+27
+00:01:37.847 --> 00:01:39.769
+So we send reads to the followers.
+
+28
+00:01:40.149 --> 00:01:42.744
+Three machines now share the reading work, and
+
+29
+00:01:42.744 --> 00:01:44.887
+the leader is free to focus on writes.
+
+30
+00:01:48.737 --> 00:01:49.718
+Now the catch.
+
+31
+00:01:50.098 --> 00:01:52.581
+Sending changes to the followers takes time.
+
+32
+00:01:52.961 --> 00:01:54.759
+Usually it is milliseconds.
+
+33
+00:01:55.139 --> 00:01:58.618
+But on a busy day, a follower can fall seconds behind.
+
+34
+00:01:58.998 --> 00:02:00.939
+This is called replication lag.
+
+35
+00:02:01.789 --> 00:02:04.793
+Asha changes her bio, then reloads the page.
+
+36
+00:02:05.173 --> 00:02:08.844
+The read goes to follower two, which hasn't got the change yet.
+
+37
+00:02:09.224 --> 00:02:10.834
+Her bio looks unchanged.
+
+38
+00:02:11.214 --> 00:02:13.072
+She thinks the app lost her edit.
+
+39
+00:02:13.922 --> 00:02:16.404
+The common fix is called read your own writes.
+
+40
+00:02:16.784 --> 00:02:21.109
+For a short time after someone changes something, send their reads to the leader.
+
+41
+00:02:21.489 --> 00:02:24.006
+Everyone else can still read from the followers.
+
+42
+00:02:27.750 --> 00:02:30.620
+Let's see it on real databases.
+
+43
+00:02:30.620 --> 00:02:33.132
+We ran two MariaDB servers.
+
+44
+00:02:33.132 --> 00:02:37.437
+The leader on port 3307, and a follower on port
+
+45
+00:02:37.437 --> 00:02:37.975
+3308.
+
+46
+00:02:38.875 --> 00:02:41.918
+On the leader, we create a user called repl,
+
+47
+00:02:41.918 --> 00:02:44.081
+and grant it REPLICATION SLAVE.
+
+48
+00:02:44.081 --> 00:02:46.989
+That user is only allowed to copy changes.
+
+49
+00:02:47.889 --> 00:02:50.655
+On the follower, CHANGE MASTER TO points it at
+
+50
+00:02:50.655 --> 00:02:52.479
+the leader's address and port,
+
+51
+00:02:52.479 --> 00:02:53.421
+with that user.
+
+52
+00:02:54.121 --> 00:02:57.725
+MASTER_USE_GTID means the follower remembers exactly
+
+53
+00:02:57.725 --> 00:02:59.765
+which change it applied last,
+
+54
+00:02:59.765 --> 00:03:02.213
+so it can carry on after a restart.
+
+55
+00:03:03.113 --> 00:03:06.412
+START SLAVE. Two workers begin on the follower.
+
+56
+00:03:06.412 --> 00:03:09.643
+One fetches the changes, and one replays them.
+
+57
+00:03:09.643 --> 00:03:10.949
+Both reported Yes.
+
+58
+00:03:11.849 --> 00:03:14.477
+Then the app tried to write to the follower.
+
+59
+00:03:14.477 --> 00:03:17.222
+It was refused, because the follower runs read
+
+60
+00:03:17.222 --> 00:03:17.573
+only.
+
+61
+00:03:18.673 --> 00:03:21.547
+Now the router, in Python. save_bio sends the
+
+62
+00:03:21.547 --> 00:03:24.610
+update to the leader, and notes the time of this
+
+63
+00:03:24.610 --> 00:03:25.485
+user's write.
+
+64
+00:03:26.385 --> 00:03:28.528
+db_for_read looks up that time.
+
+65
+00:03:28.528 --> 00:03:31.542
+If this user wrote in the last five seconds,
+
+66
+00:03:31.542 --> 00:03:35.159
+it returns the leader. Everyone else gets a follower.
+
+67
+00:03:36.059 --> 00:03:38.758
+We held the follower three seconds behind.
+
+68
+00:03:38.758 --> 00:03:41.771
+Right after the write, the follower still said:
+
+69
+00:03:41.771 --> 00:03:45.035
+Loves chai. But the router sent Asha to the leader,
+
+70
+00:03:45.035 --> 00:03:46.605
+and she saw her new bio.
+
+71
+00:03:47.705 --> 00:03:49.705
+Pause and think. Why five seconds,
+
+72
+00:03:49.705 --> 00:03:50.677
+and not forever?
+
+73
+00:03:54.777 --> 00:03:57.849
+Forever would send all of her reads to the leader.
+
+74
+00:03:57.849 --> 00:04:00.861
+Five seconds only has to be longer than the usual
+
+75
+00:04:00.861 --> 00:04:01.162
+lag.
+
+76
+00:04:02.768 --> 00:04:05.712
+Some systems wait for at least one follower to
+
+77
+00:04:05.712 --> 00:04:08.144
+confirm each write before saying done.
+
+78
+00:04:08.524 --> 00:04:10.688
+That is called synchronous replication.
+
+79
+00:04:11.068 --> 00:04:13.752
+It is safer, but every write becomes slower.
+
+80
+00:04:14.603 --> 00:04:16.266
+Finally, the big moment.
+
+81
+00:04:16.647 --> 00:04:17.771
+The leader dies.
+
+82
+00:04:18.621 --> 00:04:22.102
+The system notices that the leader has stopped answering, and
+
+83
+00:04:22.102 --> 00:04:25.469
+promotes the most up to date follower to be the new leader.
+
+84
+00:04:25.849 --> 00:04:28.656
+The app is pointed at it, and writes carry on.
+
+85
+00:04:29.036 --> 00:04:30.488
+This is called failover.
+
+86
+00:04:31.338 --> 00:04:33.261
+There is one danger to know about.
+
+87
+00:04:33.641 --> 00:04:37.005
+If the old leader wakes up, and still thinks it is in charge,
+
+88
+00:04:37.005 --> 00:04:39.486
+you have two leaders taking different writes.
+
+89
+00:04:39.866 --> 00:04:41.494
+This is called split brain.
+
+90
+00:04:41.874 --> 00:04:46.077
+Good systems fence off the old leader, so it can never take writes again.
+
+91
+00:04:46.927 --> 00:04:49.431
+And remember: a copy is not a backup.
+
+92
+00:04:49.811 --> 00:04:55.123
+If someone deletes a table by mistake, replication faithfully deletes it everywhere.
+
+93
+00:04:55.503 --> 00:04:57.299
+You still need real backups.
+
+94
+00:05:00.962 --> 00:05:03.038
+Now, let's go one level deeper.
+
+95
+00:05:03.938 --> 00:05:06.959
+How does one write travel? The leader saves it
+
+96
+00:05:06.959 --> 00:05:09.787
+in its binary log, a diary of every change,
+
+97
+00:05:09.787 --> 00:05:10.430
+in order.
+
+98
+00:05:11.330 --> 00:05:14.405
+The follower's first worker copies that diary
+
+99
+00:05:14.405 --> 00:05:17.748
+into its own relay log. The second worker replays
+
+100
+00:05:17.748 --> 00:05:20.823
+each change on its tables. The lag is the gap
+
+101
+00:05:20.823 --> 00:05:22.494
+between the two diaries.
+
+102
+00:05:23.594 --> 00:05:26.876
+We turned on semi sync. Now the leader waits until
+
+103
+00:05:26.876 --> 00:05:29.257
+one follower says it has the change,
+
+104
+00:05:29.257 --> 00:05:31.252
+before it tells the app: done.
+
+105
+00:05:31.252 --> 00:05:34.341
+On one machine, each write went from about half
+
+106
+00:05:34.341 --> 00:05:36.658
+a millisecond to about point eight.
+
+107
+00:05:36.658 --> 00:05:39.876
+Across a real network, the wait is one more round
+
+108
+00:05:39.876 --> 00:05:40.262
+trip.
+
+109
+00:05:41.362 --> 00:05:44.078
+And failover, in SQL. On the follower:
+
+110
+00:05:44.078 --> 00:05:46.097
+STOP SLAVE, RESET SLAVE ALL,
+
+111
+00:05:46.097 --> 00:05:49.578
+and turn read_only off. Then fence the old leader
+
+112
+00:05:49.578 --> 00:05:52.990
+by turning read_only on. We tried a write on the
+
+113
+00:05:52.990 --> 00:05:55.427
+fenced leader, and it was refused.
+
+114
+00:05:56.927 --> 00:05:59.665
+Now, two questions that interviewers really ask.
+
+115
+00:06:00.565 --> 00:06:04.006
+Question one. An app gets one crore profile views
+
+116
+00:06:04.006 --> 00:06:06.759
+a day, and only one lakh profile edits.
+
+117
+00:06:06.759 --> 00:06:09.305
+The single database is at full load.
+
+118
+00:06:09.305 --> 00:06:10.406
+What do you do?
+
+119
+00:06:13.506 --> 00:06:15.806
+Reads are a hundred times the writes.
+
+120
+00:06:15.806 --> 00:06:18.590
+So add followers, and spread the reads across
+
+121
+00:06:18.590 --> 00:06:18.953
+them.
+
+122
+00:06:19.853 --> 00:06:22.477
+But every write still goes to the one leader,
+
+123
+00:06:22.477 --> 00:06:24.473
+so this does not help with writes.
+
+124
+00:06:24.473 --> 00:06:26.184
+For that, you split the data,
+
+125
+00:06:26.184 --> 00:06:27.667
+which is called sharding.
+
+126
+00:06:29.167 --> 00:06:31.071
+Question two. In a big sale,
+
+127
+00:06:31.071 --> 00:06:33.500
+a follower falls ten seconds behind.
+
+128
+00:06:33.500 --> 00:06:35.338
+A user buys the last phone,
+
+129
+00:06:35.338 --> 00:06:37.504
+and then still sees it in stock.
+
+130
+00:06:37.504 --> 00:06:38.817
+What do you change?
+
+131
+00:06:41.917 --> 00:06:45.053
+First, read that user's own orders from the leader,
+
+132
+00:06:45.053 --> 00:06:47.043
+for a short time after they buy.
+
+133
+00:06:47.943 --> 00:06:50.808
+And check the stock on the leader at checkout,
+
+134
+00:06:50.808 --> 00:06:53.917
+never on a follower. Selling one phone twice costs
+
+135
+00:06:53.917 --> 00:06:54.649
+real money.
+
+136
+00:06:56.149 --> 00:06:58.428
+Pause and think. The leader dies.
+
+137
+00:06:58.428 --> 00:07:00.707
+Follower A is two seconds behind.
+
+138
+00:07:00.707 --> 00:07:03.053
+Follower B is five seconds behind.
+
+139
+00:07:03.053 --> 00:07:04.795
+Which one do you promote?
+
+140
+00:07:08.895 --> 00:07:11.367
+Follower A, the most up to date one.
+
+141
+00:07:11.367 --> 00:07:13.237
+Even so, without semi sync,
+
+142
+00:07:13.237 --> 00:07:16.177
+the last two seconds of writes can be lost.
+
+143
+00:07:17.864 --> 00:07:18.892
+Let's recap.
+
+144
+00:07:19.742 --> 00:07:23.262
+Replication keeps the same data on several machines.
+
+145
+00:07:23.642 --> 00:07:26.842
+Writes go to the leader, which sends them to the followers.
+
+146
+00:07:27.222 --> 00:07:29.351
+Reads can be spread across the copies.
+
+147
+00:07:29.731 --> 00:07:33.611
+Followers can lag behind, so read your own writes from the leader.
+
+148
+00:07:33.991 --> 00:07:36.720
+And when the leader dies, a follower is promoted.
+
+149
+00:07:38.570 --> 00:07:39.419
+Quick check.
+
+150
+00:07:39.799 --> 00:07:44.514
+A user saves a new photo, refreshes, and the old photo is still there.
+
+151
+00:07:44.894 --> 00:07:46.946
+A minute later, the new one appears.
+
+152
+00:07:47.326 --> 00:07:48.241
+What happened?
+
+153
+00:07:54.091 --> 00:07:55.414
+Replication lag.
+
+154
+00:07:55.794 --> 00:08:00.145
+The refresh was read from a follower that had not received the change yet.
+
+155
+00:08:00.525 --> 00:08:03.626
+Reading the user's own data from the leader, for a
+
+156
+00:08:03.626 --> 00:08:05.858
+short time after a change, fixes it.
+
+157
+00:08:07.577 --> 00:08:09.077
+Remember just one thing.
+
+158
+00:08:09.777 --> 00:08:11.440
+One leader takes the writes.
+
+159
+00:08:11.440 --> 00:08:13.046
+The copies share the reads,
+
+160
+00:08:13.046 --> 00:08:14.135
+and keep you safe.
+
+161
+00:08:15.766 --> 00:08:17.132
+Now try it yourself.
+
+162
+00:08:17.512 --> 00:08:22.376
+Open the lesson called Replication, on Siya Sys, and play with the simulator.
+
+163
+00:08:22.756 --> 00:08:24.819
+Breaking it yourself is how it sticks.
+
+164
+00:08:26.269 --> 00:08:29.733
+Then practise with forty seven simulators, seventeen
+
+165
+00:08:29.733 --> 00:08:32.797
+mock interviews, and broken systems to repair.
+
+166
+00:08:34.147 --> 00:08:35.428
+Thanks for watching!
+
+167
+00:08:35.808 --> 00:08:39.648
+Learn system design from zero, for free, on Siya Sys.
+
+168
+00:08:40.028 --> 00:08:41.815
+The link is in the description.
+

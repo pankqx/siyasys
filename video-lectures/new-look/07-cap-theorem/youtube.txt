@@ -1,0 +1,39 @@
+LONG VIDEO
+Title: The CAP Theorem | System design explained simply
+
+Description:
+"Pick two of three" is famous, and misleading. See what CAP really says, with two shops in Mumbai and Delhi that keep a bank balance and talk over one phone line, until a storm cuts it. We run the partition in Python (refuse in CP mode, an old ₹1,000 in AP mode), go deeper into quorums with three copies, and solve two interview questions: IPL ticket sales, and merging two shopping carts after a partition.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "CAP and PACELC": https://siyasys.vercel.app/learn/distributed/cap-and-pacelc/
+
+Chapters
+0:00 Intro
+0:35 C, A and P
+1:14 A network partition
+1:43 Refuse, or answer old
+2:26 CP or AP: which one?
+2:41 The code, line by line
+3:52 Healing, and PACELC
+4:45 Deeper: quorums
+5:42 Interview questions
+7:05 Recap
+7:30 Quick check
+
+Voice made with AI.
+
+Tags: cap theorem, pacelc, system design, consistency, availability, network partition, quorum, distributed systems, backend, siyasys
+
+
+SHORT
+Title: The CAP theorem in 40 seconds #shorts
+
+Description:
+Pick two of three? That is not really what the CAP theorem says.
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/distributed/cap-and-pacelc/
+
+Voice made with AI.
+
+#shorts #systemdesign #distributedsystems #coding

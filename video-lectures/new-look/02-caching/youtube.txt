@@ -1,0 +1,39 @@
+LONG VIDEO
+Title: Caching | System design explained simply
+
+Description:
+Your page is slow because every visitor makes the database do the same slow work again. See how a cache works, like the flask of ready tea at a roadside tea stall, next to the slow pot on the stove. We run the code line by line on a real Redis, measure a cache stampede (77 to 200 database calls, then just 1 with a lock), and solve two interview questions: LRU Cache (LeetCode 146) and a live cricket score.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "Why caching works": https://siyasys.vercel.app/learn/caching/why-caching/
+
+Chapters
+0:00 Intro
+0:33 Slow every time
+1:10 The cache: miss, then hit
+2:03 The code, line by line
+3:13 The hit rate
+3:46 Stale data
+4:24 What to forget: LRU
+4:49 Deeper: the cache stampede
+5:45 Interview questions: LeetCode 146 and a live score
+7:05 Recap
+7:27 Quick check
+
+Voice made with AI.
+
+Tags: caching, system design, redis, cache aside, lru cache, leetcode 146, cache stampede, backend, software engineering, siyasys
+
+
+SHORT
+Title: Caching in 40 seconds #shorts
+
+Description:
+How do apps answer lakhs of people without melting their database? Keep a ready copy close by.
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/caching/why-caching/
+
+Voice made with AI.
+
+#shorts #systemdesign #caching #coding

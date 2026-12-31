@@ -1,0 +1,610 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:03.925
+Your page is slow, because every single visitor makes the
+
+2
+00:00:03.925 --> 00:00:07.105
+database do the same slow work, again and again.
+
+3
+00:00:07.485 --> 00:00:11.666
+One small idea fixes this, and almost every big app uses it.
+
+4
+00:00:16.957 --> 00:00:19.238
+In this video: Caching, explained.
+
+5
+00:00:19.618 --> 00:00:21.136
+Here is what you will learn.
+
+6
+00:00:21.986 --> 00:00:23.017
+What a cache is.
+
+7
+00:00:23.397 --> 00:00:26.767
+Cache hits, cache misses, and the cache aside pattern.
+
+8
+00:00:27.148 --> 00:00:29.126
+Why the hit rate matters so much.
+
+9
+00:00:29.506 --> 00:00:32.388
+And how to handle stale data, and what to forget.
+
+10
+00:00:33.838 --> 00:00:35.904
+Here is a server and a database.
+
+11
+00:00:36.284 --> 00:00:39.121
+A visitor asks for the ten most popular products.
+
+12
+00:00:39.501 --> 00:00:44.732
+The server asks the database, which reads from disk, sorts everything, and answers.
+
+13
+00:00:45.112 --> 00:00:47.065
+Say that takes fifty milliseconds.
+
+14
+00:00:47.915 --> 00:00:50.708
+Now a thousand visitors ask for the same list.
+
+15
+00:00:51.088 --> 00:00:54.774
+The database does the exact same work, a thousand times.
+
+16
+00:00:55.154 --> 00:00:57.996
+It gets busier, and every visitor waits longer.
+
+17
+00:00:58.846 --> 00:01:01.483
+A thousand visitors ask the same question.
+
+18
+00:01:01.863 --> 00:01:04.474
+Should the database answer it a thousand times?
+
+19
+00:01:10.324 --> 00:01:11.481
+So we add a cache.
+
+20
+00:01:11.861 --> 00:01:15.273
+A cache is a small, very fast store, kept in memory.
+
+21
+00:01:15.653 --> 00:01:18.798
+It keeps copies of answers that were asked for recently.
+
+22
+00:01:22.648 --> 00:01:24.134
+Watch the first visitor.
+
+23
+00:01:24.514 --> 00:01:27.599
+The server asks the cache: do you have the top ten?
+
+24
+00:01:27.979 --> 00:01:29.165
+The cache says no.
+
+25
+00:01:29.545 --> 00:01:31.071
+That is called a cache miss.
+
+26
+00:01:31.921 --> 00:01:35.230
+So the server asks the database, gets the answer, and
+
+27
+00:01:35.230 --> 00:01:37.915
+on its way back, keeps a copy in the cache.
+
+28
+00:01:38.765 --> 00:01:40.652
+Now the second visitor asks.
+
+29
+00:01:41.032 --> 00:01:42.621
+This time the cache has it.
+
+30
+00:01:43.001 --> 00:01:43.991
+A cache hit.
+
+31
+00:01:44.371 --> 00:01:48.992
+The answer comes back in about a millisecond, and the database is never touched.
+
+32
+00:01:49.842 --> 00:01:51.806
+This pattern is called cache aside.
+
+33
+00:01:52.186 --> 00:01:56.408
+The server checks the cache first, and only goes to the database on a miss.
+
+34
+00:01:56.788 --> 00:01:59.793
+Then it fills the cache, so the next visitor is quick.
+
+35
+00:02:03.050 --> 00:02:05.236
+Now let's run the cache aside code,
+
+36
+00:02:05.236 --> 00:02:06.086
+line by line.
+
+37
+00:02:06.986 --> 00:02:09.133
+Visitor one calls get_top10().
+
+38
+00:02:09.133 --> 00:02:12.249
+Line two asks the cache for the key "top10".
+
+39
+00:02:12.249 --> 00:02:14.673
+Nothing is there, so data is None.
+
+40
+00:02:15.573 --> 00:02:18.620
+Line three is false, so line four is skipped.
+
+41
+00:02:18.620 --> 00:02:20.739
+Line five goes to the database.
+
+42
+00:02:20.739 --> 00:02:23.985
+That is the slow part, about fifty milliseconds.
+
+43
+00:02:24.885 --> 00:02:27.266
+Line six keeps a copy in the cache,
+
+44
+00:02:27.266 --> 00:02:29.448
+with an expiry of sixty seconds.
+
+45
+00:02:29.448 --> 00:02:31.697
+Then line seven returns the list.
+
+46
+00:02:32.797 --> 00:02:35.308
+Visitor two calls the same function.
+
+47
+00:02:35.308 --> 00:02:37.683
+This time line two finds the copy,
+
+48
+00:02:37.683 --> 00:02:40.806
+line three is true, and line four returns it.
+
+49
+00:02:40.806 --> 00:02:44.131
+In our test, that took a tenth of a millisecond.
+
+50
+00:02:45.231 --> 00:02:48.298
+We sent a thousand visitors through this code,
+
+51
+00:02:48.298 --> 00:02:51.300
+on a real Redis cache. The database was asked
+
+52
+00:02:51.300 --> 00:02:52.214
+exactly once.
+
+53
+00:02:53.514 --> 00:02:56.269
+Pause and think. Sixty one seconds later,
+
+54
+00:02:56.269 --> 00:02:59.089
+one more visitor arrives. Which lines run?
+
+55
+00:03:03.189 --> 00:03:06.208
+The copy has expired, so it is a miss again.
+
+56
+00:03:06.208 --> 00:03:08.825
+Lines two, three, five, six and seven.
+
+57
+00:03:08.825 --> 00:03:11.643
+One slow trip, and then it is fast again.
+
+58
+00:03:13.736 --> 00:03:17.701
+The share of requests that the cache can answer is called the hit rate.
+
+59
+00:03:18.081 --> 00:03:23.263
+With a ninety percent hit rate, only one request in ten reaches the database.
+
+60
+00:03:24.113 --> 00:03:24.952
+Do the sum.
+
+61
+00:03:25.332 --> 00:03:28.913
+Nine answers take one millisecond, and one takes fifty.
+
+62
+00:03:29.293 --> 00:03:32.754
+The average is about six milliseconds, instead of fifty.
+
+63
+00:03:33.134 --> 00:03:35.400
+And the database does a tenth of the work.
+
+64
+00:03:36.850 --> 00:03:39.911
+That is why a small drop in hit rate hurts so much.
+
+65
+00:03:40.291 --> 00:03:45.347
+At fifty percent, the database gets five times as many requests as at ninety.
+
+66
+00:03:46.197 --> 00:03:49.594
+But a cache holds copies, and copies can go out of date.
+
+67
+00:03:49.974 --> 00:03:52.922
+The price of a phone changes in the database, from
+
+68
+00:03:52.922 --> 00:03:55.222
+three hundred to two hundred and fifty.
+
+69
+00:03:55.602 --> 00:03:57.359
+The cache still says three hundred.
+
+70
+00:03:57.739 --> 00:03:59.296
+That is called stale data.
+
+71
+00:04:00.146 --> 00:04:01.834
+There are two common fixes.
+
+72
+00:04:02.214 --> 00:04:07.128
+First, give every copy a time to live, a T T L, say sixty seconds.
+
+73
+00:04:07.508 --> 00:04:11.604
+After that, the copy expires, and the next read fetches a fresh one.
+
+74
+00:04:12.454 --> 00:04:17.254
+Second, whenever you change the database, also delete that key from the cache.
+
+75
+00:04:17.634 --> 00:04:20.371
+The next read misses, and loads the new value.
+
+76
+00:04:20.751 --> 00:04:23.915
+Deleting is safer than trying to update the copy.
+
+77
+00:04:24.765 --> 00:04:25.633
+Last thing.
+
+78
+00:04:26.013 --> 00:04:28.814
+Memory is expensive, so the cache is small.
+
+79
+00:04:29.194 --> 00:04:33.226
+When it is full and a new item arrives, something must be forgotten.
+
+80
+00:04:33.606 --> 00:04:35.009
+That is called eviction.
+
+81
+00:04:35.859 --> 00:04:39.337
+The most common rule is L R U, least recently used.
+
+82
+00:04:39.717 --> 00:04:43.877
+The cache forgets the item that nobody has asked for in the longest time.
+
+83
+00:04:44.257 --> 00:04:45.454
+Here, that is B.
+
+84
+00:04:45.834 --> 00:04:49.269
+Popular items stay, because people keep asking for them.
+
+85
+00:04:49.543 --> 00:04:51.619
+Now, let's go one level deeper.
+
+86
+00:04:52.519 --> 00:04:55.524
+A popular key expires, and hundreds of visitors
+
+87
+00:04:55.524 --> 00:04:58.154
+arrive in the same moment. They all miss,
+
+88
+00:04:58.154 --> 00:05:00.846
+and they all run to the database together.
+
+89
+00:05:01.746 --> 00:05:03.778
+This is called a cache stampede.
+
+90
+00:05:03.778 --> 00:05:06.733
+We tested it with two hundred requests at once.
+
+91
+00:05:06.733 --> 00:05:09.565
+Between seventy seven, and all two hundred of
+
+92
+00:05:09.565 --> 00:05:11.289
+them, reached the database.
+
+93
+00:05:12.589 --> 00:05:15.733
+The fix is a lock. The first request that misses
+
+94
+00:05:15.733 --> 00:05:18.043
+sets a small lock key in the cache,
+
+95
+00:05:18.043 --> 00:05:21.188
+and rebuilds the copy. The others wait a moment,
+
+96
+00:05:21.188 --> 00:05:22.985
+and then read the new copy.
+
+97
+00:05:24.085 --> 00:05:27.315
+With the lock, the same test sent just one request
+
+98
+00:05:27.315 --> 00:05:29.595
+to the database, every single time.
+
+99
+00:05:31.095 --> 00:05:33.782
+And remember why we delete on an update,
+
+100
+00:05:33.782 --> 00:05:36.992
+instead of writing the new value into the cache.
+
+101
+00:05:36.992 --> 00:05:40.268
+If two updates race, the cache can end up keeping
+
+102
+00:05:40.268 --> 00:05:43.347
+the older value. A delete never leaves a wrong
+
+103
+00:05:43.347 --> 00:05:44.265
+value behind.
+
+104
+00:05:45.765 --> 00:05:48.502
+Now, two questions that interviewers really ask.
+
+105
+00:05:49.402 --> 00:05:52.366
+Question one: build an LRU cache.
+
+106
+00:05:52.366 --> 00:05:56.811
+It is LeetCode 146. Both get and put must be O(1).
+
+107
+00:05:57.711 --> 00:06:00.584
+Python's ordered dictionary does the hard part.
+
+108
+00:06:00.584 --> 00:06:03.457
+It remembers the order in which keys were used.
+
+109
+00:06:04.357 --> 00:06:06.227
+get moves the key to the end,
+
+110
+00:06:06.227 --> 00:06:08.909
+as just used. put adds the key at the end,
+
+111
+00:06:08.909 --> 00:06:10.780
+and if the cache is too full,
+
+112
+00:06:10.780 --> 00:06:13.025
+pops the oldest key from the front.
+
+113
+00:06:14.125 --> 00:06:15.896
+With room for two, we put one,
+
+114
+00:06:15.896 --> 00:06:17.438
+put two, and then get one.
+
+115
+00:06:18.338 --> 00:06:20.316
+Pause and think. Now we put three.
+
+116
+00:06:20.316 --> 00:06:21.673
+Which key is forgotten?
+
+117
+00:06:25.773 --> 00:06:28.035
+Two. One was used more recently.
+
+118
+00:06:28.035 --> 00:06:30.366
+So get two now returns minus one.
+
+119
+00:06:31.866 --> 00:06:34.548
+Question two. You show a live cricket score to
+
+120
+00:06:34.548 --> 00:06:36.546
+ten lakh viewers, through a cache.
+
+121
+00:06:36.546 --> 00:06:38.486
+What time to live would you pick?
+
+122
+00:06:41.586 --> 00:06:44.396
+The score changes about every half a minute.
+
+123
+00:06:44.396 --> 00:06:46.582
+With a time to live of one second,
+
+124
+00:06:46.582 --> 00:06:49.392
+the database is asked at most once a second,
+
+125
+00:06:49.392 --> 00:06:52.451
+and viewers are never more than a second behind.
+
+126
+00:06:53.551 --> 00:06:55.568
+A longer time saves more work,
+
+127
+00:06:55.568 --> 00:06:59.017
+but shows an older score. A shorter time is fresher,
+
+128
+00:06:59.017 --> 00:07:01.164
+but costs more. In an interview,
+
+129
+00:07:01.164 --> 00:07:03.051
+say that trade off out loud.
+
+130
+00:07:05.127 --> 00:07:06.155
+Let's recap.
+
+131
+00:07:07.005 --> 00:07:09.845
+A cache keeps copies of answers in fast memory.
+
+132
+00:07:10.225 --> 00:07:13.745
+Check the cache first, and go to the database only on a miss.
+
+133
+00:07:14.125 --> 00:07:17.742
+The hit rate decides how much work the database is spared.
+
+134
+00:07:18.122 --> 00:07:21.227
+Copies go stale, so expire them or delete them.
+
+135
+00:07:21.607 --> 00:07:25.169
+And when the cache is full, it forgets the least recently used.
+
+136
+00:07:27.019 --> 00:07:27.868
+Quick check.
+
+137
+00:07:28.248 --> 00:07:31.512
+Your hit rate falls from ninety percent to fifty percent.
+
+138
+00:07:31.892 --> 00:07:33.620
+What happens to the database?
+
+139
+00:07:39.470 --> 00:07:41.787
+It gets five times as many requests.
+
+140
+00:07:42.167 --> 00:07:45.273
+At ninety percent, one request in ten reached it.
+
+141
+00:07:45.653 --> 00:07:48.010
+At fifty percent, five in ten do.
+
+142
+00:07:49.451 --> 00:07:50.951
+Remember just one thing.
+
+143
+00:07:51.651 --> 00:07:54.236
+Check the cache first, and go to the database
+
+144
+00:07:54.236 --> 00:07:55.135
+only on a miss.
+
+145
+00:07:57.044 --> 00:07:58.409
+Now try it yourself.
+
+146
+00:07:58.789 --> 00:08:04.037
+Open the lesson called Why caching works, on Siya Sys, and play with the simulator.
+
+147
+00:08:04.417 --> 00:08:06.481
+Breaking it yourself is how it sticks.
+
+148
+00:08:07.931 --> 00:08:11.395
+Then practise with forty seven simulators, seventeen
+
+149
+00:08:11.395 --> 00:08:14.459
+mock interviews, and broken systems to repair.
+
+150
+00:08:15.809 --> 00:08:17.089
+Thanks for watching!
+
+151
+00:08:17.469 --> 00:08:21.309
+Learn system design from zero, for free, on Siya Sys.
+
+152
+00:08:21.689 --> 00:08:23.476
+The link is in the description.
+

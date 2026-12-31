@@ -1,0 +1,78 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:02.948
+How does a tiny link like this send you to
+
+2
+00:00:02.948 --> 00:00:05.212
+the right page, billions of times?
+
+3
+00:00:06.373 --> 00:00:08.067
+Every short code is saved
+
+4
+00:00:08.067 --> 00:00:09.558
+next to its long link.
+
+5
+00:00:09.938 --> 00:00:13.074
+When you open the short link, the server looks up
+
+6
+00:00:13.074 --> 00:00:15.506
+the code, and answers with a redirect.
+
+7
+00:00:16.356 --> 00:00:18.532
+Codes use sixty two characters.
+
+8
+00:00:18.912 --> 00:00:20.749
+Seven of them give about three
+
+9
+00:00:20.749 --> 00:00:22.341
+and a half trillion links.
+
+10
+00:00:23.191 --> 00:00:25.653
+And because links are opened far more
+
+11
+00:00:25.653 --> 00:00:28.382
+often than they are made, a cache answers
+
+12
+00:00:28.382 --> 00:00:30.178
+most redirects from memory.
+
+13
+00:00:31.028 --> 00:00:32.347
+Look up the code.
+
+14
+00:00:32.727 --> 00:00:33.745
+Redirect.
+
+15
+00:00:34.125 --> 00:00:35.503
+Cache the hot ones.
+
+16
+00:00:37.253 --> 00:00:38.587
+Thanks for watching!
+
+17
+00:00:38.967 --> 00:00:41.393
+Learn system design from zero,
+
+18
+00:00:41.393 --> 00:00:43.172
+for free, on Siya Sys.
+
+19
+00:00:43.552 --> 00:00:45.513
+The link is in the description.
+

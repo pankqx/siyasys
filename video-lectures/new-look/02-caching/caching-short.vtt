@@ -1,0 +1,66 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:02.771
+How do apps answer millions of people
+
+2
+00:00:02.771 --> 00:00:04.967
+without melting their database?
+
+3
+00:00:06.228 --> 00:00:09.310
+Every visitor asks for the same thing, and the
+
+4
+00:00:09.310 --> 00:00:12.258
+database does the same slow work every time.
+
+5
+00:00:13.108 --> 00:00:15.460
+So you add a cache, in fast memory.
+
+6
+00:00:15.840 --> 00:00:17.762
+The first time, it is a miss.
+
+7
+00:00:18.142 --> 00:00:19.495
+The server reads the
+
+8
+00:00:19.495 --> 00:00:21.321
+database, and keeps a copy.
+
+9
+00:00:22.170 --> 00:00:25.326
+Everyone after that gets the copy in about a
+
+10
+00:00:25.326 --> 00:00:27.908
+millisecond, and the database rests.
+
+11
+00:00:28.758 --> 00:00:30.275
+Check the cache first.
+
+12
+00:00:30.655 --> 00:00:33.169
+Go to the database only on a miss.
+
+13
+00:00:34.919 --> 00:00:36.253
+Thanks for watching!
+
+14
+00:00:36.633 --> 00:00:39.059
+Learn system design from zero,
+
+15
+00:00:39.059 --> 00:00:40.837
+for free, on Siya Sys.
+
+16
+00:00:41.217 --> 00:00:43.179
+The link is in the description.
+

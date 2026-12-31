@@ -1,0 +1,66 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:02.229
+What happens to your data when
+
+2
+00:00:02.229 --> 00:00:03.962
+the database server dies?
+
+3
+00:00:05.123 --> 00:00:07.467
+With replication, the same data
+
+4
+00:00:07.467 --> 00:00:09.433
+lives on several machines.
+
+5
+00:00:09.813 --> 00:00:12.357
+Every write goes to the leader, and it
+
+6
+00:00:12.357 --> 00:00:14.700
+copies the change to its followers.
+
+7
+00:00:15.550 --> 00:00:17.269
+Reads can go to any copy,
+
+8
+00:00:17.269 --> 00:00:18.781
+so the work is shared.
+
+9
+00:00:19.631 --> 00:00:21.796
+If the leader dies, a follower is
+
+10
+00:00:21.796 --> 00:00:24.026
+promoted, and the app keeps going.
+
+11
+00:00:24.876 --> 00:00:26.475
+One leader for writes.
+
+12
+00:00:26.855 --> 00:00:28.790
+Copies for safety and speed.
+
+13
+00:00:30.540 --> 00:00:31.874
+Thanks for watching!
+
+14
+00:00:32.254 --> 00:00:34.680
+Learn system design from zero,
+
+15
+00:00:34.680 --> 00:00:36.458
+for free, on Siya Sys.
+
+16
+00:00:36.838 --> 00:00:38.800
+The link is in the description.
+

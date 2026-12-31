@@ -1,0 +1,554 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:01.704
+Your server is in Mumbai.
+
+2
+00:00:02.084 --> 00:00:07.062
+A visitor in New York opens your site, and waits, and waits, for every picture.
+
+3
+00:00:07.442 --> 00:00:11.501
+Faster code won't help, because the problem is the distance itself.
+
+4
+00:00:16.892 --> 00:00:19.505
+In this video: CDNs, explained.
+
+5
+00:00:19.885 --> 00:00:21.403
+Here is what you will learn.
+
+6
+00:00:22.253 --> 00:00:24.144
+Why distance makes a site slow.
+
+7
+00:00:24.524 --> 00:00:27.440
+What a C D N is, and how an edge server works.
+
+8
+00:00:27.820 --> 00:00:29.327
+What to put on a C D N.
+
+9
+00:00:29.707 --> 00:00:32.506
+And how to change a file without stale copies.
+
+10
+00:00:33.956 --> 00:00:35.728
+Here is your server, in Mumbai.
+
+11
+00:00:36.108 --> 00:00:39.433
+We call it the origin, because every file starts there.
+
+12
+00:00:39.813 --> 00:00:42.655
+A visitor in New York asks for your home page.
+
+13
+00:00:43.505 --> 00:00:46.403
+Nothing travels faster than light, and in glass
+
+14
+00:00:46.403 --> 00:00:49.116
+fibre, light needs time to cross the planet.
+
+15
+00:00:49.496 --> 00:00:52.824
+One trip there and back takes around two hundred milliseconds.
+
+16
+00:00:56.674 --> 00:01:00.492
+And one page can need many trips: to connect, to secure the
+
+17
+00:01:00.492 --> 00:01:04.505
+connection, and then for every picture, script and style file.
+
+18
+00:01:04.885 --> 00:01:06.520
+So the visitor waits seconds.
+
+19
+00:01:07.370 --> 00:01:08.924
+Your server is in Mumbai.
+
+20
+00:01:09.304 --> 00:01:11.597
+Why would a visitor in New York wait longer?
+
+21
+00:01:17.447 --> 00:01:20.924
+The fix is to put copies of your files close to the visitor.
+
+22
+00:01:21.304 --> 00:01:24.664
+A content delivery network, or C D N, is a set of
+
+23
+00:01:24.664 --> 00:01:27.406
+servers in many cities around the world.
+
+24
+00:01:27.786 --> 00:01:29.258
+Each one is called an edge.
+
+25
+00:01:30.108 --> 00:01:34.908
+The visitor's request now goes to the nearest edge, just a few milliseconds away.
+
+26
+00:01:35.758 --> 00:01:38.448
+The first time, the edge doesn't have the file.
+
+27
+00:01:38.828 --> 00:01:39.826
+That is a miss.
+
+28
+00:01:40.206 --> 00:01:43.897
+So the edge fetches it from the origin once, and keeps a copy.
+
+29
+00:01:44.747 --> 00:01:48.501
+Now every visitor near New York gets the copy from the edge.
+
+30
+00:01:48.881 --> 00:01:52.209
+It is fast for them, and your origin barely notices.
+
+31
+00:01:53.059 --> 00:01:55.656
+The same happens in London and Singapore.
+
+32
+00:01:56.036 --> 00:01:59.812
+Each city fills its own edge, the first time someone there asks.
+
+33
+00:02:00.662 --> 00:02:02.413
+So what should go on a C D N?
+
+34
+00:02:02.793 --> 00:02:04.914
+Files that are the same for everyone.
+
+35
+00:02:05.294 --> 00:02:08.408
+Pictures, videos, fonts, scripts and style sheets.
+
+36
+00:02:09.258 --> 00:02:12.316
+Your private pages, like a shopping cart or a bank
+
+37
+00:02:12.316 --> 00:02:14.762
+balance, are different for every person.
+
+38
+00:02:15.142 --> 00:02:16.979
+Those still come from your servers.
+
+39
+00:02:17.359 --> 00:02:22.315
+The edge can still help, though, by keeping a warm, fast connection to your origin.
+
+40
+00:02:23.165 --> 00:02:24.389
+Now a hard part.
+
+41
+00:02:24.769 --> 00:02:26.093
+You change your logo.
+
+42
+00:02:26.473 --> 00:02:29.814
+But the edges still hold the old one, maybe for a day.
+
+43
+00:02:30.194 --> 00:02:31.984
+Visitors see the old logo.
+
+44
+00:02:32.834 --> 00:02:37.565
+You can ask the C D N to purge the file everywhere, and most can do it quickly.
+
+45
+00:02:37.945 --> 00:02:41.167
+But the cleanest trick is to put a version in the file name.
+
+46
+00:02:41.547 --> 00:02:47.792
+logo dot v two dot png is a brand new file, so no edge has an old copy of it.
+
+47
+00:02:51.642 --> 00:02:53.251
+Build tools do this for you.
+
+48
+00:02:53.631 --> 00:02:57.532
+They add a short fingerprint to each file name, so the old copy
+
+49
+00:02:57.532 --> 00:03:00.751
+can stay cached for a year, and nobody ever sees it.
+
+50
+00:03:01.250 --> 00:03:04.633
+Now let's follow one request through a real edge.
+
+51
+00:03:04.633 --> 00:03:08.220
+We ran this on nginx, with one server as the origin,
+
+52
+00:03:08.220 --> 00:03:09.641
+and one as the edge.
+
+53
+00:03:10.541 --> 00:03:15.710
+The browser asks the edge for /static/logo.v2.png.
+
+54
+00:03:16.410 --> 00:03:18.641
+proxy_cache looks in the edge's store,
+
+55
+00:03:18.641 --> 00:03:20.300
+with the address as the key.
+
+56
+00:03:20.300 --> 00:03:21.558
+Nothing is there yet.
+
+57
+00:03:22.258 --> 00:03:25.239
+So proxy_pass fetches the file from the origin,
+
+58
+00:03:25.239 --> 00:03:26.233
+just this once.
+
+59
+00:03:26.933 --> 00:03:29.379
+The origin's reply carries a header.
+
+60
+00:03:29.379 --> 00:03:32.289
+Cache-Control: public, max-age of one year,
+
+61
+00:03:32.289 --> 00:03:34.404
+immutable. That tells the edge,
+
+62
+00:03:34.404 --> 00:03:37.777
+and the browser, that they may keep it for a year.
+
+63
+00:03:38.877 --> 00:03:41.209
+The edge saves a copy, and sends it on.
+
+64
+00:03:41.209 --> 00:03:42.958
+The header X-Cache says MISS.
+
+65
+00:03:43.858 --> 00:03:46.687
+A second visitor asks for the same address.
+
+66
+00:03:46.687 --> 00:03:49.644
+Now X-Cache says HIT, and the origin is never
+
+67
+00:03:49.644 --> 00:03:50.094
+asked.
+
+68
+00:03:51.194 --> 00:03:53.874
+And the cart page? The origin says private,
+
+69
+00:03:53.874 --> 00:03:56.737
+no-store. The edge passes it straight through,
+
+70
+00:03:56.737 --> 00:03:59.478
+and keeps nothing. It was a miss both times.
+
+71
+00:04:00.778 --> 00:04:04.010
+Pause and think. Why is it safe to keep logo.v2
+
+72
+00:04:04.010 --> 00:04:05.222
+for a whole year?
+
+73
+00:04:09.322 --> 00:04:12.483
+Because the name changes when the file changes.
+
+74
+00:04:12.483 --> 00:04:14.327
+A new logo becomes v three,
+
+75
+00:04:14.327 --> 00:04:17.158
+a brand new address that no edge has seen.
+
+76
+00:04:19.009 --> 00:04:20.037
+Let's recap.
+
+77
+00:04:20.887 --> 00:04:24.599
+Distance costs time, and no code can beat the speed of light.
+
+78
+00:04:24.979 --> 00:04:29.950
+A C D N keeps copies of your files on edge servers near your visitors.
+
+79
+00:04:30.330 --> 00:04:35.150
+The first request in a city fills the edge, and everyone after that is fast.
+
+80
+00:04:35.530 --> 00:04:38.849
+Put shared files on it, keep personal pages on your
+
+81
+00:04:38.849 --> 00:04:42.037
+servers, and change file names when files change.
+
+82
+00:04:43.558 --> 00:04:45.634
+Now, let's go one level deeper.
+
+83
+00:04:46.534 --> 00:04:50.484
+Let's count the trips. Opening a secure connection
+
+84
+00:04:50.484 --> 00:04:52.808
+takes one round trip for TCP,
+
+85
+00:04:52.808 --> 00:04:56.758
+and one for TLS 1.3. Then one more for the request
+
+86
+00:04:56.758 --> 00:04:57.378
+itself.
+
+87
+00:04:58.278 --> 00:05:01.370
+From New York to Mumbai, at two hundred milliseconds
+
+88
+00:05:01.370 --> 00:05:04.053
+each, that is six hundred milliseconds before
+
+89
+00:05:04.053 --> 00:05:05.453
+the first byte arrives.
+
+90
+00:05:06.553 --> 00:05:08.892
+From an edge just ten milliseconds away,
+
+91
+00:05:08.892 --> 00:05:11.573
+the same three trips take thirty milliseconds.
+
+92
+00:05:12.673 --> 00:05:15.214
+And when the edge does need the origin,
+
+93
+00:05:15.214 --> 00:05:18.391
+it reuses a warm connection that is already open,
+
+94
+00:05:18.391 --> 00:05:20.551
+so it skips the two set up trips.
+
+95
+00:05:22.051 --> 00:05:24.789
+Now, two questions that interviewers really ask.
+
+96
+00:05:25.689 --> 00:05:28.728
+Question one. Imagine a streaming app showing
+
+97
+00:05:28.728 --> 00:05:32.229
+an IPL final to one crore people at the same moment.
+
+98
+00:05:32.229 --> 00:05:34.079
+Why can't one origin do it?
+
+99
+00:05:37.179 --> 00:05:39.327
+At five megabits a second each,
+
+100
+00:05:39.327 --> 00:05:42.818
+one crore viewers need fifty terabits every second.
+
+101
+00:05:42.818 --> 00:05:45.101
+No single building has that much.
+
+102
+00:05:46.201 --> 00:05:49.179
+But every viewer watches the same small pieces
+
+103
+00:05:49.179 --> 00:05:52.220
+of video. So each edge fetches each piece once,
+
+104
+00:05:52.220 --> 00:05:54.058
+and serves everyone near it.
+
+105
+00:05:54.958 --> 00:05:58.282
+With a thousand edges, the origin sends each piece
+
+106
+00:05:58.282 --> 00:06:01.215
+about a thousand times, not one crore times.
+
+107
+00:06:02.715 --> 00:06:05.747
+Question two. A user in London still sees last
+
+108
+00:06:05.747 --> 00:06:08.068
+week's prices on your product page.
+
+109
+00:06:08.068 --> 00:06:09.165
+What went wrong?
+
+110
+00:06:12.265 --> 00:06:14.911
+The page itself was cached at the edge,
+
+111
+00:06:14.911 --> 00:06:17.954
+with a long time to live. A page that changes
+
+112
+00:06:17.954 --> 00:06:21.063
+often should say private, or have a very short
+
+113
+00:06:21.063 --> 00:06:21.658
+max age.
+
+114
+00:06:22.758 --> 00:06:25.626
+Keep the long cache for files with fingerprints
+
+115
+00:06:25.626 --> 00:06:28.494
+in their names. Keep pages that change on short
+
+116
+00:06:28.494 --> 00:06:29.570
+caching, or none.
+
+117
+00:06:31.070 --> 00:06:34.218
+Pause and think. Which of these go on the CDN:
+
+118
+00:06:34.218 --> 00:06:36.965
+a logo, a bank balance, and a font file?
+
+119
+00:06:41.065 --> 00:06:44.574
+The logo, and the font. The bank balance is different
+
+120
+00:06:44.574 --> 00:06:45.743
+for every person.
+
+121
+00:06:47.572 --> 00:06:48.421
+Quick check.
+
+122
+00:06:48.801 --> 00:06:53.537
+You update your app's main script, but visitors keep getting the old one for hours.
+
+123
+00:06:53.917 --> 00:06:55.379
+What is the cleanest fix?
+
+124
+00:07:01.229 --> 00:07:03.923
+Give the new script a new name, like a version
+
+125
+00:07:03.923 --> 00:07:06.324
+number or a fingerprint in the file name.
+
+126
+00:07:06.704 --> 00:07:10.992
+No edge has a copy of the new name, so every visitor gets the new file.
+
+127
+00:07:12.543 --> 00:07:14.043
+Remember just one thing.
+
+128
+00:07:14.743 --> 00:07:17.282
+Put copies of your files close to the people who
+
+129
+00:07:17.282 --> 00:07:17.801
+use them.
+
+130
+00:07:19.600 --> 00:07:20.966
+Now try it yourself.
+
+131
+00:07:21.346 --> 00:07:24.575
+Open the lesson called Content delivery networks, on
+
+132
+00:07:24.575 --> 00:07:26.935
+Siya Sys, and play with the simulator.
+
+133
+00:07:27.315 --> 00:07:29.379
+Breaking it yourself is how it sticks.
+
+134
+00:07:30.829 --> 00:07:34.293
+Then practise with forty seven simulators, seventeen
+
+135
+00:07:34.293 --> 00:07:37.357
+mock interviews, and broken systems to repair.
+
+136
+00:07:38.707 --> 00:07:39.987
+Thanks for watching!
+
+137
+00:07:40.367 --> 00:07:44.207
+Learn system design from zero, for free, on Siya Sys.
+
+138
+00:07:44.587 --> 00:07:46.374
+The link is in the description.
+

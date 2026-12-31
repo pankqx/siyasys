@@ -1,0 +1,40 @@
+LONG VIDEO
+Title: Sharding | System design explained simply
+
+Description:
+Your database is full, and even the biggest machine cannot keep up with the writes. Copies will not help, because every copy holds everything. See how sharding splits one table across machines, like the red pigeonhole cabinets in a post office sorting room. We run hash sharding on three real SQLite files, measure what moving to four shards costs (75% of users move), and solve two interview questions: a shard key for chat messages, and one crore likes on one post.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "Partitioning and sharding": https://siyasys.vercel.app/learn/scaling-data/partitioning/
+
+Chapters
+0:00 Intro
+0:32 One table, one machine
+0:52 What sharding is
+1:16 Range sharding
+1:47 Hash sharding
+2:19 The code, line by line
+3:32 The shard key
+4:03 What gets harder
+4:38 Deeper: adding a shard, scatter gather
+5:30 Interview questions
+6:56 Recap
+7:18 Quick check
+
+Voice made with AI.
+
+Tags: sharding, database sharding, system design, shard key, hash sharding, range sharding, hot spot, scaling, backend, siyasys
+
+
+SHORT
+Title: Sharding in 40 seconds #shorts
+
+Description:
+What do you do when your data no longer fits on one machine? Split the rows.
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/scaling-data/partitioning/
+
+Voice made with AI.
+
+#shorts #systemdesign #database #coding

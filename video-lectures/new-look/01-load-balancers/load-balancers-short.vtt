@@ -1,0 +1,62 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:02.309
+Why doesn't a big app crash when a
+
+2
+00:00:02.309 --> 00:00:04.278
+million people open it at once?
+
+3
+00:00:05.339 --> 00:00:08.465
+One server can only answer so many people.
+
+4
+00:00:08.845 --> 00:00:10.572
+Past that, it falls over.
+
+5
+00:00:11.422 --> 00:00:13.698
+So you add more servers, and put
+
+6
+00:00:13.698 --> 00:00:15.475
+a load balancer in front.
+
+7
+00:00:15.855 --> 00:00:17.519
+It hands each request to a
+
+8
+00:00:17.519 --> 00:00:18.799
+server that is free.
+
+9
+00:00:19.649 --> 00:00:22.506
+Every few seconds, it checks on each server.
+
+10
+00:00:22.886 --> 00:00:24.804
+If one dies, it simply stops
+
+11
+00:00:24.804 --> 00:00:26.312
+sending traffic there.
+
+12
+00:00:27.162 --> 00:00:28.437
+One front door.
+
+13
+00:00:28.817 --> 00:00:30.429
+Many servers behind it.
+
+14
+00:00:32.179 --> 00:00:33.514
+Thanks for watching!
+
+15
+00:00:34.028 --> 00:00:35.989
+The link is in the description.
+

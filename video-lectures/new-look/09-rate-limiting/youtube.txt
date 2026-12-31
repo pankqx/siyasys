@@ -1,0 +1,40 @@
+LONG VIDEO
+Title: Rate Limiting and the Token Bucket | System design explained simply
+
+Description:
+One angry bot sends your API 10,000 requests a second. See how rate limiting stops it, at a metro gate where every rider takes a gold token from a bowl, and tokens drip back at a steady rate. We walk through a token bucket in 8 lines of Python, measure the fixed window double burst, show why gateways must share one bucket in Redis, and solve two interview questions: a dashboard that loads 30 things at once, and a user who gets 4x the limit.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "Rate limiting": https://siyasys.vercel.app/learn/apis/rate-limiting/
+
+Chapters
+0:00 Intro
+0:33 One client hurts everyone
+1:00 A rule per client
+1:11 The token bucket
+1:32 A burst, and 429
+2:14 The code, line by line
+3:25 Fixed and sliding windows
+3:38 Where it lives, what to count
+4:12 Deeper: measured
+5:10 Interview questions
+6:31 Recap
+6:54 Quick check
+
+Voice made with AI.
+
+Tags: rate limiting, token bucket, system design, api gateway, 429 too many requests, sliding window, redis, backend, api design, siyasys
+
+
+SHORT
+Title: Rate limiting in 40 seconds #shorts
+
+Description:
+How does an API stop one bot from flooding it?
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/apis/rate-limiting/
+
+Voice made with AI.
+
+#shorts #systemdesign #api #coding

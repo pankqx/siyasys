@@ -1,0 +1,82 @@
+WEBVTT
+
+1
+00:00:00.150 --> 00:00:01.369
+Pick two of three?
+
+2
+00:00:01.749 --> 00:00:04.474
+That is not really what the CAP theorem says.
+
+3
+00:00:05.636 --> 00:00:07.544
+Your data has two copies.
+
+4
+00:00:07.924 --> 00:00:09.868
+The network between them breaks.
+
+5
+00:00:10.248 --> 00:00:12.348
+That is a partition, and on real
+
+6
+00:00:12.348 --> 00:00:13.989
+networks, it will happen.
+
+7
+00:00:14.839 --> 00:00:16.692
+A write lands on copy one.
+
+8
+00:00:17.072 --> 00:00:19.050
+Now someone reads copy two.
+
+9
+00:00:19.430 --> 00:00:21.293
+It has only two options.
+
+10
+00:00:22.143 --> 00:00:23.995
+Refuse and show an error,
+
+11
+00:00:23.995 --> 00:00:25.772
+which keeps consistency.
+
+12
+00:00:26.152 --> 00:00:28.196
+Or answer with the old value,
+
+13
+00:00:28.196 --> 00:00:29.957
+which keeps availability.
+
+14
+00:00:30.807 --> 00:00:32.122
+Banks refuse.
+
+15
+00:00:32.502 --> 00:00:33.978
+Like counts answer.
+
+16
+00:00:34.358 --> 00:00:35.720
+You pick, per feature.
+
+17
+00:00:37.470 --> 00:00:38.805
+Thanks for watching!
+
+18
+00:00:39.185 --> 00:00:41.610
+Learn system design from zero,
+
+19
+00:00:41.610 --> 00:00:43.389
+for free, on Siya Sys.
+
+20
+00:00:43.769 --> 00:00:45.730
+The link is in the description.
+

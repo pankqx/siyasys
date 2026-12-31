@@ -1,0 +1,38 @@
+LONG VIDEO
+Title: Consistent Hashing | System design explained simply
+
+Description:
+You add one cache server, and suddenly almost every lookup misses. The way you spread keys was the problem. See consistent hashing on a giant wheel at a night mela: servers are cabins, keys are bulbs, and each key belongs to the next cabin clockwise. We build the ring in Python and measure it: adding a fifth server moved 19.6% of keys instead of 80%, and 100 virtual nodes made every share 24 to 26%. Then two interview questions.
+
+Learn system design from your first server to a billion users, for free, with moving diagrams and simulators you can break: https://siyasys.vercel.app/
+Practise this topic in the lesson "Consistent hashing": https://siyasys.vercel.app/learn/scaling-data/consistent-hashing/
+
+Chapters
+0:00 Intro
+0:33 Why hash modulo N breaks
+1:32 The hash ring
+2:08 Adding a server
+2:40 The code, line by line
+4:01 Removing a server, virtual nodes
+4:49 Deeper: measured shares
+5:34 Interview questions
+6:55 Recap
+7:16 Quick check
+
+Voice made with AI.
+
+Tags: consistent hashing, hash ring, system design, virtual nodes, distributed cache, cassandra, dynamo, scaling, backend, siyasys
+
+
+SHORT
+Title: Consistent hashing in 40 seconds #shorts
+
+Description:
+Why does adding one server to a cache make almost every lookup miss? Use a ring instead.
+
+Learn system design from zero, for free: https://siyasys.vercel.app/
+The full lesson: https://siyasys.vercel.app/learn/scaling-data/consistent-hashing/
+
+Voice made with AI.
+
+#shorts #systemdesign #hashing #coding
