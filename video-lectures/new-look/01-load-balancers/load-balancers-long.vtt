@@ -21,690 +21,690 @@ Big apps survive this every day.
 Here is how.
 
 6
-00:00:16.980 --> 00:00:19.189
+00:00:16.790 --> 00:00:18.999
 In this video: Load balancers.
 
 7
-00:00:19.569 --> 00:00:21.087
+00:00:19.379 --> 00:00:20.897
 Here is what you will learn.
 
 8
-00:00:21.937 --> 00:00:23.581
+00:00:21.747 --> 00:00:23.391
 What a load balancer does.
 
 9
-00:00:23.961 --> 00:00:25.542
+00:00:23.771 --> 00:00:25.352
 How it picks the next server.
 
 10
-00:00:25.922 --> 00:00:27.866
+00:00:25.732 --> 00:00:27.676
 How health checks hide a dead server.
 
 11
-00:00:28.246 --> 00:00:30.026
+00:00:28.056 --> 00:00:29.836
 And who balances the balancer.
 
 12
-00:00:31.476 --> 00:00:32.820
+00:00:31.286 --> 00:00:32.630
 Here is a small app.
 
 13
-00:00:33.200 --> 00:00:36.245
+00:00:33.010 --> 00:00:36.055
 People send requests, and one server answers them.
 
 14
-00:00:36.625 --> 00:00:38.415
+00:00:36.435 --> 00:00:38.225
 On a quiet day, that is fine.
 
 15
-00:00:39.265 --> 00:00:40.710
+00:00:39.075 --> 00:00:40.520
 Then the crowd arrives.
 
 16
-00:00:41.090 --> 00:00:43.220
+00:00:40.900 --> 00:00:43.030
 The server gets busier, and busier.
 
 17
-00:00:43.600 --> 00:00:44.879
+00:00:43.410 --> 00:00:44.689
 Answers get slow.
 
 18
-00:00:45.259 --> 00:00:47.405
+00:00:45.069 --> 00:00:47.215
 And then, it stops answering at all.
 
 19
-00:00:48.255 --> 00:00:49.773
+00:00:48.065 --> 00:00:49.583
 Your one server is full.
 
 20
-00:00:50.153 --> 00:00:53.652
+00:00:49.963 --> 00:00:53.462
 What would you do first: a bigger server, or more servers?
 
 21
-00:00:59.502 --> 00:01:00.815
+00:00:59.312 --> 00:01:00.625
 The fix sounds simple.
 
 22
-00:01:01.195 --> 00:01:02.389
+00:01:01.005 --> 00:01:02.199
 Add more servers.
 
 23
-00:01:02.769 --> 00:01:04.628
+00:01:02.579 --> 00:01:04.438
 But now there is a new problem.
 
 24
-00:01:05.008 --> 00:01:06.992
+00:01:04.818 --> 00:01:06.802
 Visitors only know one address.
 
 25
-00:01:07.372 --> 00:01:09.056
+00:01:07.182 --> 00:01:08.866
 Which server should they talk to?
 
 26
-00:01:09.906 --> 00:01:11.751
+00:01:09.716 --> 00:01:11.561
 So we put one machine in front of them.
 
 27
-00:01:12.131 --> 00:01:13.877
+00:01:11.941 --> 00:01:13.687
 It is called a load balancer.
 
 28
-00:01:14.257 --> 00:01:18.844
+00:01:14.067 --> 00:01:18.654
 Every visitor sends requests to it, and it passes each one on, to a server.
 
 29
-00:01:20.894 --> 00:01:24.836
+00:01:20.704 --> 00:01:24.646
 Think of the person at a busy airport who says: desk four, please.
 
 30
-00:01:25.216 --> 00:01:26.097
+00:01:25.026 --> 00:01:25.907
 Desk two.
 
 31
-00:01:26.477 --> 00:01:27.953
+00:01:26.287 --> 00:01:27.763
 They don't check your passport.
 
 32
-00:01:28.333 --> 00:01:31.493
+00:01:28.143 --> 00:01:31.303
 They only know which desks are open, and which are free.
 
 33
-00:01:35.343 --> 00:01:37.937
+00:01:35.153 --> 00:01:37.747
 The simplest rule is called round robin.
 
 34
-00:01:38.317 --> 00:01:41.365
+00:01:38.127 --> 00:01:41.175
 The first request goes to server one, the next to
 
 35
-00:01:41.365 --> 00:01:44.227
+00:01:41.175 --> 00:01:44.037
 server two, then three, and then around again.
 
 36
-00:01:45.077 --> 00:01:46.387
+00:01:44.887 --> 00:01:46.197
 Now the load is shared.
 
 37
-00:01:46.767 --> 00:01:49.711
+00:01:46.577 --> 00:01:49.521
 No server is overwhelmed while the others rest.
 
 38
-00:01:51.761 --> 00:01:55.317
+00:01:51.571 --> 00:01:55.127
 But round robin assumes every request is the same size.
 
 39
-00:01:55.697 --> 00:01:58.030
+00:01:55.507 --> 00:01:57.840
 Some are heavy, like uploading a video.
 
 40
-00:01:58.410 --> 00:02:01.098
+00:01:58.220 --> 00:02:00.908
 Server two gets stuck with three heavy ones.
 
 41
-00:02:01.948 --> 00:02:04.227
+00:02:01.758 --> 00:02:04.037
 So a smarter rule is least connections.
 
 42
-00:02:04.607 --> 00:02:08.395
+00:02:04.417 --> 00:02:08.205
 The next request goes to the server that is least busy, right now.
 
 43
-00:02:10.445 --> 00:02:11.880
+00:02:10.255 --> 00:02:11.690
 There are other rules too.
 
 44
-00:02:12.260 --> 00:02:16.847
+00:02:12.070 --> 00:02:16.657
 One is hashing the user, so the same person keeps landing on the same server.
 
 45
-00:02:20.697 --> 00:02:22.646
+00:02:20.507 --> 00:02:22.456
 Now, the most important job.
 
 46
-00:02:23.026 --> 00:02:26.942
+00:02:22.836 --> 00:02:26.752
 Every few seconds, the balancer asks each server: are you all right?
 
 47
-00:02:27.792 --> 00:02:29.652
+00:02:27.602 --> 00:02:29.462
 Server three stops answering.
 
 48
-00:02:30.032 --> 00:02:31.568
+00:02:29.842 --> 00:02:31.378
 The balancer asks again.
 
 49
-00:02:31.948 --> 00:02:32.741
+00:02:31.758 --> 00:02:32.551
 And again.
 
 50
-00:02:33.121 --> 00:02:36.321
+00:02:32.931 --> 00:02:36.131
 After a few failures in a row, it takes server three out.
 
 51
-00:02:37.171 --> 00:02:39.966
+00:02:36.981 --> 00:02:39.776
 Traffic now flows only to the healthy servers.
 
 52
-00:02:40.346 --> 00:02:42.239
+00:02:40.156 --> 00:02:42.049
 Visitors never see an error.
 
 53
-00:02:42.619 --> 00:02:44.888
+00:02:42.429 --> 00:02:44.698
 They don't even know server three exists.
 
 54
-00:02:48.738 --> 00:02:49.657
+00:02:48.548 --> 00:02:49.467
 One warning.
 
 55
-00:02:50.038 --> 00:02:51.255
+00:02:49.848 --> 00:02:51.065
 Keep the check light.
 
 56
-00:02:51.635 --> 00:02:56.388
+00:02:51.445 --> 00:02:56.198
 If it also tests the shared database, one small database hiccup makes every
 
 57
-00:02:56.388 --> 00:03:00.508
+00:02:56.198 --> 00:03:00.318
 server fail its check at once, and the balancer removes them all.
 
 58
-00:03:02.358 --> 00:03:04.486
+00:03:02.168 --> 00:03:04.296
 Load balancers come in two kinds.
 
 59
-00:03:04.866 --> 00:03:09.410
+00:03:04.676 --> 00:03:09.220
 A layer four balancer reads only the envelope: the address and the port.
 
 60
-00:03:09.790 --> 00:03:11.283
+00:03:09.600 --> 00:03:11.093
 It is extremely fast.
 
 61
-00:03:12.133 --> 00:03:16.463
+00:03:11.943 --> 00:03:16.273
 A layer seven balancer opens the envelope, and reads the request.
 
 62
-00:03:16.843 --> 00:03:20.307
+00:03:16.653 --> 00:03:20.117
 So it can send slash images to the image servers,
 
 63
-00:03:20.307 --> 00:03:22.923
+00:03:20.117 --> 00:03:22.733
 and slash A P I to the A P I servers.
 
 64
-00:03:23.773 --> 00:03:25.885
+00:03:23.583 --> 00:03:25.695
 Big systems often use both.
 
 65
-00:03:26.265 --> 00:03:31.214
+00:03:26.075 --> 00:03:31.024
 A thin, fast layer four in front, and several layer seven balancers behind it.
 
 66
-00:03:35.064 --> 00:03:36.346
+00:03:34.874 --> 00:03:36.156
 One last question.
 
 67
-00:03:36.726 --> 00:03:39.407
+00:03:36.536 --> 00:03:39.217
 If the load balancer breaks, everything breaks.
 
 68
-00:03:39.787 --> 00:03:41.608
+00:03:39.597 --> 00:03:41.418
 It is a single point of failure.
 
 69
-00:03:42.458 --> 00:03:44.593
+00:03:42.268 --> 00:03:44.403
 So real systems run at least two.
 
 70
-00:03:44.973 --> 00:03:46.298
+00:03:44.783 --> 00:03:46.108
 They share one address.
 
 71
-00:03:46.678 --> 00:03:50.240
+00:03:46.488 --> 00:03:50.050
 If the first one goes quiet, the second takes over in seconds.
 
 72
-00:03:51.090 --> 00:03:53.942
+00:03:50.900 --> 00:03:53.752
 Cloud providers do this for you behind a single
 
 73
-00:03:53.942 --> 00:03:56.552
+00:03:53.752 --> 00:03:56.362
 name, which is a good reason to use theirs.
 
 74
-00:03:56.950 --> 00:03:59.026
+00:03:56.760 --> 00:03:58.836
 Now, let's go one level deeper.
 
 75
-00:03:59.926 --> 00:04:03.072
+00:03:59.736 --> 00:04:02.882
 Here is what a real load balancer setup looks
 
 76
-00:04:03.072 --> 00:04:06.354
+00:04:02.882 --> 00:04:06.164
 like. This is nginx, one of the most used ones.
 
 77
-00:04:06.904 --> 00:04:09.865
+00:04:06.714 --> 00:04:09.675
 The upstream block puts our three servers behind
 
 78
-00:04:09.865 --> 00:04:10.772
+00:04:09.675 --> 00:04:10.582
 one name, app.
 
 79
-00:04:11.322 --> 00:04:13.848
+00:04:11.132 --> 00:04:13.658
 The line least_conn turns on the least connections
 
 80
-00:04:13.848 --> 00:04:14.145
+00:04:13.658 --> 00:04:13.955
 rule.
 
 81
-00:04:15.245 --> 00:04:18.581
+00:04:15.055 --> 00:04:18.391
 max_fails=3 and fail_timeout=30s mean this.
 
 82
-00:04:18.581 --> 00:04:22.297
+00:04:18.391 --> 00:04:22.107
 If three requests to a server fail within thirty
 
 83
-00:04:22.297 --> 00:04:26.089
+00:04:22.107 --> 00:04:25.899
 seconds, nginx stops using it for the next thirty
 
 84
-00:04:26.089 --> 00:04:26.771
+00:04:25.899 --> 00:04:26.581
 seconds.
 
 85
-00:04:28.271 --> 00:04:30.969
+00:04:28.081 --> 00:04:30.779
 Now let's follow one request through this file,
 
 86
-00:04:30.969 --> 00:04:31.755
+00:04:30.779 --> 00:04:31.565
 step by step.
 
 87
-00:04:32.655 --> 00:04:35.126
+00:04:32.465 --> 00:04:34.936
 A visitor asks for the home page.
 
 88
-00:04:35.126 --> 00:04:37.523
+00:04:34.936 --> 00:04:37.333
 nginx is listening on port 8080,
 
 89
-00:04:37.523 --> 00:04:39.339
+00:04:37.333 --> 00:04:39.149
 so it takes the request.
 
 90
-00:04:39.889 --> 00:04:43.132
+00:04:39.699 --> 00:04:42.942
 The path is /, so the location / block matches.
 
 91
-00:04:43.132 --> 00:04:46.509
+00:04:42.942 --> 00:04:46.319
 proxy_pass says: send it to the group called app.
 
 92
-00:04:47.609 --> 00:04:50.879
+00:04:47.419 --> 00:04:50.689
 Now least_conn counts the open connections.
 
 93
-00:04:50.879 --> 00:04:53.554
+00:04:50.689 --> 00:04:53.364
 Server one has 5. Server two has 2.
 
 94
-00:04:53.554 --> 00:04:55.040
+00:04:53.364 --> 00:04:54.850
 Server three has 4.
 
 95
-00:04:55.940 --> 00:04:58.641
+00:04:55.750 --> 00:04:58.451
 Server two has the fewest, so the request goes
 
 96
-00:04:58.641 --> 00:05:00.768
+00:04:58.451 --> 00:05:00.578
 there, and server two now has three.
 
 97
-00:05:02.068 --> 00:05:05.306
+00:05:01.878 --> 00:05:05.116
 Now suppose server two does not answer in time.
 
 98
-00:05:05.306 --> 00:05:07.195
+00:05:05.116 --> 00:05:07.005
 That counts as one failure,
 
 99
-00:05:07.195 --> 00:05:10.501
+00:05:07.005 --> 00:05:10.311
 and nginx passes the request to the next server,
 
 100
-00:05:10.501 --> 00:05:12.997
+00:05:10.311 --> 00:05:12.807
 so the visitor still gets an answer.
 
 101
-00:05:13.547 --> 00:05:16.797
+00:05:13.357 --> 00:05:16.607
 Three failures like that inside thirty seconds,
 
 102
-00:05:16.797 --> 00:05:19.979
+00:05:16.607 --> 00:05:19.789
 and server two sits out. That is max_fails and
 
 103
-00:05:19.979 --> 00:05:21.469
+00:05:19.789 --> 00:05:21.279
 fail_timeout at work.
 
 104
-00:05:22.769 --> 00:05:25.023
+00:05:22.579 --> 00:05:24.833
 Pause and think. Server two is out.
 
 105
-00:05:25.023 --> 00:05:27.277
+00:05:24.833 --> 00:05:27.087
 Which server gets the next request?
 
 106
-00:05:31.377 --> 00:05:33.773
+00:05:31.187 --> 00:05:33.583
 Server three. It has four connections,
 
 107
-00:05:33.773 --> 00:05:35.309
+00:05:33.583 --> 00:05:35.119
 and server one has five.
 
 108
-00:05:36.809 --> 00:05:39.756
+00:05:36.619 --> 00:05:39.566
 That only notices failures on real requests.
 
 109
-00:05:39.756 --> 00:05:43.096
+00:05:39.566 --> 00:05:42.906
 Active health checks, like the ones in this video,
 
 110
-00:05:43.096 --> 00:05:44.602
+00:05:42.906 --> 00:05:44.412
 ask every few seconds.
 
 111
-00:05:45.152 --> 00:05:47.163
+00:05:44.962 --> 00:05:46.973
 With a check every five seconds,
 
 112
-00:05:47.163 --> 00:05:48.930
+00:05:46.973 --> 00:05:48.740
 and three failures in a row,
 
 113
-00:05:48.930 --> 00:05:51.793
+00:05:48.740 --> 00:05:51.603
 a dead server is out in about fifteen seconds.
 
 114
-00:05:53.293 --> 00:05:54.973
+00:05:53.103 --> 00:05:54.783
 To update a healthy server,
 
 115
-00:05:54.973 --> 00:05:58.032
+00:05:54.783 --> 00:05:57.842
 you drain it first. New requests stop going there,
 
 116
-00:05:58.032 --> 00:06:01.151
+00:05:57.842 --> 00:06:00.961
 but the ones already running are allowed to finish.
 
 117
-00:06:02.651 --> 00:06:05.300
+00:06:02.461 --> 00:06:05.110
 And one warning about hashing users.
 
 118
-00:06:05.300 --> 00:06:08.593
+00:06:05.110 --> 00:06:08.403
 Many people pick the server with hash(user) %
 
 119
-00:06:08.593 --> 00:06:09.953
+00:06:08.403 --> 00:06:09.763
 number of servers.
 
 120
-00:06:10.503 --> 00:06:13.300
+00:06:10.313 --> 00:06:13.110
 Add a fourth server, and about three out of four
 
 121
-00:06:13.300 --> 00:06:15.241
+00:06:13.110 --> 00:06:15.051
 users move to a different server,
 
 122
-00:06:15.241 --> 00:06:16.611
+00:06:15.051 --> 00:06:16.421
 and lose their session.
 
 123
-00:06:18.111 --> 00:06:19.985
+00:06:17.921 --> 00:06:19.795
 Consistent hashing fixes this,
 
 124
-00:06:19.985 --> 00:06:21.617
+00:06:19.795 --> 00:06:21.427
 and it gets its own video.
 
 125
-00:06:22.717 --> 00:06:25.316
+00:06:22.527 --> 00:06:25.126
 Now, two questions that interviewers really ask
 
 126
-00:06:25.316 --> 00:06:25.966
+00:06:25.126 --> 00:06:25.776
 about this.
 
 127
-00:06:26.866 --> 00:06:29.859
+00:06:26.676 --> 00:06:29.669
 Question one. A team added a second server,
 
 128
-00:06:29.859 --> 00:06:33.125
+00:06:29.669 --> 00:06:32.935
 and users started getting logged out at random.
 
 129
-00:06:33.125 --> 00:06:33.465
+00:06:32.935 --> 00:06:33.275
 Why?
 
 130
-00:06:36.565 --> 00:06:39.558
+00:06:36.375 --> 00:06:39.368
 The login session was kept in the memory of one
 
 131
-00:06:39.558 --> 00:06:42.676
+00:06:39.368 --> 00:06:42.486
 server. When the next request landed on the other
 
 132
-00:06:42.676 --> 00:06:45.233
+00:06:42.486 --> 00:06:45.043
 server, it had never heard of that user.
 
 133
-00:06:46.333 --> 00:06:48.233
+00:06:46.143 --> 00:06:48.043
 One fix is sticky sessions.
 
 134
-00:06:48.233 --> 00:06:51.354
+00:06:48.043 --> 00:06:51.164
 The balancer sends each user back to the same
 
 135
-00:06:51.354 --> 00:06:54.747
+00:06:51.164 --> 00:06:54.557
 server. It works, but one server can get crowded,
 
 136
-00:06:54.747 --> 00:06:58.073
+00:06:54.557 --> 00:06:57.883
 and if it dies, its users are logged out anyway.
 
 137
-00:06:59.173 --> 00:07:01.974
+00:06:58.983 --> 00:07:01.784
 The better fix is a shared session store,
 
 138
-00:07:01.974 --> 00:07:04.442
+00:07:01.784 --> 00:07:04.252
 like Redis, that every server reads.
 
 139
-00:07:04.442 --> 00:07:06.710
+00:07:04.252 --> 00:07:06.520
 Now any server can answer anyone.
 
 140
-00:07:08.410 --> 00:07:11.904
+00:07:08.220 --> 00:07:11.714
 Question two. Imagine a ticket site like IRCTC
 
 141
-00:07:11.904 --> 00:07:14.357
+00:07:11.714 --> 00:07:14.167
 opening Tatkal booking at 10 AM.
 
 142
-00:07:14.357 --> 00:07:17.851
+00:07:14.167 --> 00:07:17.661
 Lakhs of people press book in the same second.
 
 143
-00:07:17.851 --> 00:07:19.041
+00:07:17.661 --> 00:07:18.851
 What do you do?
 
 144
-00:07:22.141 --> 00:07:24.274
+00:07:21.951 --> 00:07:24.084
 First, add servers before 10,
 
 145
-00:07:24.274 --> 00:07:27.616
+00:07:24.084 --> 00:07:27.426
 not after. A load balancer can only spread the
 
 146
-00:07:27.616 --> 00:07:30.318
+00:07:27.426 --> 00:07:30.128
 load over servers that already exist.
 
 147
-00:07:30.868 --> 00:07:32.921
+00:07:30.678 --> 00:07:32.731
 Second, keep health checks fast,
 
 148
-00:07:32.921 --> 00:07:35.783
+00:07:32.731 --> 00:07:35.593
 so a server that starts to crash is taken out
 
 149
-00:07:35.783 --> 00:07:37.339
+00:07:35.593 --> 00:07:37.149
 in seconds, not minutes.
 
 150
-00:07:37.889 --> 00:07:40.291
+00:07:37.699 --> 00:07:40.101
 And third, put a waiting room in front,
 
 151
-00:07:40.291 --> 00:07:43.233
+00:07:40.101 --> 00:07:43.043
 so only as many people go through as the servers
 
 152
-00:07:43.233 --> 00:07:43.954
+00:07:43.043 --> 00:07:43.764
 can handle.
 
 153
-00:07:45.454 --> 00:07:47.509
+00:07:45.264 --> 00:07:47.319
 In an interview, say the problem,
 
 154
-00:07:47.509 --> 00:07:49.866
+00:07:47.319 --> 00:07:49.676
 then the fix, then what the fix costs.
 
 155
-00:07:49.866 --> 00:07:52.586
+00:07:49.676 --> 00:07:52.396
 That order shows you think like an engineer.
 
 156
-00:07:54.538 --> 00:07:55.566
+00:07:54.348 --> 00:07:55.376
 Let's recap.
 
 157
-00:07:56.416 --> 00:07:59.657
+00:07:56.226 --> 00:07:59.467
 A load balancer is one front door for many servers.
 
 158
-00:08:00.037 --> 00:08:04.475
+00:07:59.847 --> 00:08:04.285
 It shares the traffic with a rule, like round robin or least connections.
 
 159
-00:08:04.855 --> 00:08:07.700
+00:08:04.665 --> 00:08:07.510
 Health checks let it quietly remove a dead server.
 
 160
-00:08:08.080 --> 00:08:10.340
+00:08:07.890 --> 00:08:10.150
 And you always run more than one balancer.
 
 161
-00:08:12.190 --> 00:08:13.039
+00:08:12.000 --> 00:08:12.849
 Quick check.
 
 162
-00:08:13.419 --> 00:08:16.320
+00:08:13.229 --> 00:08:16.130
 It is three in the morning, and server two crashes.
 
 163
-00:08:16.700 --> 00:08:19.311
+00:08:16.510 --> 00:08:19.121
 Who notices first, and what do visitors see?
 
 164
-00:08:25.161 --> 00:08:29.577
+00:08:24.971 --> 00:08:29.387
 The load balancer notices first, because server two fails its health checks.
 
 165
-00:08:29.957 --> 00:08:32.701
+00:08:29.767 --> 00:08:32.511
 It stops sending traffic there, and visitors keep
 
 166
-00:08:32.701 --> 00:08:34.885
+00:08:32.511 --> 00:08:34.695
 getting answers from the other servers.
 
 167
-00:08:35.786 --> 00:08:37.286
+00:08:35.596 --> 00:08:37.096
 Remember just one thing.
 
 168
-00:08:37.986 --> 00:08:40.460
+00:08:37.796 --> 00:08:40.270
 One front door, many servers behind it.
 
 169
-00:08:40.460 --> 00:08:43.305
+00:08:40.270 --> 00:08:43.115
 And health checks quietly hide the dead ones.
 
 170
-00:08:45.754 --> 00:08:47.119
+00:08:45.564 --> 00:08:46.929
 Now try it yourself.
 
 171
-00:08:47.499 --> 00:08:52.555
+00:08:47.309 --> 00:08:52.365
 Open the lesson called Load balancers, on Siya Sys, and play with the simulator.
 
 172
-00:08:52.936 --> 00:08:54.999
+00:08:52.746 --> 00:08:54.809
 Breaking it yourself is how it sticks.
 
 173
-00:08:56.449 --> 00:08:59.913
+00:08:56.259 --> 00:08:59.723
 Then practise with forty seven simulators, seventeen
 
 174
-00:08:59.913 --> 00:09:02.977
+00:08:59.723 --> 00:09:02.787
 mock interviews, and broken systems to repair.
 
 175
-00:09:04.327 --> 00:09:05.607
+00:09:04.137 --> 00:09:05.417
 Thanks for watching!
 
 176
-00:09:05.987 --> 00:09:09.827
+00:09:05.797 --> 00:09:09.637
 Learn system design from zero, for free, on Siya Sys.
 
 177
-00:09:10.207 --> 00:09:11.995
+00:09:10.017 --> 00:09:11.805
 The link is in the description.
 

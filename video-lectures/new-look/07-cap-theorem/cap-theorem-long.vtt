@@ -17,614 +17,614 @@ That sentence is famous, and it is misleading.
 Here is what CAP really says.
 
 5
-00:00:17.626 --> 00:00:19.541
+00:00:17.236 --> 00:00:19.151
 In this video: The CAP theorem.
 
 6
-00:00:19.921 --> 00:00:21.439
+00:00:19.531 --> 00:00:21.049
 Here is what you will learn.
 
 7
-00:00:22.289 --> 00:00:24.655
+00:00:21.899 --> 00:00:24.265
 What the three letters mean, in plain words.
 
 8
-00:00:25.035 --> 00:00:26.689
+00:00:24.645 --> 00:00:26.299
 What a network partition is.
 
 9
-00:00:27.069 --> 00:00:30.428
+00:00:26.679 --> 00:00:30.038
 The real choice: refuse, or answer with old data.
 
 10
-00:00:30.808 --> 00:00:33.698
+00:00:30.418 --> 00:00:33.308
 And PACELC, the choice you make on a normal day.
 
 11
-00:00:35.148 --> 00:00:39.737
+00:00:34.758 --> 00:00:39.347
 Here is a bank balance, stored on two machines, one in Mumbai, one in Delhi.
 
 12
-00:00:40.117 --> 00:00:43.490
+00:00:39.727 --> 00:00:43.100
 Every change on one is copied to the other, so they agree.
 
 13
-00:00:43.870 --> 00:00:46.046
+00:00:43.480 --> 00:00:45.656
 Both say: one thousand rupees.
 
 14
-00:00:46.896 --> 00:00:50.325
+00:00:46.506 --> 00:00:49.935
 C, consistency, means every read sees the latest
 
 15
-00:00:50.325 --> 00:00:53.040
+00:00:49.935 --> 00:00:52.650
 write, as if there were only one copy.
 
 16
-00:00:53.420 --> 00:00:56.961
+00:00:53.030 --> 00:00:56.571
 A, availability, means every request gets an answer.
 
 17
-00:00:57.341 --> 00:01:00.567
+00:00:56.951 --> 00:01:00.177
 P, partition tolerance, means the system keeps working
 
 18
-00:01:00.567 --> 00:01:03.016
+00:01:00.177 --> 00:01:02.626
 when the network between machines breaks.
 
 19
-00:01:03.866 --> 00:01:06.020
+00:01:03.476 --> 00:01:05.630
 The network between two copies breaks.
 
 20
-00:01:06.400 --> 00:01:08.329
+00:01:06.010 --> 00:01:07.939
 Should they keep answering, or wait?
 
 21
-00:01:14.179 --> 00:01:16.967
+00:01:13.789 --> 00:01:16.577
 Now the cable between Mumbai and Delhi is cut.
 
 22
-00:01:17.347 --> 00:01:18.887
+00:01:16.957 --> 00:01:18.497
 Both machines are fine.
 
 23
-00:01:19.267 --> 00:01:20.975
+00:01:18.877 --> 00:01:20.585
 They just can't talk to each other.
 
 24
-00:01:21.355 --> 00:01:23.364
+00:01:20.965 --> 00:01:22.974
 This is called a network partition.
 
 25
-00:01:24.214 --> 00:01:25.719
+00:01:23.824 --> 00:01:25.329
 Partitions are not rare.
 
 26
-00:01:26.099 --> 00:01:30.248
+00:01:25.709 --> 00:01:29.858
 Cables get cut, routers fail, a cloud zone has a bad hour.
 
 27
-00:01:30.628 --> 00:01:33.386
+00:01:30.238 --> 00:01:32.996
 On a real network you can't choose to avoid them.
 
 28
-00:01:33.767 --> 00:01:35.298
+00:01:33.377 --> 00:01:34.908
 So P is not optional.
 
 29
-00:01:35.678 --> 00:01:39.643
+00:01:35.288 --> 00:01:39.253
 What CAP really asks is: when a partition happens, what do you do?
 
 30
-00:01:43.493 --> 00:01:46.864
+00:01:43.103 --> 00:01:46.474
 A customer in Mumbai withdraws six hundred rupees.
 
 31
-00:01:47.244 --> 00:01:49.007
+00:01:46.854 --> 00:01:48.617
 Mumbai now says four hundred.
 
 32
-00:01:49.387 --> 00:01:52.438
+00:01:48.997 --> 00:01:52.048
 Delhi still says one thousand, and can't find out.
 
 33
-00:01:53.288 --> 00:01:55.544
+00:01:52.898 --> 00:01:55.154
 Then someone reads the balance in Delhi.
 
 34
-00:01:55.924 --> 00:01:58.261
+00:01:55.534 --> 00:01:57.871
 Delhi has two choices, and only two.
 
 35
-00:01:59.111 --> 00:02:03.249
+00:01:58.721 --> 00:02:02.859
 Choice one: refuse to answer, until it can talk to Mumbai again.
 
 36
-00:02:03.629 --> 00:02:06.854
+00:02:03.239 --> 00:02:06.464
 The answer is never wrong, but the user gets an error.
 
 37
-00:02:07.234 --> 00:02:10.413
+00:02:06.844 --> 00:02:10.023
 That keeps consistency, and gives up availability.
 
 38
-00:02:10.793 --> 00:02:12.083
+00:02:10.403 --> 00:02:11.693
 We call it C P.
 
 39
-00:02:12.933 --> 00:02:15.173
+00:02:12.543 --> 00:02:14.783
 Choice two: answer with what it has.
 
 40
-00:02:15.553 --> 00:02:16.961
+00:02:15.163 --> 00:02:16.571
 One thousand rupees.
 
 41
-00:02:17.341 --> 00:02:20.266
+00:02:16.951 --> 00:02:19.876
 The user gets an answer, but it is out of date.
 
 42
-00:02:20.646 --> 00:02:23.824
+00:02:20.256 --> 00:02:23.434
 That keeps availability, and gives up consistency.
 
 43
-00:02:24.204 --> 00:02:25.375
+00:02:23.814 --> 00:02:24.985
 We call it A P.
 
 44
-00:02:26.225 --> 00:02:27.336
+00:02:25.835 --> 00:02:26.946
 Neither is wrong.
 
 45
-00:02:27.716 --> 00:02:29.501
+00:02:27.326 --> 00:02:29.111
 It depends on what you are building.
 
 46
-00:02:29.881 --> 00:02:33.149
+00:02:29.491 --> 00:02:32.759
 For a bank balance or a seat booking, a wrong answer
 
 47
-00:02:33.149 --> 00:02:35.790
+00:02:32.759 --> 00:02:35.400
 is worse than an error, so you choose C P.
 
 48
-00:02:36.170 --> 00:02:40.609
+00:02:35.780 --> 00:02:40.219
 For a like count or a news feed, an old answer is fine, so you choose A P.
 
 49
-00:02:41.450 --> 00:02:43.882
+00:02:41.060 --> 00:02:43.492
 Let's run this in Python. Two nodes,
 
 50
-00:02:43.882 --> 00:02:47.037
+00:02:43.492 --> 00:02:46.647
 Mumbai and Delhi, each with its own copy of the
 
 51
-00:02:47.037 --> 00:02:49.009
+00:02:46.647 --> 00:02:48.619
 balance: one thousand rupees.
 
 52
-00:02:49.909 --> 00:02:52.545
+00:02:49.519 --> 00:02:52.155
 withdraw takes the money from its own copy.
 
 53
-00:02:52.545 --> 00:02:55.421
+00:02:52.155 --> 00:02:55.031
 If the link is up, it copies the new balance to
 
 54
-00:02:55.421 --> 00:02:56.379
+00:02:55.031 --> 00:02:55.989
 the other node.
 
 55
-00:02:57.279 --> 00:03:00.366
+00:02:56.889 --> 00:02:59.976
 We cut the cable, and set link_up to False on
 
 56
-00:03:00.366 --> 00:03:03.520
+00:02:59.976 --> 00:03:03.130
 both sides. Then Mumbai withdraws six hundred.
 
 57
-00:03:03.520 --> 00:03:05.734
+00:03:03.130 --> 00:03:05.344
 Mumbai's copy says four hundred.
 
 58
-00:03:05.734 --> 00:03:08.955
+00:03:05.344 --> 00:03:08.565
 The copy line is skipped, so Delhi never hears.
 
 59
-00:03:10.055 --> 00:03:12.875
+00:03:09.665 --> 00:03:12.485
 Now someone reads the balance in Delhi.
 
 60
-00:03:12.875 --> 00:03:14.990
+00:03:12.485 --> 00:03:14.600
 In CP mode, the link is down,
 
 61
-00:03:14.990 --> 00:03:17.176
+00:03:14.600 --> 00:03:16.786
 so line seven raises an error:
 
 62
-00:03:17.176 --> 00:03:19.150
+00:03:16.786 --> 00:03:18.760
 can't reach the other copy.
 
 63
-00:03:20.250 --> 00:03:22.441
+00:03:19.860 --> 00:03:22.051
 In AP mode, the check is skipped,
 
 64
-00:03:22.441 --> 00:03:24.826
+00:03:22.051 --> 00:03:24.436
 and line eight returns Delhi's copy:
 
 65
-00:03:24.826 --> 00:03:27.275
+00:03:24.436 --> 00:03:26.885
 one thousand rupees. Fast, and wrong.
 
 66
-00:03:28.375 --> 00:03:30.563
+00:03:27.985 --> 00:03:30.173
 When the link heals, Delhi catches up,
 
 67
-00:03:30.563 --> 00:03:32.862
+00:03:30.173 --> 00:03:32.472
 and both copies read four hundred again.
 
 68
-00:03:33.762 --> 00:03:36.035
+00:03:33.372 --> 00:03:35.645
 Pause and think. With only two copies,
 
 69
-00:03:36.035 --> 00:03:38.717
+00:03:35.645 --> 00:03:38.327
 which side should keep taking writes during a
 
 70
-00:03:38.717 --> 00:03:39.358
+00:03:38.327 --> 00:03:38.968
 partition?
 
 71
-00:03:43.458 --> 00:03:46.485
+00:03:43.068 --> 00:03:46.095
 With two copies, neither side can tell who is
 
 72
-00:03:46.485 --> 00:03:49.973
+00:03:46.095 --> 00:03:49.583
 right. Real systems use three copies and a majority.
 
 73
-00:03:49.973 --> 00:03:51.486
+00:03:49.583 --> 00:03:51.096
 We will see that next.
 
 74
-00:03:52.995 --> 00:03:55.489
+00:03:52.605 --> 00:03:55.099
 When the network heals, the copies catch up.
 
 75
-00:03:55.869 --> 00:04:00.008
+00:03:55.479 --> 00:03:59.618
 An A P system must then settle any conflicts between the two sides.
 
 76
-00:04:00.858 --> 00:04:02.296
+00:04:00.468 --> 00:04:01.906
 But partitions are rare.
 
 77
-00:04:02.676 --> 00:04:04.107
+00:04:02.286 --> 00:04:03.717
 What about a normal day?
 
 78
-00:04:04.487 --> 00:04:06.168
+00:04:04.097 --> 00:04:05.778
 That is what PACELC adds.
 
 79
-00:04:06.548 --> 00:04:10.410
+00:04:06.158 --> 00:04:10.020
 If there is a Partition, choose Availability or Consistency.
 
 80
-00:04:10.790 --> 00:04:13.811
+00:04:10.400 --> 00:04:13.421
 Else, choose between Latency and Consistency.
 
 81
-00:04:14.661 --> 00:04:18.458
+00:04:14.271 --> 00:04:18.068
 Even with a healthy network, keeping copies in step costs time.
 
 82
-00:04:18.838 --> 00:04:21.933
+00:04:18.448 --> 00:04:21.543
 To make every read perfectly up to date, a write
 
 83
-00:04:21.933 --> 00:04:24.577
+00:04:21.543 --> 00:04:24.187
 must wait until the far copy confirms it.
 
 84
-00:04:24.957 --> 00:04:26.407
+00:04:24.567 --> 00:04:26.017
 That makes writes slower.
 
 85
-00:04:26.787 --> 00:04:29.527
+00:04:26.397 --> 00:04:29.137
 If you answer before the copy confirms, you are
 
 86
-00:04:29.527 --> 00:04:31.800
+00:04:29.137 --> 00:04:31.410
 fast, but a read might be a little old.
 
 87
-00:04:32.650 --> 00:04:35.352
+00:04:32.260 --> 00:04:34.962
 So the full honest sentence is: during a
 
 88
-00:04:35.352 --> 00:04:38.324
+00:04:34.962 --> 00:04:37.934
 partition, pick consistency or availability.
 
 89
-00:04:38.704 --> 00:04:42.070
+00:04:38.314 --> 00:04:41.680
 And all the rest of the time, pick consistency or speed.
 
 90
-00:04:45.786 --> 00:04:47.862
+00:04:45.396 --> 00:04:47.472
 Now, let's go one level deeper.
 
 91
-00:04:48.762 --> 00:04:51.538
+00:04:48.372 --> 00:04:51.148
 Real systems often keep three copies,
 
 92
-00:04:51.538 --> 00:04:54.897
+00:04:51.148 --> 00:04:54.507
 and count votes. A write must reach W copies,
 
 93
-00:04:54.897 --> 00:04:57.089
+00:04:54.507 --> 00:04:56.699
 and a read must ask R copies.
 
 94
-00:04:57.989 --> 00:05:00.579
+00:04:57.599 --> 00:05:00.189
 With three copies, W two and R two,
 
 95
-00:05:00.579 --> 00:05:03.529
+00:05:00.189 --> 00:05:03.139
 every read set overlaps every write set.
 
 96
-00:05:03.529 --> 00:05:06.480
+00:05:03.139 --> 00:05:06.090
 We checked all the combinations in code.
 
 97
-00:05:06.480 --> 00:05:09.430
+00:05:06.090 --> 00:05:09.040
 So a read always meets the latest write.
 
 98
-00:05:10.530 --> 00:05:13.408
+00:05:10.140 --> 00:05:13.018
 Now cut Delhi off from Mumbai and Chennai.
 
 99
-00:05:13.408 --> 00:05:16.554
+00:05:13.018 --> 00:05:16.164
 On the Mumbai side, two copies can still vote.
 
 100
-00:05:16.554 --> 00:05:19.700
+00:05:16.164 --> 00:05:19.310
 The write went through, and the read said four
 
 101
-00:05:19.700 --> 00:05:22.712
+00:05:19.310 --> 00:05:22.322
 hundred. In Delhi, a read with R two failed:
 
 102
-00:05:22.712 --> 00:05:24.318
+00:05:22.322 --> 00:05:23.928
 only one of two copies.
 
 103
-00:05:25.418 --> 00:05:28.045
+00:05:25.028 --> 00:05:27.655
 So the majority side stays correct,
 
 104
-00:05:28.045 --> 00:05:30.088
+00:05:27.655 --> 00:05:29.698
 and stays up. Set R to one,
 
 105
-00:05:30.088 --> 00:05:33.736
+00:05:29.698 --> 00:05:33.346
 and Delhi answers fast, with one thousand rupees,
 
 106
-00:05:33.736 --> 00:05:37.238
+00:05:33.346 --> 00:05:36.848
 the old balance. Fewer copies to wait for means
 
 107
-00:05:37.238 --> 00:05:41.105
+00:05:36.848 --> 00:05:40.715
 faster, but maybe old. That is PACELC in one number.
 
 108
-00:05:42.605 --> 00:05:45.342
+00:05:42.215 --> 00:05:44.952
 Now, two questions that interviewers really ask.
 
 109
-00:05:46.242 --> 00:05:49.542
+00:05:45.852 --> 00:05:49.152
 Question one. You are building ticket sales for
 
 110
-00:05:49.542 --> 00:05:51.880
+00:05:49.152 --> 00:05:51.490
 an IPL final. Which parts are CP,
 
 111
-00:05:51.880 --> 00:05:53.118
+00:05:51.490 --> 00:05:52.728
 and which are AP?
 
 112
-00:05:56.218 --> 00:05:59.166
+00:05:55.828 --> 00:05:58.776
 The seat itself is CP. Selling one seat twice
 
 113
-00:05:59.166 --> 00:06:01.601
+00:05:58.776 --> 00:06:01.211
 is far worse than showing: try again.
 
 114
-00:06:02.501 --> 00:06:05.940
+00:06:02.111 --> 00:06:05.550
 But the match list, the team photos and the suggestions
 
 115
-00:06:05.940 --> 00:06:08.950
+00:06:05.550 --> 00:06:08.560
 row can be AP. A slightly old list hurts nobody.
 
 116
-00:06:10.450 --> 00:06:13.409
+00:06:10.060 --> 00:06:13.019
 Question two. A shopping cart stays available
 
 117
-00:06:13.409 --> 00:06:16.497
+00:06:13.019 --> 00:06:16.107
 during a partition, so each side takes changes.
 
 118
-00:06:16.497 --> 00:06:19.649
+00:06:16.107 --> 00:06:19.259
 When the network heals, how do you merge the two
 
 119
-00:06:19.649 --> 00:06:20.099
+00:06:19.259 --> 00:06:19.709
 carts?
 
 120
-00:06:23.199 --> 00:06:26.640
+00:06:22.809 --> 00:06:26.250
 A well known answer, from Amazon's Dynamo paper,
 
 121
-00:06:26.640 --> 00:06:30.291
+00:06:26.250 --> 00:06:29.901
 is to merge both sides: keep every item that either
 
 122
-00:06:30.291 --> 00:06:30.993
+00:06:29.901 --> 00:06:30.603
 side has.
 
 123
-00:06:31.893 --> 00:06:34.627
+00:06:31.503 --> 00:06:34.237
 We merged a cart with a phone and a case,
 
 124
-00:06:34.627 --> 00:06:36.970
+00:06:34.237 --> 00:06:36.580
 and one with a phone and a charger.
 
 125
-00:06:36.970 --> 00:06:39.379
+00:06:36.580 --> 00:06:38.989
 The result had all three. The catch:
 
 126
-00:06:39.379 --> 00:06:42.438
+00:06:38.989 --> 00:06:42.048
 an item you removed on one side can come back.
 
 127
-00:06:43.938 --> 00:06:46.372
+00:06:43.548 --> 00:06:45.982
 Pause and think. During a partition,
 
 128
-00:06:46.372 --> 00:06:49.726
+00:06:45.982 --> 00:06:49.336
 a post shows nine thousand nine hundred and ninety
 
 129
-00:06:49.726 --> 00:06:52.752
+00:06:49.336 --> 00:06:52.362
 nine likes in Delhi, and ten thousand and two
 
 130
-00:06:52.752 --> 00:06:54.462
+00:06:52.362 --> 00:06:54.072
 in Mumbai. Is that a bug?
 
 131
-00:06:58.562 --> 00:07:00.366
+00:06:58.172 --> 00:06:59.976
 No. Likes are AP on purpose.
 
 132
-00:07:00.366 --> 00:07:03.539
+00:06:59.976 --> 00:07:03.149
 The two counts agree again once the network heals.
 
 133
-00:07:05.173 --> 00:07:06.201
+00:07:04.783 --> 00:07:05.811
 Let's recap.
 
 134
-00:07:07.051 --> 00:07:10.401
+00:07:06.661 --> 00:07:10.011
 Consistency means every read sees the latest write.
 
 135
-00:07:10.781 --> 00:07:13.811
+00:07:10.391 --> 00:07:13.421
 Availability means every request gets an answer.
 
 136
-00:07:14.191 --> 00:07:16.866
+00:07:13.801 --> 00:07:16.476
 Partitions happen, so P is not a choice.
 
 137
-00:07:17.246 --> 00:07:21.015
+00:07:16.856 --> 00:07:20.625
 During a partition, you either refuse, which is C P, or
 
 138
-00:07:21.015 --> 00:07:24.030
+00:07:20.625 --> 00:07:23.640
 answer with possibly old data, which is A P.
 
 139
-00:07:24.410 --> 00:07:28.866
+00:07:24.020 --> 00:07:28.476
 And PACELC adds: on a normal day, you trade consistency for speed.
 
 140
-00:07:30.716 --> 00:07:31.565
+00:07:30.326 --> 00:07:31.175
 Quick check.
 
 141
-00:07:31.945 --> 00:07:35.462
+00:07:31.555 --> 00:07:35.072
 During a partition, a seat booking system shows an error
 
 142
-00:07:35.462 --> 00:07:38.665
+00:07:35.072 --> 00:07:38.275
 instead of selling a seat that may already be sold.
 
 143
-00:07:39.045 --> 00:07:41.087
+00:07:38.655 --> 00:07:40.697
 Is it choosing C P, or A P?
 
 144
-00:07:46.937 --> 00:07:47.793
+00:07:46.547 --> 00:07:47.403
 C P.
 
 145
-00:07:48.173 --> 00:07:51.047
+00:07:47.783 --> 00:07:50.657
 It gives up availability, and shows an error, so
 
 146
-00:07:51.047 --> 00:07:53.443
+00:07:50.657 --> 00:07:53.053
 that it never sells the same seat twice.
 
 147
-00:07:55.139 --> 00:07:56.639
+00:07:54.749 --> 00:07:56.249
 Remember just one thing.
 
 148
-00:07:57.339 --> 00:07:59.542
+00:07:56.949 --> 00:07:59.152
 When the network breaks, you choose:
 
 149
-00:07:59.542 --> 00:08:01.506
+00:07:59.152 --> 00:08:01.116
 refuse, or answer with old data.
 
 150
-00:08:03.160 --> 00:08:04.525
+00:08:02.770 --> 00:08:04.135
 Now try it yourself.
 
 151
-00:08:04.905 --> 00:08:10.153
+00:08:04.515 --> 00:08:09.763
 Open the lesson called CAP and PACELC, on Siya Sys, and play with the simulator.
 
 152
-00:08:10.533 --> 00:08:12.596
+00:08:10.143 --> 00:08:12.206
 Breaking it yourself is how it sticks.
 
 153
-00:08:14.046 --> 00:08:17.510
+00:08:13.656 --> 00:08:17.120
 Then practise with forty seven simulators, seventeen
 
 154
-00:08:17.510 --> 00:08:20.574
+00:08:17.120 --> 00:08:20.184
 mock interviews, and broken systems to repair.
 
 155
-00:08:21.924 --> 00:08:23.205
+00:08:21.534 --> 00:08:22.815
 Thanks for watching!
 
 156
-00:08:23.585 --> 00:08:27.425
+00:08:23.195 --> 00:08:27.035
 Learn system design from zero, for free, on Siya Sys.
 
 157
-00:08:27.805 --> 00:08:29.592
+00:08:27.415 --> 00:08:29.202
 The link is in the description.
 
